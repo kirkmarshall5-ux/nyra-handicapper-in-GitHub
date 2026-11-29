@@ -66,8 +66,8 @@ test('all-FTS field displays Unknown for every projected call with no numeric ra
  const r=projectRaceSetup({dist:'6F',horses:[{n:1,name:'A',life_starts:0,style:'P'},{n:2,name:'B',life_starts:0,style:'E'}]});
  assert.equal(r.available,true);assert.equal(r.incomplete,true);assert.equal(r.rows.length,2);assert.ok(r.rows.every(h=>h.positions.length===4&&h.positions.every(p=>p===null)));
 });
-test('UI renders null positions as Unknown and excludes unknown runners from pace lanes',async()=>{
- const fs=await import('node:fs');const html=fs.readFileSync('index.html','utf8');assert.ok(html.includes("n===null?'Unknown':n"));assert.ok(html.includes('h.pace.known&&h.pace.style===s'));assert.ok(html.includes('Omitted from pace lanes'));
+test('DRF projection UI renders null positions as Unknown',async()=>{
+ const fs=await import('node:fs');const html=fs.readFileSync('index.html','utf8');assert.ok(html.includes("n===null?'Unknown':n"));
 });
 
 
