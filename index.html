@@ -766,10 +766,9 @@ function renderHiddenWinnerResearch(){
  const knownQ=scored.filter(h=>Number.isInteger(h.quirin)),leaders=knownQ.filter(h=>h.quirin>=6&&['E','E/P'].includes(h.style));
  const incomplete=rows.length!==(sourceRace.horses||[]).filter(paceEligible).length||ranks.length!==rows.length||scored.some(h=>!h.rr);
  pressure.textContent=knownQ.length+'/'+rows.length+' verified Quirin values · '+leaders.length+' E/E-P runners with 6–8 points'+(incomplete?' · Incomplete model/pace coverage':'')+'. This is an early-pressure indicator, not a predicted pace or finish.';
- if(!ranks.length){watch.textContent='Brisnet RR rankings unavailable; no candidates calculated.';comparison.textContent='RR comparison unavailable.';return;}
- const top=ranks.find(h=>h.rank===1)||ranks[0],topRow=scored.find(h=>h.rr?.rank===1);
+ const topRow=scored.find(h=>h.rr?.rank===1);
  const variant=watch.querySelector('#hiddenPaceVariant')?.value||'distance';
- renderHiddenScreeningAudit(variant);
+ if(ranks.length)renderHiddenScreeningAudit(variant);
  const isRoute=native.early_key==='e2';
  const metricKey=variant==='e1'?'e1':variant==='e2'?'e2':variant==='distance'?(isRoute?'e2':'e1'):'e2';
  const metricValue=h=>h.metrics?.[metricKey]?.value;
@@ -783,8 +782,6 @@ function renderHiddenWinnerResearch(){
  const variantSelector='<label class="small" for="hiddenPaceVariant">Research pace measure </label><select id="hiddenPaceVariant"><option value="e1"'+(variant==='e1'?' selected':'')+'>A · E1 all distances</option><option value="e2"'+(variant==='e2'?' selected':'')+'>B · E2 all distances</option><option value="distance"'+(variant==='distance'?' selected':'')+'>C · E1 sprint / E2 route</option><option value="sustained"'+(variant==='sustained'?' selected':'')+'>D · E2 + LP average</option></select>';
  const validHistoryLine=l=>l.source?.provider==='BRISNET'&&/^\d{4}-\d{2}-\d{2}$/.test(l.date||'')&&Number.isFinite(Date.parse(l.date))&&new Date(l.date).toISOString().slice(0,10)===l.date&&l.date<sourceRace.date&&Number.isFinite(l.speed)&&l.speed>=0;
  const recentSpeedLines=horse=>(horse?.ratings?.lines||[]).filter(validHistoryLine).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5);
- const topSpeedHorse=(sourceRace.horses||[]).find(x=>String(x.n)===String(top.n)||String(x.name||'').toLowerCase()===String(top.name||'').toLowerCase());
- const topSpeed=recentSpeedLines(topSpeedHorse).map(l=>l.speed);
  const flags=scored.filter(h=>[3,4].includes(h.rr?.rank)).map(h=>{
   const sourceHorse=(sourceRace.horses||[]).find(x=>String(x.n)===String(h.n)||String(x.name||'').toLowerCase()===String(h.name||'').toLowerCase());
   const speed=recentSpeedLines(sourceHorse).map(l=>l.speed);
@@ -793,9 +790,6 @@ function renderHiddenWinnerResearch(){
   return {...h,hiddenSpeed,hiddenForm,speed};
  }).filter(h=>h.hiddenSpeed||h.hiddenForm);
  const missing=!earlyComplete?' · Hidden Winner flags withheld: complete ranked field and comparable early-pace coverage required.':'';
- watch.innerHTML=variantSelector+'<div class="tiny muted">Current screen: '+variantLabel+'. Research variants only; no live model change.</div>'+(!earlyComplete?'Hidden Winner screening withheld: '+earlyCoverage+'/'+rows.length+' runners have comparable '+variantLabel+'; incomplete or unranked fields can hide the true leader.':flags.length?flags.map(h=>'<div class="note small"><b>#'+escapeText(h.n)+' '+escapeText(h.name)+'</b> · RR #'+h.rr.rank+' · '+(h.hiddenSpeed?'Hidden Speed ':'')+(h.hiddenForm?'Hidden Form':'')+' · '+variantLabel+' '+(scoreValue(h)??'Unknown')+' · Quirin '+(h.quirin??'Not verified')+'</div>').join('')+'<div class="tiny muted">In-sample screening thresholds; no automatic rank change.'+missing+'</div>':'No RR #3/#4 candidates met the preliminary Speed/Form thresholds.'+missing);
- const paceSelect=watch.querySelector('#hiddenPaceVariant');
- if(paceSelect)paceSelect.onchange=()=>renderHiddenWinnerResearch();
  const fmt=h=>h?('#'+escapeText(h.n)+' '+escapeText(h.name)+' · '+(native.early_key==='e2'?'E2 ':'E1 ')+(h.early??'Unknown')+' · Quirin '+(h.quirin??'Not verified')+' · '+escapeText(h.style)):'Not available';
  const speedLine=a=>a.length?a.map(v=>Number(v).toFixed(0)).join(' → '):'Not verified';
  const horseSpeed=h=>{
@@ -824,12 +818,33 @@ function renderHiddenWinnerResearch(){
  const optionHtml=hiddenRanked.map(h=>'<option value="'+escapeText(h.n)+'"'+(selected&&String(selected.n)===String(h.n)?' selected':'')+'>RR #'+h.rr.rank+' · #'+escapeText(h.n)+' '+escapeText(h.name)+'</option>').join('');
  const row=(label,...values)=>'<tr><td>'+label+'</td>'+values.map(v=>'<td>'+escapeText(v??'Not verified')+'</td>').join('')+'</tr>';
  const speedBars=(horses)=>{
-  const all=horses.flatMap(h=>horseSpeed(h)),max=Math.max(1,...all),scale=v=>Math.max(0,Math.min(100,v/max*100));
-  return '<div style="margin-top:12px"><b>Recent BRIS speed comparison</b><div class="tiny muted">Newest start first; historical figures, not win probabilities.</div>'+horses.map((h,i)=>{
-   const vals=horseSpeed(h),label=['RR #1','RR #2','Hidden challenger'][i];
-   return '<div class="small" style="margin-top:8px"><b>'+label+'</b> · '+(h?'#'+escapeText(h.n)+' '+escapeText(h.name):'Unavailable')+'</div>'+(vals.length?vals.map((v,j)=>'<div class="small" style="display:flex;align-items:center;gap:8px;margin-top:4px"><span style="width:45px">#'+(j+1)+'</span><div style="flex:1;background:#253247;border-radius:5px;overflow:hidden;height:12px"><div style="width:'+scale(v)+'%;height:100%;background:'+['#5a9cd6','#72b9a1','#d5a65b'][i]+'"></div></div><span style="width:32px;text-align:right">'+v+'</span></div>').join(''):'<div class="tiny muted">No verified recent speed figures</div>');
-  }).join('')+'</div>';
+  const colors=['#5a9cd6','#72b9a1'];
+  const comparedNames=new Set(horses.filter(Boolean).map(h=>String(h.name).trim().toLowerCase()));
+  const remaining=sourceRace.horses.filter(h=>paceEligible(h)&&!comparedNames.has(String(h.name).trim().toLowerCase()))
+   .map(h=>({horse:h,rank:findRank(h)?.rank}))
+   .sort((a,b)=>(a.rank??Infinity)-(b.rank??Infinity)||String(a.horse.n??'').localeCompare(String(b.horse.n??''),undefined,{numeric:true}));
+  const featured=horses.map((horse,i)=>({
+   horse,label:['RR #1','RR #2','Hidden challenger'][i],color:[...colors,'#d5a65b'][i],values:horseSpeed(horse)
+  }));
+  const rest=remaining.map(({horse,rank},i)=>({
+   horse,label:rank==null?'RR unranked':'RR #'+rank,color:colors[i%colors.length],values:recentSpeedLines(horse).map(l=>l.speed)
+  }));
+  const max=Math.max(1,...[...featured,...rest].flatMap(h=>h.values));
+  const renderBars=({horse,label,color,values})=>
+   '<div class="small" style="margin-top:8px"><b>'+label+'</b> · '+(horse?(horse.n?'#'+escapeText(horse.n)+' ':'')+escapeText(horse.name):'Unavailable')+'</div>'+
+   (values.length?values.map((v,j)=>'<div class="small" style="display:flex;align-items:center;gap:8px;margin-top:4px"><span style="width:45px">#'+(j+1)+'</span><div style="flex:1;background:#253247;border-radius:5px;overflow:hidden;height:12px"><div style="width:'+v/max*100+'%;height:100%;background:'+color+'"></div></div><span style="width:32px;text-align:right">'+v+'</span></div>').join(''):'<div class="tiny muted">No verified recent speed figures</div>');
+  return '<div style="margin-top:12px"><b>Recent BRIS Speed Comparison</b><div class="tiny muted">Newest start first; historical figures, not win probabilities.</div>'+
+   featured.map(renderBars).join('')+
+   (rest.length?'<div style="margin-top:12px"><b>Remaining runners in RR order</b>'+rest.map(renderBars).join('')+'</div>':'')+'</div>';
  };
+ if(!ranks.length){
+  watch.textContent='Brisnet RR rankings unavailable; no candidates calculated.';
+  comparison.innerHTML='RR comparison unavailable.'+speedBars([]);
+  return;
+ }
+ watch.innerHTML=variantSelector+'<div class="tiny muted">Current screen: '+variantLabel+'. Research variants only; no live model change.</div>'+(!earlyComplete?'Hidden Winner screening withheld: '+earlyCoverage+'/'+rows.length+' runners have comparable '+variantLabel+'; incomplete or unranked fields can hide the true leader.':flags.length?flags.map(h=>'<div class="note small"><b>#'+escapeText(h.n)+' '+escapeText(h.name)+'</b> · RR #'+h.rr.rank+' · '+(h.hiddenSpeed?'Hidden Speed ':'')+(h.hiddenForm?'Hidden Form':'')+' · '+variantLabel+' '+(scoreValue(h)??'Unknown')+' · Quirin '+(h.quirin??'Not verified')+'</div>').join('')+'<div class="tiny muted">In-sample screening thresholds; no automatic rank change.'+missing+'</div>':'No RR #3/#4 candidates met the preliminary Speed/Form thresholds.'+missing);
+ const paceSelect=watch.querySelector('#hiddenPaceVariant');
+ if(paceSelect)paceSelect.onchange=()=>renderHiddenWinnerResearch();
  const provenance=h=>{
   if(!h)return 'No matched runner';
   const horse=(sourceRace.horses||[]).find(x=>String(x.n)===String(h.n)||String(x.name||'').trim().toLowerCase()===String(h.name||'').trim().toLowerCase());
