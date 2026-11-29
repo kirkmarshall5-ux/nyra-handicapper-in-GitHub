@@ -143,7 +143,8 @@ for(const profile of profiles){
   assert.equal(await page.locator('#raceTitle').isVisible(),true);
   for(const id of ['bets','researchFreeze','mix1Candidates','v44PaceCandidates','raceSelector','updateOddsSnapshot','manualOddsPanel'])assert.equal(await page.locator('#'+id).count(),0);
   await page.locator('[data-tab="pace"]').click();
-  assert.equal(await page.locator('#paceMap').isVisible(),true);
+  assert.equal(await page.locator('#hiddenWinnerComparison').isVisible(),true);
+  assert.equal(await page.locator('#hiddenWinnerOverview, #paceMap, #paceSourceLabel').count(),0);
   assert.equal(await page.locator('#pace #transparentRatingRules, #pace #contenderRules').count(),0);
   await page.locator('[data-tab="knowledge"]').click();
   for(const id of ['transparentRatingRules','contenderRules','weights'])assert.equal(await page.locator('#knowledge #'+id).isVisible(),true);
@@ -177,12 +178,12 @@ for(const profile of profiles){
    assert.match(await page.locator('#horseTable tbody tr[data-program="1"]').innerText(),/76/);
    assert.match(await page.locator('#horseTable tbody tr[data-program="1"]').innerText(),/E\/P/);
    await page.locator('[data-tab="pace"]').click();
-   assert.match(await page.locator('#paceMap').innerText(),/Brisnet E\/P/);
-   assert.match(await page.locator('#paceMap').innerText(),/E1/);
-   assert.match(await page.locator('#paceMap').innerText(),/LP/);
-   assert.match(await page.locator('#projectedRaceSetup').innerText(),/E2 rank \/ figure/i);
-   assert.equal(await page.locator('#paceMap table').count(),0);
-   assert.equal(await page.locator('#projectedRaceSetup table').count(),1);
+   const paceRows=page.locator('#hiddenComparisonContent .runner-speed:has(.runner-pace)');
+   assert.equal(await paceRows.count(),3);
+   const runner=paceRows.filter({hasText:'QA Brisnet Runner 1'});
+   assert.match(await runner.innerText(),/76[\s\S]*Pace comparison[\s\S]*E\/P[\s\S]*E1 rank \/ figure[\s\S]*E2 rank \/ figure[\s\S]*LP rank \/ figure[\s\S]*Turn rank \/ figure/);
+   assert.match(await paceRows.filter({hasText:'QA Brisnet Runner 3'}).innerText(),/No verified recent speed figures[\s\S]*First-time starter/);
+   assert.equal(await page.locator('#projectedRaceSetupCard').isVisible(),false);
    assert.equal(await page.locator('#paceSourceEvidence').getAttribute('open'),null);
    assert.equal(await page.locator('#evidenceSummary').isVisible(),false);
    await page.locator('#paceSourceEvidence > summary').click();
@@ -192,7 +193,6 @@ for(const profile of profiles){
    await page.evaluate(async()=>window.scrollTo(0,0));await page.screenshot({path:`${out}/${profile.name}-pace-cleanup.png`,fullPage:true});
 
    assert.match(await page.locator('#weights').innerText(),/Pace has no weight/);
-   assert.equal(await page.locator('#callRanksTitle').innerText(),'Horse pace comparison');
 
 
    assert.match(await page.locator('#contenderRules').innerText(),/Contender consumes early pace and LP/);
@@ -215,9 +215,9 @@ for(const profile of profiles){
    await page.reload({waitUntil:'domcontentloaded'});
    await page.locator('#brisTopContenders').getByText('V4.4c-Brisnet base · experimental',{exact:false}).waitFor({state:'attached',timeout:20000});
    await page.locator('[data-tab="pace"]').click();
-   assert.match(await page.locator('#paceMap').innerText(),/0\/3 eligible runners/);
+   assert.match(await page.locator('#hiddenComparisonReadiness .runner-pace').first().innerText(),/0 matched starts/);
    await page.locator('[data-tab="pace"]').click();await page.locator('#paceSourceEvidence > summary').click();assert.match(await page.locator('#brisnetEvidence').innerText(),/Unmatched - context only/);assert.match(await page.locator('#brisnetEvidence').innerText(),/91/);await page.locator('#paceSourceEvidence > summary').click();
-   assert.match(await page.locator('#projectedRaceSetup').innerText(),/No qualifying pace line/);
+   assert.match(await page.locator('#hiddenComparisonReadiness .runner-pace').first().innerText(),/No qualifying pace line/);
    assert.equal(errors.length,0,'Unmatched Brisnet pace errors: '+errors.join(' | '));
    await page.evaluate(async()=>{const c=(await window.qaReadActive());c.parser_version='BRISNET-PREMIUM-PLUS-positioned-v1';await window.qaSetActive(c);});
    await page.reload({waitUntil:'domcontentloaded'});
@@ -494,7 +494,7 @@ for(const profile of profiles){
    await page.locator('#raceNotes').evaluate((el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));},'Paired DRF note');await page.locator('[data-tab="public"]').click();await page.locator('#ppSourceView').selectOption('BRISNET');await page.locator('[data-tab="raceday"]').click();assert.match(await page.locator('#horseTable tbody tr[data-program="1"]').innerText(),/71/);await page.locator('#raceNotes').evaluate((el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));},'Paired Brisnet note');await checkRRGrid();assert.equal(await page.locator('#topMl thead th').count(),3);
    await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});assert.equal(await page.locator('#raceNotes').inputValue(),'Paired Brisnet note');await page.locator('[data-tab="public"]').click();await page.locator('#ppSourceView').selectOption('DRF');await page.locator('[data-tab="raceday"]').click();assert.equal(await page.locator('#raceNotes').inputValue(),'Paired DRF note');assert.match(await page.locator('#horseTable tbody tr[data-program="1"]').innerText(),/91/);
    await page.locator('#racebar button').nth(1).click();for(const id of ['brisFinisherCandidates','contenderCandidates'])assert.match(await page.locator('#'+id).textContent(),/QA Paired R2/);
-   await page.locator('[data-tab="pace"]').click();assert.equal(await page.locator('#ppSourceView').inputValue(),'BRISNET');assert.match(await page.locator('#paceCardStatus').innerText(),/Showing Brisnet.*2026-10-18.*Race 2/);assert.match(await page.locator('#paceSourceLabel').innerText(),/Brisnet native/i);assert.match(await page.locator('#weights').innerText(),/Brisnet/);
+   await page.locator('[data-tab="pace"]').click();assert.equal(await page.locator('#ppSourceView').inputValue(),'BRISNET');assert.match(await page.locator('#paceCardStatus').innerText(),/Showing Brisnet.*2026-10-18.*Race 2/);assert.equal(await page.locator('#projectedRaceSetupCard').isVisible(),false);assert.match(await page.locator('#weights').innerText(),/Brisnet/);
    await page.locator('[data-tab="raceday"]').click();assert.match(await page.locator('#horseTable tbody tr[data-program="1"]').innerText(),/71/);await page.locator('[data-tab="public"]').click();await page.locator('#ppSourceView').selectOption('DRF');await page.locator('[data-tab="raceday"]').click();
    await page.screenshot({path:`${out}/${profile.name}-paired-PPs.png`,fullPage:true});
    const researchDownload=page.waitForEvent('download');await page.locator('[data-tab="public"]').click();await openPrep(page); await page.locator('#freezeAllModels').click();const researchFile=await researchDownload;const researchJson=JSON.parse(readFileSync(await researchFile.path(),'utf8'));assert.ok(researchJson.races.length);for(const rr of researchJson.races){const model=rr.dashboard.research_models.brisnet_best_recent;assert.equal(model.model_id,'BRISNET-BEST063400-LATE25-EARLY75-20261104');assert.ok(rr.models.brisResearchCandidates);assert.ok(model.rankings.every((h,i,a)=>i===0||a[i-1].score>=h.score));}await page.locator('[data-tab="raceday"]').click();

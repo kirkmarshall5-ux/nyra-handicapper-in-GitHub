@@ -45,7 +45,7 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 .contender-rankings .candidate-table th:nth-child(n+3),.contender-rankings .candidate-table td:nth-child(n+3){display:none}
 .contender-rankings .candidate-table th:first-child{width:78%}.contender-rankings .candidate-table th:nth-child(2){width:22%}
 #pace > .grid > .card,#paceSourceEvidence{min-width:0}.pace-comparison-table{min-width:760px}.pace-comparison-table th{position:static}.pace-comparison-table td:first-child{min-width:180px;white-space:normal}.pace-comparison-table td{font-variant-numeric:tabular-nums}.pace-comparison-table th:first-child,.pace-comparison-table td:first-child{position:sticky;left:0;background:var(--panel);z-index:1}.pace-scroll-hint{display:none}@media(max-width:900px){.pace-scroll-hint{display:block;margin-bottom:8px}}
-#paceSourceEvidence>summary{cursor:pointer;font-size:18px;font-weight:800}#paceSourceEvidence .card{background:#0d1728}#paceMap .runner{white-space:normal;min-width:140px}
+#paceSourceEvidence>summary{cursor:pointer;font-size:18px;font-weight:800}#paceSourceEvidence .card{background:#0d1728}.runner-speed + .runner-speed{border-top:1px solid var(--line);margin-top:12px;padding-top:4px}.runner-pace{margin-top:8px}.runner-pace dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:8px;margin:4px 0 0}.runner-pace dt{font-weight:700}.runner-pace dd{margin:0;overflow-wrap:anywhere}
 /* Dashboard styles stay scoped so existing model panels retain their layout. */
 #raceDayDashboard{min-width:0;border-top:3px solid var(--gold)}
 .dashboard-heading{display:flex;justify-content:space-between;gap:12px;align-items:center}.dashboard-heading .sectiontitle{margin:5px 0 14px}
@@ -147,17 +147,10 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 </div></section>
 
 <section id="pace" class="hidden"><div class="grid">
-<div class="card span12" id="hiddenWinnerOverview">
- <div class="kicker">Brisnet RR supporting research · no change to live selections</div>
- <h3 class="sectiontitle">Pace &amp; Hidden Winners</h3>
- <div class="small muted">Use running styles, Quirin early-speed points, pace figures, form and Prime Power to investigate RR's #3/#4 horses. Flags are research prompts, never automatic promotions or wagers.</div>
-</div>
-<div class="card span12"><div class="kicker">Pace &amp; Ratings source · Brisnet preferred</div><div id="paceCardStatus" class="small" role="status"></div><div class="tiny muted">Opening this tab selects the matching Brisnet card when available. This also updates the Horse grid / Pace source on Race Day. Upload Brisnet PPs in Race Day Prep to use their E1, E2 and LP figures.</div></div>
-<div class="card span12"><div class="kicker" id="paceSourceLabel">Pace-label proxy · not a validated scenario</div><h3 class="sectiontitle">Pace map</h3><div class="small muted" id="paceDescription">These lanes are Early/Late-derived display hints, not verified running styles. Source-call proxies are in the PP context panel.</div><div id="paceMap" class="stack"></div></div>
 <div class="card span12" id="hiddenWinnerComparison">
  <div class="kicker">Horse-by-horse research · original RR selections remain authoritative</div>
  <h3 class="sectiontitle">Horse Pace &amp; Form Comparison</h3>
- <div class="small muted">Research pace figures use a stricter 0.5-furlong match; Brisnet RR scoring uses a 1-furlong match. These are not interchangeable. The E2+LP option requires same-date, same-page source evidence. Compare RR #1, RR #2 and the strongest flagged RR #3/#4 challenger side by side using verified figures, running style, recent Speed and Prime Power; missing evidence stays unknown.</div>
+ <div id="paceCardStatus" class="tiny muted" role="status"></div>
  <div id="hiddenComparisonReadiness" class="note small" role="status" style="margin-top:10px">The existing projected race setup and source evidence below remain available while the verified comparison feed is connected.</div>
  </div>
 <div class="card span4" id="transparentRatingRules"><div class="kicker">Transparent comparison</div><h3 class="sectiontitle" id="paceRulesTitle">Locked V4.4c rules</h3>
@@ -181,7 +174,7 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 <div class="note small" style="margin-top:12px"><b>Locked for testing.</b> Coefficients were trained for top-three contention, not directly calibrated for race wins. Estimated win chances and Fair Odds remain experimental. V4.4c remains the comparison control; probability and wagering approval remain pending.</div>
 </div>
 
-<div class="card span12">
+<div class="card span12" id="projectedRaceSetupCard">
 <div class="kicker" id="callSourceLabel">Illustrative race flow · information only</div><h3 class="sectiontitle" id="callRanksTitle">Projected race set up</h3>
 <div class="small muted" id="callRanksDescription" style="margin-bottom:10px">Projected running positions by race call. 1 = first, 2 = second, etc. These are rough pace-based illustrations, NOT verified predicted finish orders, handicap ratings, or wagering advice. The stretch marker is a phase estimate, not a measured track pole. Missing pace evidence can prevent a projection.</div>
 <div id="projectedRaceSetup" style="overflow-x:auto"></div></div>
@@ -281,14 +274,14 @@ import {releaseRace as websiteRace,RELEASE_ID} from "./rankings-release.js?v=202
 import {parseNyraText as parseNyraEntries} from "./nyra-entry-parser.js?v=20261008-qa1";
 import {displayDistance} from "./race-conditions.js?v=20261013-breed1";
 import {careerLabel,visibleAngles,displayPaceStyle,clearPaceEvidence} from "./runner-display.js?v=20261016-brisnet1";
-import {projectRaceSetup,paceEligible,paceProfile} from "./projected-race-setup.js?v=20261014-paceavailability1";
+import {projectRaceSetup,paceEligible} from "./projected-race-setup.js?v=20261014-paceavailability1";
 import {applyMorningLines} from "./morning-line-overlay.js?v=20261008-odds2";
 import {runnerContext} from "./release-context.js?v=20261115-beyer";
 import {PARSER_ID,restoredPage, parseRestoredCard} from "./release-card-parser.js?v=20261115-beyer";
 
 import {runnerIdentityIssue} from "./finisher-inputs.js?v=20261115-beyer";
 import {parsePPCard,SUPPORTED_PARSERS} from "./pp-format-router.js?v=20261120-drf-coverage";
-import {brisnetPaceDisplay,brisnetPaceMapHtml,brisnetCallRanksHtml,brisnetComparisonHtml,brisnetEvidenceHtml,brisnetContextHtml} from "./brisnet-pace-display.js?v=20261022-label1";
+import {brisnetPaceDisplay,brisnetRunnerPaceHtml,brisnetEvidenceHtml,brisnetContextHtml} from "./brisnet-pace-display.js?v=20261129-runner-pace";
 import {BRISNET_METHODS} from "./brisnet-models.js?v=20261113-status";
 
 import {repairBrisnetSurface} from './brisnet-race-surface.js?v=20261120-drf-coverage';
@@ -659,7 +652,9 @@ function renderBrisnetEvidence(){
 
 function renderProjectedRaceSetup(){
  const target=document.getElementById('projectedRaceSetup');if(!target)return;
- const native=brisnetPaceDisplay(race);if(native.available){target.innerHTML=brisnetComparisonHtml(native);return;}
+ const card=document.getElementById('projectedRaceSetupCard');
+ card.hidden=Boolean(providerRace('BRISNET').race);
+ if(card.hidden){target.replaceChildren();return;}
  const projection=projectRaceSetup(race);
  if(!projection.available){target.innerHTML='<div class="note small muted">'+escapeText(projection.reason)+'</div>';return}
  const header=projection.markers.map(m=>'<th scope="col">'+escapeText(m.label)+'</th>').join('');
@@ -667,7 +662,7 @@ function renderProjectedRaceSetup(){
  target.innerHTML=(projection.missingPaceReason?'<div class="note small"><b>Pace projections unavailable</b><div>'+escapeText(projection.missingPaceReason)+'</div></div>':'')+'<table><thead><tr><th scope="col">Horse</th>'+header+'</tr></thead><tbody>'+body+'</tbody></table><div class="tiny muted" style="margin-top:10px">'+escapeText(projection.method)+' No changes to V4.4c ranking, PASS, or betting rules.</div>';
 }
 function updatePaceSourceLabels(native){
- const labels={paceSourceLabel:'Brisnet native source · historical evidence',paceDescription:'Historical clues to race shape. These lanes do not predict running order.',paceRulesTitle:'V4.4c-Brisnet base rules',callSourceLabel:'Comparable historical calls · information only',callRanksTitle:'Horse pace comparison',callRanksDescription:'Compare verified historical figures and printed styles. Unknown runners can change the race setup.',ratingEvidenceDescription:'Brisnet Speed and pace remain separate source inputs. Native research models show rated runners and identify missing history. Missing components are reweighted where supported. First-time starters remain unrated; all native models remain betting PASS.',contextDescription:'Printed Brisnet styles and verified running lines provide context. Unmatched history is visible but excluded from the matching pace rule. Workouts, trip and opposition adjustments remain unscored.'};
+ const labels={paceRulesTitle:'V4.4c-Brisnet base rules',ratingEvidenceDescription:'Brisnet Speed and pace remain separate source inputs. Native research models show rated runners and identify missing history. Missing components are reweighted where supported. First-time starters remain unrated; all native models remain betting PASS.',contextDescription:'Printed Brisnet styles and verified running lines provide context. Unmatched history is visible but excluded from the matching pace rule. Workouts, trip and opposition adjustments remain unscored.'};
  for(const [id,text] of Object.entries(labels)){const el=document.getElementById(id);if(!el)continue;if(!el.dataset.originalText)el.dataset.originalText=el.textContent;el.textContent=native?text:el.dataset.originalText;}
  const rules=document.getElementById('contenderRules');if(!rules.dataset.originalHtml)rules.dataset.originalHtml=rules.innerHTML;
  rules.innerHTML=native?'<h3 class="sectiontitle">Native Brisnet model methods · experimental</h3>'+['contender'].map(k=>'<p class="small">'+escapeText(BRISNET_METHODS[k])+'</p>').join('')+'<div class="note small">Contender consumes early pace and LP. V4.4c-Brisnet base has no pace component. Source styles, turn index and race shapes add no score bonus. The original Beyer/Timeform controls are unchanged; Brisnet variants require separate validation.</div>':rules.dataset.originalHtml;
@@ -819,8 +814,10 @@ function renderHiddenWinnerResearch(){
  const row=(label,...values)=>'<tr><td>'+label+'</td>'+values.map(v=>'<td>'+escapeText(v??'Not verified')+'</td>').join('')+'</tr>';
  const speedBars=(horses)=>{
   const colors=['#5a9cd6','#72b9a1'];
-  const comparedNames=new Set(horses.filter(Boolean).map(h=>String(h.name).trim().toLowerCase()));
-  const remaining=sourceRace.horses.filter(h=>paceEligible(h)&&!comparedNames.has(String(h.name).trim().toLowerCase()))
+  const horseKey=h=>String(h.name).trim().toLowerCase();
+  const paceRows=new Map(rows.map(h=>[horseKey(h),h]));
+  const comparedNames=new Set(horses.filter(Boolean).map(horseKey));
+  const remaining=sourceRace.horses.filter(h=>paceEligible(h)&&!comparedNames.has(horseKey(h)))
    .map(h=>({horse:h,rank:findRank(h)?.rank}))
    .sort((a,b)=>(a.rank??Infinity)-(b.rank??Infinity)||String(a.horse.n??'').localeCompare(String(b.horse.n??''),undefined,{numeric:true}));
   const featured=horses.map((horse,i)=>({
@@ -831,9 +828,10 @@ function renderHiddenWinnerResearch(){
   }));
   const max=Math.max(1,...[...featured,...rest].flatMap(h=>h.values));
   const renderBars=({horse,label,color,values})=>
-   '<div class="small" style="margin-top:8px"><b>'+label+'</b> · '+(horse?(horse.n?'#'+escapeText(horse.n)+' ':'')+escapeText(horse.name):'Unavailable')+'</div>'+
-   (values.length?values.map((v,j)=>'<div class="small" style="display:flex;align-items:center;gap:8px;margin-top:4px"><span style="width:45px">#'+(j+1)+'</span><div style="flex:1;background:#253247;border-radius:5px;overflow:hidden;height:12px"><div style="width:'+v/max*100+'%;height:100%;background:'+color+'"></div></div><span style="width:32px;text-align:right">'+v+'</span></div>').join(''):'<div class="tiny muted">No verified recent speed figures</div>');
-  return '<div style="margin-top:12px"><b>Recent BRIS Speed Comparison</b><div class="tiny muted">Newest start first; historical figures, not win probabilities.</div>'+
+   '<div class="runner-speed"><div class="small" style="margin-top:8px"><b>'+label+'</b> · '+(horse?(horse.n?'#'+escapeText(horse.n)+' ':'')+escapeText(horse.name):'Unavailable')+'</div>'+
+   (values.length?values.map((v,j)=>'<div class="small" style="display:flex;align-items:center;gap:8px;margin-top:4px"><span style="width:45px">#'+(j+1)+'</span><div style="flex:1;background:#253247;border-radius:5px;overflow:hidden;height:12px"><div style="width:'+v/max*100+'%;height:100%;background:'+color+'"></div></div><span style="width:32px;text-align:right">'+v+'</span></div>').join(''):'<div class="tiny muted">No verified recent speed figures</div>')+
+   (horse?brisnetRunnerPaceHtml(paceRows.get(horseKey(horse))):'')+'</div>';
+  return '<div style="margin-top:12px"><b>Recent BRIS Speed Comparison</b><div class="tiny muted">Speed figures run newest first. Pace ranks compare qualifying starts within half a furlong of today’s distance (rank 1 = highest figure).</div>'+
    featured.map(renderBars).join('')+
    (rest.length?'<div style="margin-top:12px"><b>Remaining runners in RR order</b>'+rest.map(renderBars).join('')+'</div>':'')+'</div>';
  };
@@ -910,10 +908,7 @@ function renderHiddenWinnerResearch(){
 
 function renderPace(){
  renderHiddenWinnerResearch();
- const native=brisnetPaceDisplay(race);updatePaceSourceLabels(native.available);
- if(native.available){paceMap.innerHTML=brisnetPaceMapHtml(native,{compact:true});return;}
- const runners=race.horses.filter(paceEligible).map(h=>({...h,pace:paceProfile(h)})),unknown=runners.filter(h=>!h.pace.known);
- paceMap.innerHTML=(runners.length&&!runners.some(h=>h.pace.known)?'<div class="note small"><b>Pace figures unavailable in this upload</b><div>This race has no usable TimeformUS Early/Late figures. No pace positions or running styles are invented. First-time starters remain Unknown.</div></div>':'')+["E","EP","P","S"].map(s=>`<div class="pace-lane"><b>${s}</b><div class="lane">${runners.filter(h=>h.pace.known&&h.pace.style===s).map(h=>`<div class="runner"><b>#${escapeText(h.n)}</b> ${escapeText(h.name)}<div class="tiny muted">Rating ${score(h)}</div></div>`).join("")||'<span class="muted">None</span>'}</div></div>`).join("")+(unknown.length?'<div class="note small"><b>Omitted from pace lanes</b><div>'+unknown.map(h=>'#'+escapeText(h.n)+' '+escapeText(h.name)+' — '+escapeText(h.pace.source)).join('<br>')+'</div><div class="tiny muted">No running style is inferred for these runners; unknown runners could change the pace.</div></div>':'');
+ updatePaceSourceLabels(brisnetPaceDisplay(race).available);
 }
 
 function renderReleaseContext(){
