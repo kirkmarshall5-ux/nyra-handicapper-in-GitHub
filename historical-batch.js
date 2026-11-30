@@ -19,10 +19,11 @@ export function evaluateHistoricalBatch(cards,strategyId='WIN_EXACTA'){
  for(const c of sorted){
   const s=c.snapshot,key=JSON.stringify([s.track,s.date]);if(seen.has(key))throw Error('Duplicate track/date card');seen.add(key);
   const result=evaluateHistoricalCard(s,c.officials||{},strategyId);
-  rows.push(...result.rows.sort((a,b)=>Number(a.race)-Number(b.race)));
+  rows.push(...result.rows.sort((a,b)=>Number(a.race)-Number(b.race)).map(row=>{const race=s.races.find(r=>Number(r.race.number)===Number(row.race));return {...row,surface:race.race.surface,distance:race.race.distance};}));
   pending.push(...result.pending.map(p=>({...p,track:s.track,date:s.date})));
   accepted.push({snapshot:s,officials:structuredClone(c.officials||{})});
  }
  const summary=summarizeHistorical(rows).map(s=>({...s,bankroll:bankrollMetrics(rows.filter(r=>r.model===s.id))}));
- return {schema:'nyra-historical-batch-v1',strategyId,cards:accepted,rows,pending,summary,notice:'Retrospective research; same-day tracks ordered alphabetically, not actual post-time order.'};
+ const breakdowns=Object.fromEntries(['track','surface','distance'].map(field=>[field,[...new Set(rows.map(r=>r[field]||'Unknown'))].map(value=>({value,summary:summarizeHistorical(rows.filter(r=>(r[field]||'Unknown')===value))}))]));
+ return {schema:'nyra-historical-batch-v1',strategyId,cards:accepted,rows,pending,summary,breakdowns,notice:'Retrospective research; same-day tracks ordered alphabetically, not actual post-time order.'};
 }
