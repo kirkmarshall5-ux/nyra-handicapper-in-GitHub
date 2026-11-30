@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {pairHistoricalCards} from './historical-batch-pairing.js';
+const pp=(date)=>({file:'arbitrary.pdf',card:{track:'Belmont at the Big A',date,races:{1:{race:1},2:{race:2}}}});
+const chart=(date)=>({file:'results (2).pdf',parsed:{identities:[1,2].map(race=>({track:'BELMONT AT THE BIG A',date,race}))}});
+test('pairs content identities independently of filenames and order',()=>{
+ const a='2025-05-17',b='2025-05-18',out=pairHistoricalCards([pp(a),pp(b)],[chart(b),chart(a)]);
+ assert.equal(out.pairs.length,2);assert.equal(out.issues.length,0);assert.equal(out.pairs[0].chart.parsed.identities[0].date,a);
+});
+test('rejects duplicate, missing, mixed and incomplete charts',()=>{
+ const a='2025-05-17',p=pp(a),c=chart(a);
+ for(const charts of [[],[c,c],[{...c,parsed:{identities:c.parsed.identities.slice(0,1)}}],[{...c,parsed:{identities:[c.parsed.identities[0],{...c.parsed.identities[1],date:'2025-05-18'}]}}]]){
+ const out=pairHistoricalCards([p],charts);assert.equal(out.pairs.length,0);assert.ok(out.issues.length);
+ }
+ assert.equal(pairHistoricalCards([p,p],[c]).pairs.length,0);
+});

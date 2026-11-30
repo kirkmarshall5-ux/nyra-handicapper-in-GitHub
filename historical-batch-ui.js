@@ -1,0 +1,58 @@
+import {parsePPCard} from './pp-format-router.js?v=20261115-beyer';
+import {parseEquibaseResults} from './equibase-results-parser.js';
+import {pairHistoricalCards} from './historical-batch-pairing.js';
+import {reconcileBatchPair} from './historical-batch-reconcile.js';
+import {evaluateHistoricalBatch} from './historical-batch.js';
+import {STRATEGIES} from './historical-results.js';
+const hash=async file=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))).map(b=>b.toString(16).padStart(2,'0')).join('');
+export function initHistoricalBatch(root,pdfPages){
+ const panel=document.createElement('section');panel.className='card span12';
+ panel.innerHTML='<h2>Batch Historical Testing</h2><p>Select multiple PP PDFs and matching Equibase charts. Retrospective research only.</p><label>PP files <input data-pp type="file" multiple accept=".pdf,application/pdf"></label><label>Equibase charts <input data-chart type="file" multiple accept=".pdf,application/pdf"></label><label>Strategy <select data-strategy></select></label><button data-run type="button">Run Batch Test</button><button data-save type="button" disabled>Save Combined JSON</button><label>Reopen batch <input data-open type="file" accept=".json,application/json"></label><p data-status role="status" aria-live="polite"></p><div data-report></div>';
+ root.prepend(panel);const el=k=>panel.querySelector('[data-'+k+']'),status=s=>el('status').textContent=s;
+ for(const [id,s] of Object.entries(STRATEGIES))el('strategy').add(new Option(s.label,id));
+ let cards=[],issues=[],result=null,busy=false;
+ function render(){
+  result=cards.length?{...evaluateHistoricalBatch(cards,el('strategy').value),importIssues:issues}:null;
+  const report=el('report');report.replaceChildren();
+  const add=(tag,value,parent=report)=>{const n=document.createElement(tag);n.textContent=value;parent.append(n);return n;};
+  if(result){
+   add('p',result.cards.length+' cards evaluated. '+result.notice);
+   const wrap=add('div','');wrap.style.overflowX='auto';const table=add('table','',wrap),head=add('tr','',table);
+   for(const h of ['Model','Races','Winners','Exact #2','Exactas','Stake','Return','ROI','Drawdown','No-return streak','Median exacta'])add('th',h,head);
+   for(const s of result.summary){const row=add('tr','',table);for(const v of [s.label,s.races,s.winners,s.exactSecond,s.exactaHits,s.stake.toFixed(2),s.returned.toFixed(2),s.roi===null?'—':s.roi.toFixed(2)+'%',s.bankroll.maxDrawdown.toFixed(2),s.bankroll.longestNoReturn,s.bankroll.medianExacta??'—'])add('td',String(v),row);}
+   add('h3','Exacta payout consistency ($1 basis)');
+   const riskWrap=add('div','');riskWrap.style.overflowX='auto';const risk=add('table','',riskWrap),rh=add('tr','',risk);
+   for(const h of ['Model','Mean payout','Under $5','$5–9.99','$10–19.99','$20–49.99','$50–99.99','$100+','Longest exacta miss','Longest $20+ drought','Top 3 payout share','Net losing streak'])add('th',h,rh);
+   for(const m of result.summary){const b=m.bankroll,row=add('tr','',risk),fmt=n=>n==null?'—':n.toFixed(2);for(const v of [m.label,fmt(b.meanExacta),...b.buckets.map(x=>x.count),b.longestExactaMiss,b.longestGap20,b.topThreeExactaShare==null?'—':fmt(b.topThreeExactaShare)+'%',b.longestNetLoss])add('td',String(v),row);}
+   for(const [dimension,groups] of Object.entries(result.breakdowns||{})){
+    add('h3','Results by '+dimension);
+    const w=add('div','');w.style.overflowX='auto';const t=add('table','',w),h=add('tr','',t);
+    for(const label of ['Group','Model','Races','Wins','Exact #2','Exactas','Win ROI','Box ROI','Combined ROI'])add('th',label,h);
+    for(const g of groups)for(const m of g.summary){
+     const row=add('tr','',t),a=m.byWager.exacta12||{stake:0,returned:0},b=m.byWager.exacta21||{stake:0,returned:0},stake=a.stake+b.stake;
+     const fmt=n=>n===null?'—':n.toFixed(2)+'%';
+     for(const v of [g.value,m.label,m.races,m.winners,m.exactSecond,m.exactaHits,fmt(m.byWager.win?.roi??null),fmt(stake?100*((a.returned+b.returned)/stake-1):null),fmt(m.roi)])add('td',String(v),row);
+    }
+   }
+  }
+  for(const issue of [...issues,...(result?.pending||[])])add('p',JSON.stringify(issue));
+  el('save').disabled=!result;
+ }
+ function lock(value){busy=value;for(const k of ['pp','chart','strategy','run','open'])el(k).disabled=value;el('save').disabled=value||!result;}
+ el('run').onclick=async()=>{
+  if(busy)return;const ppFiles=[...el('pp').files],chartFiles=[...el('chart').files];
+  if(!ppFiles.length||!chartFiles.length){status('Select both PP and Equibase files.');return;}
+  lock(true);cards=[];issues=[];result=null;el('report').replaceChildren();
+  try{
+   const pps=[],charts=[];
+   for(const file of ppFiles){try{status('Reading PP '+file.name);const card=parsePPCard(await pdfPages(file,s=>status(file.name+': '+s)),{sourceName:file.name});card.source_sha256=await hash(file);pps.push({file:file.name,card});}catch(e){issues.push({file:file.name,reason:e.message});}}
+   for(const file of chartFiles){try{status('Reading chart '+file.name);const parsed=parseEquibaseResults(await pdfPages(file,s=>status(file.name+': '+s)),{sourceRef:file.name});charts.push({file:file.name,parsed,sha256:await hash(file)});}catch(e){issues.push({file:file.name,reason:e.message});}}
+   const paired=pairHistoricalCards(pps,charts);issues.push(...paired.issues);
+   for(const [i,pair] of paired.pairs.entries()){status('Scoring card '+(i+1)+' of '+paired.pairs.length);try{const c=reconcileBatchPair(pair,el('strategy').value);issues.push(...c.issues);if(c.snapshot)cards.push(c);}catch(e){issues.push({identity:pair.identity,reason:e.message});}await new Promise(resolve=>setTimeout(resolve,0));}
+   render();status(cards.length+' cards evaluated; '+issues.length+' import or reconciliation issues.');
+  }catch(e){status(e.message);}finally{lock(false);}
+ };
+ el('strategy').onchange=()=>{if(!busy)render();};
+ el('save').onclick=()=>{if(!result||busy)return;const url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='Historical_Batch_'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+ el('open').onchange=async()=>{const file=el('open').files[0];if(!file||busy)return;lock(true);try{const v=JSON.parse(await file.text());if(v.schema!=='nyra-historical-batch-v1')throw Error('Invalid batch backup');evaluateHistoricalBatch(v.cards,v.strategyId);cards=v.cards;issues=Array.isArray(v.importIssues)?v.importIssues:[];el('strategy').value=v.strategyId;render();status('Batch reopened and recalculated.');}catch(e){status(e.message);}finally{el('open').value='';lock(false);}};
+}

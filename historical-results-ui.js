@@ -1,3 +1,6 @@
+import {historicalStarterSelection} from './historical-starter-selection.js';
+export {historicalStarterSelection} from './historical-starter-selection.js';
+import {initHistoricalBatch} from './historical-batch-ui.js';
 import {reconcileChartStarters} from './historical-chart-reconcile.js';
 import {parseEquibaseResults,matchEquibaseResults} from './equibase-results-parser.js';
 import {HISTORICAL_SCHEMA,STRATEGIES,historicalSnapshot,importHistoricalSnapshot,immutableHistoricalSnapshot,evaluateHistoricalCard} from './historical-results.js';
@@ -41,25 +44,6 @@ async function pdfPages(file,progress){
   }
  }finally{await pdf.destroy();}
  return pages;
-}
-export function historicalStarterSelection(cards,selected,number,programs){
- const anchor=cards[selected],race=anchor?.races?.[number],chosen=new Set(programs.map(String));
- if(!race||chosen.size!==programs.length||programs.some(p=>!race.horses.some(h=>String(h.n)===String(p))))throw Error('Actual starters must match unique PP program numbers.');
- const roster=race.horses.filter(h=>chosen.has(String(h.n)));
- if(roster.length!==chosen.size)throw Error('Duplicate PP starter identity.');
- const next=structuredClone(cards);
- for(const card of Object.values(next)){
-  if(!matchingCard(anchor,card)||!card.races[number])continue;
-  const verified=reconcileChartStarters(card.races[number].horses,roster);
-  if(!verified.ok)throw Error('Historical source starter mismatch: '+verified.reason);
-  for(const h of card.races[number].horses){
-   const runs=chosen.has(String(h.n));
-   h.included_in_frozen_field=runs;
-   if(runs){if(h.entry_status&&h.entry_status!=='REGULAR')h.original_entry_status=h.original_entry_status||h.entry_status;if(h.odds==='SCR')h.odds=h.ml||'';h.entry_status='REGULAR';}
-   else h.odds='SCR';
-  }
- }
- return next;
 }
 function download(value,filename){
  const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'})),a=document.createElement('a');
@@ -243,4 +227,5 @@ export function initHistoricalResults(root){
   status('Report opened. Use the iPad/iPhone print preview Share controls to save a PDF to Files.');
  };
  renderPrep();
+ initHistoricalBatch(root,pdfPages);
 }
