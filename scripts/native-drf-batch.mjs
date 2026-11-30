@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {activeRunner} from '../active-field.js';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs';
@@ -47,7 +48,7 @@ for(let i=0;i<inputs.length;i+=2){
 
  const baseline=websiteRace(race);
  const model=rankContenders(race,baseline);
- return {number,decision:model.decision,reason:model.reason??null,rankings:model.rankings.map((h,i)=>({...h,rank:i+1})),field:race.horses.map(h=>({n:h.n,name:h.name,entry_status:h.entry_status}))};
+ return {number,decision:model.decision,reason:model.reason??null,rankings:model.rankings.map((h,i)=>({...h,rank:i+1})),field:race.horses.filter(activeRunner).map(h=>({n:h.n,name:h.name,entry_status:h.entry_status}))};
  });
  cards.push({file:path.basename(file),sha256:createHash('sha256').update(bytes).digest('hex'),date:card.date,track:card.track,chart_sha256:chart.sha256,races});
  }finally{await doc.destroy();}
