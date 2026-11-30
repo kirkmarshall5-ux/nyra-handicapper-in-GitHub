@@ -19,9 +19,10 @@ export function reconcileBatchPair(pair,strategyId='WIN_EXACTA'){
    if(!checked.ok)throw Error(checked.reason);
    let prepared=historicalStarterSelection({[provider]:{...card,races:{[number]:original}}},provider,number,checked.starters);
    const race=prepared[provider].races[number];
-   if(race.surface!==o.surface||Number(race.distance_furlongs)!==o.distanceFurlongs){
+   if(race.surface!==o.surface||Number(o.distanceFurlongs)!==race.distance_furlongs){
     prepared=correctRaceConditions(prepared,provider,number,{surface:o.surface,furlongs:o.distanceFurlongs});
-    prepared[provider].races[number].manual_conditions.source='AUTOMATIC_EQUIBASE_CHART';
+    // Preserve the recognized override source used by the single-card scorer.
+    prepared[provider].races[number].manual_conditions.provenance='AUTOMATIC_EQUIBASE_CHART';
    }
    const anchor=prepared[provider].races[number];
    const dashboard=buildRaceDashboard({anchor,sources:{BRISNET:pairedRace(prepared,'BRISNET',anchor),DRF:pairedRace(prepared,'DRF',anchor)}});
