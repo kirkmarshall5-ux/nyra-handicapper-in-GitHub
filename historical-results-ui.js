@@ -1,3 +1,4 @@
+import {initHistoricalBatch} from './historical-batch-ui.js';
 import {reconcileChartStarters} from './historical-chart-reconcile.js';
 import {parseEquibaseResults,matchEquibaseResults} from './equibase-results-parser.js';
 import {HISTORICAL_SCHEMA,STRATEGIES,historicalSnapshot,importHistoricalSnapshot,immutableHistoricalSnapshot,evaluateHistoricalCard} from './historical-results.js';
@@ -243,4 +244,5 @@ export function initHistoricalResults(root){
   status('Report opened. Use the iPad/iPhone print preview Share controls to save a PDF to Files.');
  };
  renderPrep();
+ initHistoricalBatch(root,pdfPages);
 }
