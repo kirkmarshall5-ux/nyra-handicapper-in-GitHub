@@ -7,3 +7,27 @@ test('batch bankroll measures drawdown from starting balance and excludes PASS',
  assert.equal(m.maxDrawdown,8);assert.equal(m.longestNoReturn,2);assert.equal(m.longestNetLoss,2);assert.equal(m.medianExacta,20);assert.equal(m.frequency[20],1);
 });
 test('batch rejects empty input and unknown strategy',()=>{assert.throws(()=>evaluateHistoricalBatch([]));assert.throws(()=>evaluateHistoricalBatch([{}],'invalid'));});
+
+import {historicalSnapshot,evaluateHistoricalCard,summarizeHistorical} from './historical-results.js';
+function fixture(date){
+ const field=[{n:'1',name:'Alpha'},{n:'2',name:'Beta'},{n:'3',name:'Gamma'}],race={track:'Test Track',date,number:1,surface:'Dirt',distance:'6F'};
+ const dashboard={race,field,models:[{id:'drfContender',label:'DRF Contender',model_id:'TEST',available:true,decision:'RATEABLE',rankings:field.map((h,i)=>({...h,rank:i+1,score:3-i}))}]};
+ return {snapshot:historicalSnapshot({dashboards:[dashboard],capturedAt:'2026-11-30T00:00:00Z'}),officials:{1:{...race,race:1,verified:true,sourceRef:'fixture.pdf',field,finish:['1','2','3'],win2:8,place2:{1:4,2:3},exactaPay:30,exactaBase:2}}};
+}
+test('batch settlement matches individual cards, strategy changes and JSON roundtrip',()=>{
+ const a=fixture('2025-01-01'),b=fixture('2025-01-02'),before=JSON.stringify([a,b]);
+ for(const strategy of ['WIN_EXACTA','WIN_PLACE_EXACTA','WIN_PLACE']){
+  const expected=[a,b].flatMap(c=>evaluateHistoricalCard(c.snapshot,c.officials,strategy).rows);
+  const actual=evaluateHistoricalBatch([b,a],strategy);
+  assert.deepEqual(actual.rows.map(({surface,distance,...r})=>r),expected);
+  assert.deepEqual(actual.summary.map(({bankroll,...s})=>s),summarizeHistorical(expected));
+  assert.equal(actual.summary.find(s=>s.id==='drfContender').races,2);
+  assert.deepEqual(evaluateHistoricalBatch(JSON.parse(JSON.stringify(actual)).cards,strategy),actual);
+ }
+ assert.equal(JSON.stringify([a,b]),before);
+ assert.throws(()=>evaluateHistoricalBatch([a,a]),/Duplicate/);
+});
+test('unverified official race contributes no stake and remains pending',()=>{
+ const a=fixture('2025-01-01'),b=fixture('2025-01-02');b.officials[1].verified=false;
+ const out=evaluateHistoricalBatch([a,b]);assert.equal(out.pending.length,1);assert.equal(out.summary.find(s=>s.id==='drfContender').stake,4);
+});
