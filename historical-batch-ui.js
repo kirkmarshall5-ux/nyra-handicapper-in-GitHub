@@ -17,9 +17,19 @@ export function initHistoricalBatch(root,pdfPages){
   const add=(tag,value,parent=report)=>{const n=document.createElement(tag);n.textContent=value;parent.append(n);return n;};
   if(result){
    add('p',result.cards.length+' cards evaluated. '+result.notice);
-   const table=add('table',''),head=add('tr','',table);
+   const wrap=add('div','');wrap.style.overflowX='auto';const table=add('table','',wrap),head=add('tr','',table);
    for(const h of ['Model','Races','Winners','Exact #2','Exactas','Stake','Return','ROI','Drawdown','No-return streak','Median exacta'])add('th',h,head);
    for(const s of result.summary){const row=add('tr','',table);for(const v of [s.label,s.races,s.winners,s.exactSecond,s.exactaHits,s.stake.toFixed(2),s.returned.toFixed(2),s.roi===null?'—':s.roi.toFixed(2)+'%',s.bankroll.maxDrawdown.toFixed(2),s.bankroll.longestNoReturn,s.bankroll.medianExacta??'—'])add('td',String(v),row);}
+   for(const [dimension,groups] of Object.entries(result.breakdowns||{})){
+    add('h3','Results by '+dimension);
+    const w=add('div','');w.style.overflowX='auto';const t=add('table','',w),h=add('tr','',t);
+    for(const label of ['Group','Model','Races','Wins','Exact #2','Exactas','Win ROI','Box ROI','Combined ROI'])add('th',label,h);
+    for(const g of groups)for(const m of g.summary){
+     const row=add('tr','',t),a=m.byWager.exacta12,b=m.byWager.exacta21,stake=a.stake+b.stake;
+     const fmt=n=>n===null?'—':n.toFixed(2)+'%';
+     for(const v of [g.value,m.label,m.races,m.winners,m.exactSecond,m.exactaHits,fmt(m.byWager.win.roi),fmt(stake?100*((a.returned+b.returned)/stake-1):null),fmt(m.roi)])add('td',String(v),row);
+    }
+   }
   }
   for(const issue of [...issues,...(result?.pending||[])])add('p',JSON.stringify(issue));
   el('save').disabled=!result;
