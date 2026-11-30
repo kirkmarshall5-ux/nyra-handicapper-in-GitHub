@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs';
-import {restoredPage,parseRestoredCard} from '../restored-card-parser.js';
+import {restoredPage,parseRestoredCard} from '../release-card-parser.js';
 import {websiteRace} from '../scoring-engine.js';
 import {rankContenders,DRF_CONTENDER_MODEL_ID} from '../contender-rankings.js';
 import {parseEquibaseResults} from '../equibase-results-parser.js';
