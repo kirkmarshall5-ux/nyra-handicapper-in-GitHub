@@ -1,5 +1,5 @@
 import {reconcileChartStarters} from './historical-chart-reconcile.js';
-import {historicalStarterSelection} from './historical-results-ui.js';
+import {historicalStarterSelection} from './historical-starter-selection.js';
 import {correctRaceConditions} from './manual-race-conditions.js';
 import {cardProvider,pairedRace} from './dual-pp-cards.js';
 import {buildRaceDashboard} from './race-day-dashboard.js?v=20261115-beyer';
