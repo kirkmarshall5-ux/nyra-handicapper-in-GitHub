@@ -85,6 +85,8 @@ function drfBlend(r){
  const v=topFour(control.rankings),f=topFour(finisher.rankings);
  return {
   decision:partial?'PASS':'RESEARCH',
+  model_id:'DRF-V44C-FINISHER-2TO1-v1',
+  coverage: {control:fullControl.rankings.map(h=>({n:program(h),name:h.name})),finisher:finisher.rankings.map(h=>({n:program(h),name:h.name}))},
   reason:partial?`Provisional rankings for ${common.length} of ${horses.length} active runners`:null,
   rankings:[...new Set([...v.keys(),...f.keys()])].map(id=>{
    const controlPoints=v.get(id)?.points??0,finisherPoints=f.get(id)?.points??0;
