@@ -14,3 +14,5 @@ test('rejects duplicate, missing, mixed and incomplete charts',()=>{
  }
  assert.equal(pairHistoricalCards([p,p],[c]).pairs.length,0);
 });
+
+test('pairs one Brisnet and one DRF with a single chart, rejects duplicate providers and incomplete second PP',()=>{const a='2025-05-17',d=pp(a),b=pp(a);b.card.source_format='BRISNET';const c=chart(a);const out=pairHistoricalCards([d,b],[c]);assert.equal(out.pairs.length,1);assert.equal(out.pairs[0].pps.length,2);assert.equal(out.pairs[0].pp,b);assert.equal(pairHistoricalCards([d,b,b],[c]).pairs.length,0);delete b.card.races[2];assert.equal(pairHistoricalCards([d,b],[c]).pairs.length,0);});
