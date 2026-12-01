@@ -9,7 +9,8 @@ import {matchEquibaseResults} from './equibase-results-parser.js';
 export function reconcileBatchPair(pair,strategyId='WIN_EXACTA'){
  const card=pair.pp.card,provider=cardProvider(card),parsed=pair.chart.parsed;
  const dashboards=[],issues=[],officials={};
- const sources=[{provider,name:card.sourceName||pair.pp.file,sha256:card.source_sha256,parserVersion:card.parser_version}];
+ const inputs=pair.pps||[pair.pp];
+ const sources=inputs.map(p=>({provider:cardProvider(p.card),name:p.card.sourceName||p.file,sha256:p.card.source_sha256,parserVersion:p.card.parser_version}));
  for(const original of Object.values(card.races)){
   const number=Number(original.race),o=parsed.races.find(x=>x.race===number);
   try{
@@ -17,12 +18,14 @@ export function reconcileBatchPair(pair,strategyId='WIN_EXACTA'){
    if(!parsed.identities.some(x=>x.race===number&&x.date===card.date&&String(x.track).toLowerCase().replace(/[^a-z0-9]/g,'')===String(card.track).toLowerCase().replace(/[^a-z0-9]/g,'')))throw Error('Chart identity mismatch');
    const checked=reconcileChartStarters(original.horses,o.field);
    if(!checked.ok)throw Error(checked.reason);
-   let prepared=historicalStarterSelection({[provider]:{...card,races:{[number]:original}}},provider,number,checked.starters);
+   const slots={};
+   for(const p of inputs){const source=cardProvider(p.card),r=Object.values(p.card.races).find(r=>Number(r.race)===number);const check=reconcileChartStarters(r?.horses||[],o.field);if(!check.ok)throw Error(source+': '+check.reason);slots[source]={...p.card,races:{[number]:r}};}
+   let prepared=historicalStarterSelection(slots,provider,number,checked.starters);
    const race=prepared[provider].races[number];
-   if(race.surface!==o.surface||Number(o.distanceFurlongs)!==race.distance_furlongs){
+   if(Object.values(prepared).some(c=>c.races[number].surface!==o.surface||Number(o.distanceFurlongs)!==c.races[number].distance_furlongs)){
     prepared=correctRaceConditions(prepared,provider,number,{surface:o.surface,furlongs:o.distanceFurlongs});
     // Preserve the recognized override source used by the single-card scorer.
-    prepared[provider].races[number].manual_conditions.provenance='AUTOMATIC_EQUIBASE_CHART';
+    for(const c of Object.values(prepared))c.races[number].manual_conditions.provenance='AUTOMATIC_EQUIBASE_CHART';
    }
    const anchor=prepared[provider].races[number];
    const dashboard=buildRaceDashboard({anchor,sources:{BRISNET:pairedRace(prepared,'BRISNET',anchor),DRF:pairedRace(prepared,'DRF',anchor)}});
