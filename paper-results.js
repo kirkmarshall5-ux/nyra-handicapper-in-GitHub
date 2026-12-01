@@ -8,7 +8,7 @@ export function paperEligibility(model,field,race={}){
  const rankings=model.rankings||[],ranked=new Map(rankings.map(h=>[program(h),h]));
  const activePrograms=new Set(field.map(program));
  const blend=model.id==='drfBlend'&&model.model_id==='DRF-V44C-FINISHER-2TO1-v1';
- const matchesField=rows=>Array.isArray(rows)&&rows.length===field.length&&new Set(rows.map(program)).size===field.length&&field.every(h=>horse(h)&&rows.some(x=>program(x)===program(h)&&horse(x)===horse(h)));
+ const matchesField=rows=>Array.isArray(rows)&&rows.length===field.length&&new Set(field.map(program)).size===field.length&&new Set(rows.map(program)).size===field.length&&field.every(h=>horse(h)&&rows.some(x=>program(x)===program(h)&&horse(x)===horse(h)));
  const blendCovered=blend&&model.decision==='RESEARCH'&&matchesField(model.coverage?.control)&&matchesField(model.coverage?.finisher)&&rankings.length===Math.min(4,field.length)&&ranked.size===rankings.length&&rankings.every((h,i)=>h.rank===i+1&&field.some(x=>program(x)===program(h)&&horse(x)===horse(h)));
  const exclusions=(model.unrated||[]).filter(h=>activePrograms.has(program(h))).map(h=>({n:program(h),name:h.name,reasons:(h.reasons||[h.reason||'Required numerical ranking unavailable']).map(reason)}));
  for(const h of field)if(!blendCovered&&!ranked.has(program(h))&&!exclusions.some(x=>program(x)===program(h)))exclusions.push({n:program(h),name:h.name,reasons:[model.reason||'Required numerical ranking unavailable; inspect source PP.']});
