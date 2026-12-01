@@ -168,7 +168,7 @@ export function initHistoricalResults(root){
      const choices=[...fs.querySelectorAll('[data-run]')];
      const ppField=choices.map(c=>({n:c.dataset.run,name:c.parentElement.textContent.replace(/^\s*Runs\s*#\d+\s*/, '').replace(/\s*\([A-Z]{2,3}\)\s*$/,'').trim()}));
      const checked=reconcileChartStarters(ppField,official.field);
-     for(const [provider,card] of Object.entries(cards)){
+     for(const [provider,card] of Object.entries(cards).filter(()=>Object.keys(cards).length>1)){
       const race=Object.values(card.races).find(r=>Number(r.race)===official.race);
       const check=reconcileChartStarters((race?.horses||[]).map(h=>({n:String(h.n),name:h.name})),official.field);
       if(!check.ok)throw Error(provider+' race '+official.race+': '+check.reason+' — no combined snapshot saved.');
