@@ -103,3 +103,21 @@ test('duplicate races and model results cannot inflate ROI while separate dates 
 
 import {summarizeCommonRaces} from './historical-results.js';
 test('common race comparisons require all selected models and equal stakes',()=>{const s=snapshot(),out=evaluateHistoricalCard(s,{1:official()},'WIN_EXACTA'),rows=out.rows;assert.equal(out.commonComparisons[0].races,1);assert.equal(out.commonComparisons[1].races,1);const extra=rows.map(r=>({...r,race:2,included:r.model==='primePower'?false:r.included}));const both=[...rows,...extra];assert.equal(summarizeCommonRaces(both,['brisResearch','brisRRV2']).races,2);const five=summarizeCommonRaces(both,['brisResearch','brisRRV2','brisContender','primePower','morningLine']);assert.equal(five.races,1);assert.ok(five.summary.every(m=>m.stake===4));assert.equal(summarizeCommonRaces(rows,['brisResearch','absent']).races,0);assert.throws(()=>summarizeCommonRaces([...rows,...rows],['brisResearch','brisRRV2']),/Duplicate/);assert.throws(()=>summarizeCommonRaces(rows.map(r=>r.model==='brisRRV2'?{...r,stake:8}:r),['brisResearch','brisRRV2']),/equal stake/);assert.match(historicalReportHtml(s,out,'WIN_EXACTA'),/Common-race comparisons/);});
+
+test('DRF blend snapshot round trip and common-race settlement require complete component evidence',()=>{
+ const x=clone(d);x.field.push({n:'4',name:'Demo Delta'},{n:'5',name:'Demo Epsilon'});
+ const full=x.field.map((h,i)=>({...h,rank:i+1,score:10-i}));
+ x.models.find(m=>m.id==='drfContender').rankings=full;
+ x.drf_blend={model_id:'DRF-V44C-FINISHER-2TO1-v1',decision:'RESEARCH',rankings:full.slice(0,4),coverage:{control:full,finisher:full}};
+ const s=importHistoricalSnapshot(JSON.parse(JSON.stringify(historicalSnapshot({dashboards:[x]}))));
+ const b=s.races[0].models.find(m=>m.id==='drfBlend');
+ assert.deepEqual(b.rankings,x.drf_blend.rankings);
+ const o={...official(),field:x.field,finish:['1','2','3','4','5']};
+ const evaluate=()=>evaluateHistoricalCard(s,{1:o},'WIN_EXACTA');
+ const out=evaluate(),row=out.rows.find(r=>r.model==='drfBlend');
+ assert.equal(row.included,true);assert.equal(row.stake,4);assert.equal(row.returned,23);
+ assert.equal(out.commonComparisons.find(g=>g.modelIds.includes('drfBlend')).races,1);
+ assert.match(historicalReportHtml(s,out,'WIN_EXACTA'),/DRF Contender vs V4.4c Blend/);
+ b.coverage.finisher.pop();assert.equal(evaluate().rows.find(r=>r.model==='drfBlend').included,false);
+ b.coverage.finisher=full;b.decision='PASS';assert.equal(evaluate().rows.find(r=>r.model==='drfBlend').included,false);
+});
