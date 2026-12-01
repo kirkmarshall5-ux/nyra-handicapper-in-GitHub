@@ -1,3 +1,4 @@
+import {cardProvider} from './dual-pp-cards.js';
 const norm=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
 function key(track,date){if(!norm(track)||!/^\d{4}-\d{2}-\d{2}$/.test(date||''))throw Error('Missing card identity');return norm(track)+'|'+date;}
 export function pairHistoricalCards(pps,charts){
@@ -9,10 +10,10 @@ export function pairHistoricalCards(pps,charts){
   const k=[...keys][0];if(!groups.has(k))groups.set(k,{pps:[],charts:[]});groups.get(k).charts.push(chart);
  }
  for(const [identity,g] of groups){
-  if(g.pps.length!==1||g.charts.length!==1){issues.push({identity,reason:'Exactly one PP and one chart required',pps:g.pps.map(p=>p.file),charts:g.charts.map(c=>c.file)});continue;}
-  const pp=g.pps[0],chart=g.charts[0],expected=Object.values(pp.card.races).map(r=>Number(r.race)),actual=chart.parsed.identities.map(i=>Number(i.race));
-  if(!expected.length||new Set(expected).size!==expected.length||new Set(actual).size!==actual.length||expected.length!==actual.length||expected.some(n=>!actual.includes(n))){issues.push({identity,reason:'PP and chart race inventories differ'});continue;}
-  pairs.push({identity,pp,chart});
+  if(!g.pps.length||g.pps.length>2||new Set(g.pps.map(p=>cardProvider(p.card))).size!==g.pps.length||g.charts.length!==1){issues.push({identity,reason:'One PP per provider and exactly one chart required',pps:g.pps.map(p=>p.file),charts:g.charts.map(c=>c.file)});continue;}
+  const pp=g.pps.find(p=>cardProvider(p.card)==='BRISNET')||g.pps[0],chart=g.charts[0],actual=chart.parsed.identities.map(i=>Number(i.race));
+  if(g.pps.some(p=>{const expected=Object.values(p.card.races).map(r=>Number(r.race));return !expected.length||new Set(expected).size!==expected.length||new Set(actual).size!==actual.length||expected.length!==actual.length||expected.some(n=>!actual.includes(n));})){issues.push({identity,reason:'PP and chart race inventories differ'});continue;}
+  pairs.push({identity,pp,pps:g.pps,chart});
  }
  return {pairs,issues};
 }
