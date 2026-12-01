@@ -121,3 +121,22 @@ test('DRF blend snapshot round trip and common-race settlement require complete 
  b.coverage.finisher.pop();assert.equal(evaluate().rows.find(r=>r.model==='drfBlend').included,false);
  b.coverage.finisher=full;b.decision='PASS';assert.equal(evaluate().rows.find(r=>r.model==='drfBlend').included,false);
 });
+
+test('dual-provider snapshot preserves sources and compares equal-stake common races',()=>{
+ const x=clone(d),full=x.field.map((h,i)=>({...h,rank:i+1,score:10-i}));
+ x.drf_blend={model_id:'DRF-V44C-FINISHER-2TO1-v1',decision:'RESEARCH',rankings:full,coverage:{control:full,finisher:full}};
+ const sources=[{provider:'BRISNET',name:'bris-fixture.pdf'},{provider:'DRF',name:'drf-fixture.pdf'}];
+ const s=importHistoricalSnapshot(JSON.parse(JSON.stringify(historicalSnapshot({dashboards:[x],sources}))));
+ assert.deepEqual(s.sources,sources);
+ const out=evaluateHistoricalCard(s,{1:official()},'WIN_EXACTA');
+ const pair=out.commonComparisons.find(g=>g.modelIds.includes('brisResearch')&&g.modelIds.includes('drfBlend')&&g.modelIds.length===2);
+ const all=out.commonComparisons.find(g=>g.modelIds.length===7);
+ assert.equal(pair.races,1);assert.equal(all.races,1);
+ assert.ok(all.summary.every(m=>m.stake===4));
+ assert.match(historicalReportHtml(s,out,'WIN_EXACTA'),/Brisnet RR vs V4.4c Blend/);
+ assert.match(historicalReportHtml(s,out,'WIN_EXACTA'),/All Brisnet and DRF models/);
+ s.races[0].models.find(m=>m.id==='drfBlend').coverage.finisher.pop();
+ const excluded=evaluateHistoricalCard(s,{1:official()},'WIN_EXACTA');
+ assert.equal(excluded.commonComparisons.find(g=>g.modelIds.length===7).races,0);
+ assert.equal(excluded.rows.find(r=>r.model==='brisResearch').included,true);
+});
