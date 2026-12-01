@@ -7,14 +7,17 @@ const reason=x=>typeof x==='string'?x:x?.reason||'Required source evidence unava
 export function paperEligibility(model,field,race={}){
  const rankings=model.rankings||[],ranked=new Map(rankings.map(h=>[program(h),h]));
  const activePrograms=new Set(field.map(program));
+ const blend=model.id==='drfBlend'&&model.model_id==='DRF-V44C-FINISHER-2TO1-v1';
+ const matchesField=rows=>Array.isArray(rows)&&rows.length===field.length&&new Set(field.map(program)).size===field.length&&new Set(rows.map(program)).size===field.length&&field.every(h=>horse(h)&&rows.some(x=>program(x)===program(h)&&horse(x)===horse(h)));
+ const blendCovered=blend&&model.decision==='RESEARCH'&&matchesField(model.coverage?.control)&&matchesField(model.coverage?.finisher)&&rankings.length===Math.min(4,field.length)&&ranked.size===rankings.length&&rankings.every((h,i)=>h.rank===i+1&&field.some(x=>program(x)===program(h)&&horse(x)===horse(h)));
  const exclusions=(model.unrated||[]).filter(h=>activePrograms.has(program(h))).map(h=>({n:program(h),name:h.name,reasons:(h.reasons||[h.reason||'Required numerical ranking unavailable']).map(reason)}));
- for(const h of field)if(!ranked.has(program(h))&&!exclusions.some(x=>program(x)===program(h)))exclusions.push({n:program(h),name:h.name,reasons:[model.reason||'Required numerical ranking unavailable; inspect source PP.']});
+ for(const h of field)if(!blendCovered&&!ranked.has(program(h))&&!exclusions.some(x=>program(x)===program(h)))exclusions.push({n:program(h),name:h.name,reasons:[model.reason||'Required numerical ranking unavailable; inspect source PP.']});
  const reasons=[];
  if(mandatoryPass(race))reasons.push("Mandatory PASS: unsupported race type");
  if(model.available===false)reasons.push(model.reason||'Matching source unavailable');
- if(!['RATEABLE','REFERENCE'].includes(model.decision))reasons.push(model.reason||'Race remains '+(model.decision||'HOLD'));
+ if(!blendCovered&&!['RATEABLE','REFERENCE'].includes(model.decision))reasons.push(model.reason||'Race remains '+(model.decision||'HOLD'));
  if(field.length<2)reasons.push('At least two active starters required for the win/exacta test');
- if(rankings.length!==field.length||ranked.size!==rankings.length||new Set(field.map(program)).size!==field.length||field.some(h=>!horse(h))||field.some(h=>!ranked.has(program(h))||horse(ranked.get(program(h)))!==horse(h)))reasons.push('Complete verified ranked field required');
+ if(blend?!blendCovered:!matchesField(rankings))reasons.push('Complete verified ranked field required');
  if(field.some(h=>!/^\d+$/.test(program(h))))reasons.push('Coupled or unverified program numbers require entry-level settlement');
  if(exclusions.length)reasons.push('Active runners lack required ranking evidence');
  return {included:!reasons.length,reasons:[...new Set(reasons)],unrated:exclusions,policy:PAPER_POLICY.id};

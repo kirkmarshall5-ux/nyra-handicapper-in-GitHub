@@ -16,6 +16,10 @@ function validateField(field){
 }
 export function dashboardModels(d){
  const field=d.field||[],models=copy(d.models||[]);
+ if(d.drf_blend&&!models.some(m=>m.id==='drfBlend')){
+  const b=copy(d.drf_blend);
+  models.push({...b,id:'drfBlend',label:'DRF V4.4c Blend',provider:'DRF',available:true,validation_status:'PENDING',ranked:b.rankings.length,eligible:field.length,complete:b.rankings.length===field.length});
+ }
  const ids=new Set();for(const m of models){if(!m.id||ids.has(m.id)||['primePower','morningLine'].includes(m.id))fail('Invalid or duplicate model identity.');ids.add(m.id);}
  const values=field.map((h,i)=>{
   const raw=d.prime_power?.[name(h)];
@@ -114,7 +118,7 @@ export function evaluateHistoricalCard(snapshot,officials,strategyId){
   if(!o){pending.push({race:r.race.number,reason:'Official result not yet entered'});continue;}
   try{rows.push(...evaluateHistoricalRace(r,o,strategyId));}catch(e){pending.push({race:r.race.number,reason:e.message});}
  }
- return {rows,pending,summary:summarizeHistorical(rows),rrRecoverySummary:summarizeRRRecovery(rows),research:summarizeHistoricalResearch(snapshot,rows,pending),commonComparisons:[summarizeCommonRaces(rows,['brisResearch','brisRRV2']),summarizeCommonRaces(rows,['brisResearch','brisRRV2','brisContender','primePower','morningLine']),...(snapshot.races.some(r=>r.models.some(m=>m.id==='brisTapeta'))?[summarizeCommonRaces(rows,['brisResearch','brisRRV2','brisTapeta'])]:[])]};
+ return {rows,pending,summary:summarizeHistorical(rows),rrRecoverySummary:summarizeRRRecovery(rows),research:summarizeHistoricalResearch(snapshot,rows,pending),commonComparisons:[summarizeCommonRaces(rows,['brisResearch','brisRRV2']),summarizeCommonRaces(rows,['brisResearch','brisRRV2','brisContender','primePower','morningLine']),...(snapshot.races.some(r=>r.models.some(m=>m.id==='brisTapeta'))?[summarizeCommonRaces(rows,['brisResearch','brisRRV2','brisTapeta'])]:[]),...(snapshot.races.some(r=>r.models.some(m=>m.id==='drfBlend'))?[summarizeCommonRaces(rows,['drfContender','drfBlend'])]:[])]};
 }
 
 export function summarizeRRRecovery(rows){
