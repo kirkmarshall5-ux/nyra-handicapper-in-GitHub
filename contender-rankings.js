@@ -1,3 +1,4 @@
+import {decodeHistoryDistance,decodeTodayDistance} from './finisher-drf-distance.js';
 import {activeRunner} from './active-field.js';
 import {MODEL} from './contender-model.js';
 // DRF-only live profile. Shared coefficients remain unchanged for native Brisnet.
@@ -9,7 +10,7 @@ const clean=s=>String(s||'').replace(/\s/g,'');
 const median=a=>{const b=[...a].sort((x,y)=>x-y);return b.length%2?b[(b.length-1)/2]:(b[b.length/2-1]+b[b.length/2])/2};
 function priorDate(token,today){const m=String(token||'').match(/^(\d{1,2})(.)(\d{2})=/);if(!m||!MONTHS[m[2]])return null;const d=new Date(Date.UTC(2000+ +m[3],MONTHS[m[2]]-1,+m[1]));return d.getUTCDate()===+m[1]&&d.getUTCMonth()+1===MONTHS[m[2]]&&d.toISOString().slice(0,10)<today?d:null;}
 function distance(token,unit){const m=String(token).match(/^(\d+)([Â±²°ô¶ó])?$/);return m?(+m[1]+(FR[m[2]]||0))*(/^mile/i.test(unit)?8:1):null;}
-function todayDistance(header){const line=String(header||'').split('\n').find(l=>/\b(?:MILES?|Furlongs)\b/i.test(l)&&!/^\s*(if|alternate)/i.test(l))||'';const m=line.match(/\b(\d+[Â±²°ô¶ó]?)\s+(MILES?|Furlongs)/i);return m?distance(m[1],m[2]):null;}
+function todayDistance(header){return decodeTodayDistance(header).furlongs;}
 // Extra source evidence is isolated from every existing V4.4c input.
 export function extractContenderEvidence(header,text,proofs){
  const pp=text.split('WORKS:')[0].split('TRAINER:')[0],dates=[...pp.matchAll(/\b\d{1,2}[^\s\d=]{1,4}\d{2}=\s*\d+\s*[A-Za-z.]+/g)];
@@ -26,7 +27,7 @@ export function contenderFeatures(original,r){
  const h=original.contender_evidence?{...original,...original.contender_evidence}:original;
  const today=r.date,surface=r.conditions?.surface||r.surface,dist=['USER_MANUAL_OVERRIDE','EQUIBASE_RSS'].includes(r.manual_conditions?.source)&&Number.isFinite(r.distance_furlongs)?r.distance_furlongs:todayDistance(r.header),f=h.beyer_figures||[],proof=h.beyer_evidence||[],lines=h.switch_evidence?.running_lines||[],n=Math.min(5,h.life_starts||0);
  const complete=n>0&&lines.length>=n&&proof.length>=n&&f.length>=n&&lines.slice(0,n).every((l,i)=>clean(l.running_date_track)===clean(proof[i].running_date_track)&&proof[i].figure===f[i]);
- const profiles=[];for(const e of proof.slice(0,5)){const d=priorDate(e.running_date_track,today),m=String(e.source_line||'').match(/=\s*\d+\s*[A-Za-z.]+\s+(?:fst|fm|gd|sly|my|yl|sf|hy|wf)ø?\s+([\dÂ±²°ô¶ó]+)(f)?\s*([êÑúü]?)/);if(d&&m)profiles.push({age:(Date.parse(today)-+d)/86400000,surface:/[êÑ]/.test(m[3])?'Turf':/[úü]/.test(m[3])?'Synth':'Dirt',distance:distance(m[1],m[2]?'f':'mile'),figure:e.figure});}
+ const profiles=[];for(const e of proof.slice(0,5)){if(/(?:fst|fm|gd|sly|my|yl|sf|hy|wf)ø?\s+\d+ó/.test(String(e.source_line||'')))continue;const p=decodeHistoryDistance(e,today);if(p)profiles.push({age:p.age,surface:p.surface,distance:p.furlongs,figure:p.figure});}
  const matched=profiles.filter(p=>p.surface===surface&&p.age<=365),md=matched.filter(p=>dist!==null&&p.distance!==null&&Math.abs(p.distance-dist)<=.5);
  const avg=a=>a.length?a.reduce((s,p)=>s+p.figure*2**(-p.age/90),0)/a.reduce((s,p)=>s+2**(-p.age/90),0):null;
  const weights=[.50,.25,.15,.07,.03],latest=f.length?f[0]:null,recent=f.length&&complete?f.slice(0,5).reduce((s,v,i)=>s+v*weights[i],0)/weights.slice(0,Math.min(5,f.length)).reduce((a,b)=>a+b,0):latest;
