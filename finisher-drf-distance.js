@@ -19,7 +19,7 @@ export function decodeTodayDistance(header){
 function priorDate(token,today){const m=String(token||'').match(/^(\d{1,2})(.)(\d{2})=/);if(!m||!MONTHS[m[2]])return null;const d=new Date(Date.UTC(2000+ +m[3],MONTHS[m[2]]-1,+m[1]));return d.getUTCDate()===+m[1]&&d.getUTCMonth()+1===MONTHS[m[2]]&&d.toISOString().slice(0,10)<today?d.toISOString().slice(0,10):null;}
 export function decodeHistoryDistance(proof,today){
  // Preserve the old going/surface anchor: this experiment fixes distances only.
- const m=String(proof.source_line||'').match(new RegExp('=\\s*\\d+\\s*[A-Za-z.]+\\s+(?:fst|fm|gd|sly|my|yl|sf|hy|wf)ø?\\s+('+TOK+')(f)?\\s*([êÑúü]?)'));
+ const m=String(proof.source_line||'').match(new RegExp('=\\s*\\d+\\s*[A-Za-z.]+\\s+(?:fst|fm|gd|sly|my|yl|sf|hy|wf)ø?\\s+('+TOK+')(f)?\\s*([êÑúü]?)(?=\\s|$)'));
  const date=priorDate(proof.running_date_track,today);if(!m||!date||typeof proof.figure!=='number'||!Number.isFinite(proof.figure))return null;
  return {date,age:(Date.parse(today)-Date.parse(date))/86400000,surface:/[êÑ]/.test(m[3])?'Turf':/[úü]/.test(m[3])?'Synth':'Dirt',token:m[1],unit:m[2]?'f':'mile',furlongs:decodeDistanceToken(m[1],m[2]?'f':'mile'),figure:proof.figure,source_line:proof.source_line};
 }
