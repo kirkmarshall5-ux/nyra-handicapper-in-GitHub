@@ -147,7 +147,33 @@ export function buildRaceDashboard({anchor,sources,morningLineProvider='DRF',off
  const remaining=field(anchor).filter(h=>!selected.has(key(h))).map(h=>({n:resolvedProgram(h),name:h.name,ranks:Object.fromEntries(Object.entries(maps).map(([id,map])=>[id,map.get(key(h))??null])),top_four_models:0})).filter(h=>currentModelIds.some(id=>h.ranks[id]!=null)).sort(compare);
  const visible=new Set([...shortlist,...remaining].map(key));
  const unranked=field(anchor).filter(h=>!visible.has(key(h))).map(h=>({n:program(h),name:h.name,ranks:Object.fromEntries(Object.entries(maps).map(([id,map])=>[id,map.get(key(h))??null])),top_four_models:0})).sort(compare);
- return {drf_blend:blend,fts_research:fts,has_fts:Object.keys(fts).length>0,prime_power:primePower,schema:'nyra-race-dashboard-v1',race:{track:anchor.track,date:anchor.date,number:anchor.race,surface:anchor.surface,distance:anchor.dist},field:field(anchor).map(h=>({n:program(h),name:h.name})),models,morning_line:ml,shortlist,remaining,unranked,starter_audit:starterAudit,issues:[...new Set(Object.values(checks).filter(Boolean))],paper_plans:Object.fromEntries([...models,ml].map(m=>[m.id,{decision:m.decision||'REFERENCE',...paperPlan(m.rankings,field(anchor),['MISMATCH','UNVERIFIED_ROSTER'].includes(starterAudit.status)?{...m,available:false,reason:'Official starter roster mismatch or unverified roster; review the named starter audit.'}:m)}])),betting_enabled:false};
+ return {drf_blend:blend,fts_research:fts,has_fts:Object.keys(fts).length>0,prime_power:primePower,prime_power_numeric:checks.BRISNET?{}:Object.fromEntries(field(sources.BRISNET.race).map(h=>[key(h),h.ratings?.prime_power??null])),schema:'nyra-race-dashboard-v1',race:{track:anchor.track,date:anchor.date,number:anchor.race,surface:anchor.surface,distance:anchor.dist},field:field(anchor).map(h=>({n:program(h),name:h.name})),models,morning_line:ml,shortlist,remaining,unranked,starter_audit:starterAudit,issues:[...new Set(Object.values(checks).filter(Boolean))],paper_plans:Object.fromEntries([...models,ml].map(m=>[m.id,{decision:m.decision||'REFERENCE',...paperPlan(m.rankings,field(anchor),['MISMATCH','UNVERIFIED_ROSTER'].includes(starterAudit.status)?{...m,available:false,reason:'Official starter roster mismatch or unverified roster; review the named starter audit.'}:m)}])),betting_enabled:false};
+}
+// Paper wagering display only; never changes model rankings or submits wagers.
+export function pp60D15Plan(d){
+ const stop=reason=>({tickets:[],total:0,reason});
+ const rr=d.models?.find(m=>m.id==='brisResearch');
+ const f=d.field||[], ids=f.map(program), ranks=rr?.rankings||[];
+ if(d.demonstration||d.race?.cancelled||/steeple/i.test(d.race?.surface||'')||['MISMATCH','UNVERIFIED_ROSTER'].includes(d.starter_audit?.status))return stop('Race or field not verified for this calculation.');
+ if(!rr?.available||!rr.complete||ranks.length!==f.length||f.length<2||d.has_fts||ids.some(n=>!/^\d+$/.test(n))||new Set(ids).size!==ids.length||new Set(ranks.map(program)).size!==ids.length||ranks.some(h=>!ids.includes(program(h))))return stop('Complete RR field and unambiguous betting interests required.');
+ const first=program(ranks[0]),second=program(ranks[1]);
+ const tickets=[{label:'Win #'+first,amount:2},{label:'Place #'+first,amount:2}];
+ const base=reason=>({tickets,total:4,reason});
+ if(!['Dirt','Turf'].includes(d.race?.surface))return base('Exacta research limited to dirt and turf.');
+ const pp=f.map(h=>({n:program(h),rating:d.prime_power_numeric?.[key(h)]}));
+ if(pp.some(h=>!Number.isFinite(h.rating)))return base('Complete numerical Prime Power ratings required for exactas.');
+ pp.sort((a,b)=>b.rating-a.rating||a.n.localeCompare(b.n,undefined,{numeric:true}));
+ const runner=pp.find(h=>h.n===second),rank=1+pp.filter(h=>h.rating>runner.rating).length,cutoff=Math.ceil(f.length*.6),deficit=pp[0].rating-runner.rating;
+ const reason='RR #2: active PP rank '+rank+'/'+f.length+' (cutoff '+cutoff+'); deficit '+deficit.toFixed(1)+' points (max 15).';
+ if(rank>cutoff||deficit>15+1e-9)return base(reason+' Exacta does not qualify.');
+ const extra=pp.find(h=>h.n!==first&&h.n!==second);
+ if(!extra)return base('No distinct Prime Power extra.');
+ tickets.push({label:'Exacta '+first+' → '+second,amount:2},{label:'Exacta '+first+' → '+extra.n,amount:2});
+ return {tickets,total:8,reason:reason+' Exacta qualifies.'};
+}
+function pp60D15Html(d){
+ const p=pp60D15Plan(d);
+ return '<section class="note" aria-label="PP60-D15 wagering strategy" style="margin-top:12px"><h3 class="sectiontitle">PP60-D15 Wagering Strategy</h3><div class="dashboard-tickets">'+p.tickets.map(t=>'<div><span>'+esc(t.label)+'</span><b>'+String.fromCharCode(36)+t.amount.toFixed(2)+'</b></div>').join('')+'<div><b>Total wager</b><b>'+String.fromCharCode(36)+p.total.toFixed(2)+'</b></div></div><p class="tiny muted">'+esc(p.reason)+'</p><p class="tiny muted">Historical research rule · current active field · no automatic wagering.</p></section>';
 }
 export function dashboardHtml(d,selected='brisResearch'){
  const ftsCell=h=>{
@@ -173,5 +199,6 @@ export function dashboardHtml(d,selected='brisResearch'){
  <p class="tiny muted">Horse rows are ordered by Brisnet RR rank; RR-unranked runners follow in program-number order. Other model rankings remain independent.</p>
  <p class="tiny muted">Prime Power shows the number and rank printed in the Brisnet PP; printed ranks stay unchanged after scratches. RATEABLE means the field has ranking evidence; model validation and pre-race freeze verification are separate. Other numbers are each system’s rank. “—” means unranked or unavailable. ${d.has_fts?'FTS Research shows pedigree, trainer debut stats and recent workout percentile; it does not change model ranks. ?/* flag small pedigree samples.':''}</p>
  ${[...d.shortlist,...(d.remaining||[]),...(d.unranked||[])].length?table([...d.shortlist,...(d.remaining||[]),...(d.unranked||[])].sort((a,b)=>(a.ranks.brisResearch??Infinity)-(b.ranks.brisResearch??Infinity)||compare(a,b))):'<p class="small muted">Load verified PPs to compare selections.</p>'}
+ ${pp60D15Html(d)}
  <p class="tiny muted dashboard-footer">Morning line: ${esc(d.morning_line.provider)} · ${d.morning_line.ranked}/${d.morning_line.eligible} priced.</p><div class="dashboard-plan-controls"><button type="button" class="secondary" id="dashboardFreeze">Freeze full card</button><span id="dashboardSnapshotStatus" class="tiny muted" role="status"></span></div>`;
 }
