@@ -243,3 +243,15 @@ test('DRF blend shows shared ratings on a PASS field with a first-time starter',
  i.sources.DRF.race.parser_blockers=['Race conditions need verification'];
  assert.deepEqual(buildRaceDashboard(i).drf_blend.rankings,[]);
 });
+
+test('DRF blend displays all shared rated runners while preserving legacy top four',()=>{
+ const horses=Array.from({length:8},(_,i)=>horse(i+1,{life_starts:2,beyer_figures:[70+i],contender_evidence:{}}));
+ const i=input(race(horses));i.sources.BRISNET={race:null,reason:'Not loaded'};
+ const d=buildRaceDashboard(i);
+ assert.equal(d.drf_blend.rankings.length,8);
+ assert.deepEqual(d.drf_blend.rankings.map(h=>h.rank),[1,2,3,4,5,6,7,8]);
+ assert.equal(new Set(d.drf_blend.rankings.map(h=>h.n)).size,8);
+ assert.ok(d.drf_blend.rankings.slice(0,4).every(h=>Number.isFinite(h.score)));
+ assert.ok(d.drf_blend.rankings.slice(4).every(h=>h.score===null));
+ assert.match(dashboardHtml(d),/<td>8<\/td>/);
+});
