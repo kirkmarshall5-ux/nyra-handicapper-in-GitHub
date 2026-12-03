@@ -600,6 +600,18 @@ for(const profile of profiles){
    assert.equal(await page.locator('#horseTable tr[data-program="99"] .grid-contender-rank').innerText(),'Scratched');
   }finally{await page.evaluate(async saved=>{const m=await import('./dual-pp-cards.js');await m.writeProviderCardsSession(saved.cards,saved.session?.state||{},saved.session?.selectedProvider);},saved);await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});}
  });
+ await check('D-grid-inactive-MTO-retained-prime-power',async()=>{
+  const saved=await page.evaluate(async()=>{const m=await import('./dual-pp-cards.js');return {cards:await m.readProviderCards(),session:await m.readProviderSession()};});
+  try{
+   await page.evaluate(async()=>{const m=await import('./dual-pp-cards.js');const cards=await m.readProviderCards();const selected=(await m.readProviderSession()).selectedProvider;const card=cards[selected];const r=card.races[Object.keys(card.races)[0]];const h=r.horses[0];h.name='QA Inactive MTO';h.entry_status='MTO';h.included_in_frozen_field=false;h.odds='—';h.ratings={...h.ratings,prime_power:123.4};await m.writeProviderCardsSession(cards,{},selected);});
+   await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});
+   assert.match(await page.locator('#gridFieldStatus').innerText(),/Main track only \(not confirmed\):[^\n]*QA Inactive MTO \(PP 123\.4\)/);
+   const row=page.locator('#horseTable tbody tr').filter({hasText:'QA Inactive MTO'});
+   assert.equal(await row.count(),1);
+   assert.match(await row.innerText(),/excluded/i);
+   await page.screenshot({path:`${out}/${profile.name}-inactive-mto.png`,fullPage:true});
+  }finally{await page.evaluate(async saved=>{const m=await import('./dual-pp-cards.js');await m.writeProviderCardsSession(saved.cards,saved.session?.state||{},saved.session?.selectedProvider);},saved);await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});}
+ });
  await check('D-print-picks-pdf-current-card-and-refresh',async()=>{
   // Earlier checks restore the demonstration card; install a distinct imported-card fixture.
   await page.evaluate(async()=>{const c=await window.qaReadActive();c.id='qa-print-pdf';c.parser_version='DRF-positioned-v3';await window.qaSetActive(c);});
