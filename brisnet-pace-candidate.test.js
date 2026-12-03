@@ -86,7 +86,7 @@ test('CLI grades the preserved export on identical seven-arm cohorts and rejects
  try{
   const r=fixture(),card={id:'test',date:r.date,track:r.track,races:{1:r}},input=path.join(dir,'card.json'),snap=path.join(dir,'snapshot.json'),results=path.join(dir,'results.json'),graded=path.join(dir,'graded.json');
   fs.writeFileSync(input,JSON.stringify(card));fs.writeFileSync(results,JSON.stringify({records:[rec(rankBrisnetPace(r))]}));
-  const script=new URL('./scripts/brisnet-pace-evaluate.mjs',import.meta.url).pathname;
+  const script=(await import('node:url')).fileURLToPath(new URL('./scripts/brisnet-pace-evaluate.mjs',import.meta.url));
   let run=spawnSync(process.execPath,[script,input,snap],{encoding:'utf8'});assert.equal(run.status,0,run.stderr);
   run=spawnSync(process.execPath,[script,input,graded,results],{encoding:'utf8'});assert.notEqual(run.status,0);assert.match(run.stderr,/preserved candidate export/);
   run=spawnSync(process.execPath,[script,snap,graded,results],{encoding:'utf8'});assert.equal(run.status,0,run.stderr);
