@@ -22,11 +22,16 @@ export function rankRRTapeta(race,base){
  if(!base)return null;
  const field=(race.horses||[]).filter(activeRunner);
  const pass=reason=>({...base,model_id:TAPETA_O_ID,decision:'PASS',available:false,reason,rankings:[],runners:[],researchOnly:true});
- if(base.decision!=='RATEABLE'||field.length<2||!Number.isFinite(race.distance_furlongs)||race.distance_furlongs<=0||!Number.isFinite(Date.parse(race.date)))return pass('Complete rateable RR field and dated synthetic conditions required');
+ const partial=base.decision==='PASS'&&base.rankings?.length>=2;
+ if((base.decision!=='RATEABLE'&&!partial)||field.length<2||!Number.isFinite(race.distance_furlongs)||race.distance_furlongs<=0||!Number.isFinite(Date.parse(race.date)))return pass('Complete rateable RR field and dated synthetic conditions required');
  const byProgram=new Map(field.map(h=>[String(h.n),h]));
- if(byProgram.size!==field.length||base.rankings.length!==field.length||new Set(base.rankings.map(h=>String(h.n))).size!==field.length||base.rankings.some(h=>!byProgram.has(String(h.n))||!Number.isFinite(h.score)))return pass('RR and active field do not match');
+ if(byProgram.size!==field.length||(!partial&&base.rankings.length!==field.length)||new Set(base.rankings.map(h=>String(h.n))).size!==base.rankings.length||base.rankings.some(h=>!byProgram.has(String(h.n))||!Number.isFinite(h.score)))return pass('RR and active field do not match');
+ if(partial){
+  const ranked=new Set(base.rankings.map(h=>String(h.n)));
+  if(field.some(h=>!ranked.has(String(h.n))&&h.life_starts!==0))return pass('Unranked experienced runner; complete RR evidence required');
+ }
  const runners=base.rankings.map(h=>({...h,syntheticLines:(byProgram.get(String(h.n)).ratings?.lines||[]).map(l=>explicitSyntheticLine(l,race.date)).filter(Boolean)}));
  const scored=scoreTapetaO({distance:race.distance_furlongs,runners});
  const rankings=scored.rankings.map(({syntheticLines,...h})=>({...h,v44c_rank:h.rank}));
- return {...base,...scored,rankings,runners:rankings,method:'Tapeta O research: explicit synthetic evidence; neutral missing inputs; RR base unchanged.',syntheticCoverage:runners.filter(h=>h.syntheticLines.length).length};
+ return {...base,...scored,rankings,runners:rankings,decision:partial?'PASS':base.decision,reason:partial?'Comparison only: first-time starters remain unranked; incomplete field.':base.reason,method:'Tapeta O research: explicit synthetic evidence; neutral missing inputs; RR base unchanged.',syntheticCoverage:runners.filter(h=>h.syntheticLines.length).length};
 }
