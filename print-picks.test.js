@@ -7,8 +7,8 @@ const ranked=(id,r)=>({model_id:'fixed-'+id,decision:'PASS',rankings:r.horses.fi
 test('print uses matching providers and records missing DRF without substituting Brisnet',()=>{
  const c=card(),before=structuredClone(c);const s=buildPicksSheet({cards:{BRISNET:c},card:c},ranked);
  assert.deepEqual(c,before);assert.equal(s.bettingEnabled,false);
- assert.deepEqual(s.races[0].columns.map(x=>x.label),['Prime Power','Brisnet-RR','RR-V2','Brisnet Contender','DRF Contender Late +50%','M/L']);
- assert.deepEqual(s.races[0].columns[1].picks,['1','2','3','4']);assert.equal(s.races[0].columns[4].available,false);
+ assert.deepEqual(s.races[0].columns.map(x=>x.label),['Prime Power','Brisnet-RR','Brisnet Contender','DRF Contender Late +50%','M/L']);
+ assert.deepEqual(s.races[0].columns[1].picks,['1','2','3','4']);assert.equal(s.races[0].columns[3].available,false);
 });
 test('fresh sheet reflects current scratch and removes it from wagers without mutating source',()=>{
  const c=card(),current=race();current.horses[0].odds='SCR';
@@ -20,7 +20,7 @@ test('unconfirmed AEs and mismatched dates do not become printed selections',()=
  const c=card();c.races[1].horses[3].entry_status='AE';c.races[1].horses[3].included_in_frozen_field=false;
  const drf={...structuredClone(c),source_format:'DRF',date:'2026-10-25'};
  const s=buildPicksSheet({cards:{BRISNET:c,DRF:drf},card:c},(id,r)=>({...ranked(id,r),rankings:r.horses.filter(h=>h.entry_status==='REGULAR')}));
- assert.deepEqual(s.races[0].conditional,['4']);assert.equal(s.races[0].columns[4].available,false);
+ assert.deepEqual(s.races[0].conditional,['4']);assert.equal(s.races[0].columns[3].available,false);
  assert.deepEqual(s.races[0].columns[1].picks,['1','2','3']);
 });
 test('partial field paper combinations remain unavailable rather than padded',()=>{
@@ -35,7 +35,7 @@ test('blocked popup produces actionable message and refresh never opens unsolici
 });
 test('unnumbered DRF prints full horse names and name-based paper selections',()=>{
  const c={...card(),source_format:'DRF'};c.races[1].horses.forEach(h=>h.n='');
- const s=buildPicksSheet({cards:{DRF:c},card:c},ranked),col=s.races[0].columns[4];
+ const s=buildPicksSheet({cards:{DRF:c},card:c},ranked),col=s.races[0].columns[3];
  assert.equal(col.nameOnly,true);assert.deepEqual(col.picks,['Horse 1','Horse 2','Horse 3','Horse 4']);
  const pdf=new TextDecoder().decode(picksPdf(s));assert.doesNotMatch(pdf,/Name-only selections require verified program numbers/);assert.match(pdf,/Horse 1/);
 });
@@ -44,7 +44,7 @@ test('print uses priced matching Brisnet when newest DRF has no morning lines',(
  const bris=card();bris.imported_at='2026-11-01T11:00:00Z';
  const drf={...structuredClone(bris),id:'early-drf',source_format:'DRF',imported_at:'2026-11-01T12:00:00Z'};drf.races[1].horses.forEach(h=>{h.n='';h.ml='—';});
  const before=structuredClone(drf),s=buildPicksSheet({cards:{BRISNET:bris,DRF:drf},card:drf},ranked);
- assert.equal(s.races[0].columns[5].provider,'BRISNET');assert.deepEqual(s.races[0].columns[5].picks,['1','2','3','4']);assert.deepEqual(drf,before);
+ assert.equal(s.races[0].columns[4].provider,'BRISNET');assert.deepEqual(s.races[0].columns[4].picks,['1','2','3','4']);assert.deepEqual(drf,before);
 });
 
 test('print grid limits each system to four ranks, includes Prime Power and FTS evidence, and removes wagers and finish-order blanks',()=>{
