@@ -1,6 +1,5 @@
 import {activeRunner} from './active-field.js';
 import {rankRRTapeta} from './rr-tapeta-adapter.js';
-import {rankRRV2} from './rr-v2.js';
 import {paperEligibility,paperTickets} from './paper-results.js';
 import {modelEvidence} from './model-evidence-display.js?v=20261115-beyer';
 import {ftsResearch} from './fts-research.js?v=20261118-fts-month';
@@ -22,9 +21,9 @@ const field=r=>(r?.horses||[]).filter(active);
 const distance=r=>Number.isFinite(r?.distance_furlongs)?r.distance_furlongs:decodeTodayDistance(r?.conditions?.primaryDistanceLine||r?.header||r?.dist).furlongs;
 const compare=(a,b)=>program(a).localeCompare(program(b),undefined,{numeric:true});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const labels={brisContender:'Brisnet Contender',brisResearch:'Brisnet-RR',drfContender:'DRF Contender',brisRRV2:'RR-V2',brisTapeta:'Brisnet RR-Tapeta',morningLine:'Morning Line'};
-const modelIds=['brisContender','brisResearch','drfContender','brisRRV2'];
-const gridModelIds=['brisResearch','brisRRV2','brisContender','drfContender'];
+const labels={brisContender:'Brisnet Contender',brisResearch:'Brisnet-RR',drfContender:'DRF Contender',brisTapeta:'Brisnet RR-Tapeta',morningLine:'Morning Line'};
+const modelIds=['brisContender','brisResearch','drfContender'];
+const gridModelIds=['brisResearch','brisContender','drfContender'];
 const providerFor=id=>id.startsWith('bris')?'BRISNET':'DRF';
 export function morningLineNumber(value){
  const s=String(value??'').trim();
@@ -67,7 +66,6 @@ function forecast(id,r){
  if(id==='brisContender')return rankBrisnetModels(r)?.contender||{rankings:[],decision:'HOLD',reason:'Brisnet source unavailable'};
  if(id==='brisResearch')return rankBrisnetResearch(r)||{rankings:[],decision:'HOLD',reason:'Brisnet source unavailable'};
  if(id==='brisTapeta')return rankRRTapeta(r)||{rankings:[],decision:'HOLD',reason:'Synthetic Brisnet evidence unavailable'};
- if(id==='brisRRV2')return rankRRV2(r)||{rankings:[],decision:'HOLD',reason:'Brisnet source unavailable'};
  const base=releaseRace(r);
  return {...rankContenders(r,base,{displayPass:base.decision==='PASS'}),runners:base.runners};
 }
@@ -186,11 +184,11 @@ export function dashboardHtml(d,selected='brisResearch'){
   const recency=w.latest_days===null?'Recent works unavailable':`${w.count30} in 30d · latest ${w.latest_days}d ago`;
   return `<div class="fts-research-cell"><b>${f.birth_month?`(${esc(f.birth_month)}) `:''}PED ${esc(ped)}</b><span>${esc(trainer)}</span><span>${esc(work)} · ${esc(recency)}</span></div>`;
  };
- const currentGridIds=d.models.some(m=>m.id==='brisTapeta')?['brisResearch','brisRRV2','brisTapeta','brisContender','drfContender']:gridModelIds;
+ const currentGridIds=d.models.some(m=>m.id==='brisTapeta')?['brisResearch','brisTapeta','brisContender','drfContender']:gridModelIds;
  const visibleModelIds=d.drf_blend?[...currentGridIds,'drfBlend']:currentGridIds;
  const blendRanks=new Map((d.drf_blend?.rankings??[]).map(h=>[key(h),h.rank]));
  const row=h=>`<tr><th scope="row">${h.n?'#'+esc(h.n)+' ':''}${esc(h.name)}</th><td>${esc(d.prime_power?.[key(h)]||'—')}</td>${[...visibleModelIds,'morningLine'].map(id=>`<td${id==='brisResearch'?' class="model-rr"':''}>${(id==='drfBlend'?blendRanks.get(key(h)):h.ranks[id])??'—'}</td>`).join('')}${d.has_fts?`<td>${ftsCell(h)}</td>`:''}</tr>`;
- const table=rows=>`<div class="dashboard-scroll" tabindex="0" role="region" aria-label="Model ranking comparison"><table class="dashboard-table"><thead><tr><th scope="col">Horse</th><th scope="col">Prime Power</th><th scope="col" class="model-rr">Brisnet-RR</th><th scope="col">RR-V2</th>${currentGridIds.includes('brisTapeta')?'<th scope="col">RR-Tapeta<br>Research</th>':''}<th scope="col">Brisnet<br>Contender</th><th scope="col">DRF Contender<br>Late +50%</th>${d.drf_blend?'<th scope="col" title="DRF-only challenger. Original top four unchanged; remaining shared rated runners ordered by 2× V4.4c rank + Finisher rank (lower is better).">DRF V4.4c<br>Blend</th>':''}<th scope="col">M/L<br>rank</th>${d.has_fts?'<th scope="col">FTS<br>Research</th>':''}</tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`;
+ const table=rows=>`<div class="dashboard-scroll" tabindex="0" role="region" aria-label="Model ranking comparison"><table class="dashboard-table"><thead><tr><th scope="col">Horse</th><th scope="col">Prime Power</th><th scope="col" class="model-rr">Brisnet-RR</th>${currentGridIds.includes('brisTapeta')?'<th scope="col">RR-Tapeta<br>Research</th>':''}<th scope="col">Brisnet<br>Contender</th><th scope="col">DRF Contender<br>Late +50%</th>${d.drf_blend?'<th scope="col" title="DRF-only challenger. Original top four unchanged; remaining shared rated runners ordered by 2× V4.4c rank + Finisher rank (lower is better).">DRF V4.4c<br>Blend</th>':''}<th scope="col">M/L<br>rank</th>${d.has_fts?'<th scope="col">FTS<br>Research</th>':''}</tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`;
  return `<div class="dashboard-heading"><div><div class="kicker">Race day dashboard</div><h3 class="sectiontitle">Shared selections &amp; order</h3></div><span class="badge">${d.field.length} eligible runners</span></div>
  ${d.demonstration?'<p class="small muted">Demonstration card · upload current PPs before use.</p>':''}
  <div class="dashboard-readiness">${currentGridIds.map(id=>d.models.find(m=>m.id===id)).filter(Boolean).map(m=>`<div${m.id==='brisResearch'?' class="model-rr-summary"':''}><b>${esc(m.label)}</b><span>${m.available?`${m.ranked}/${m.eligible} ranked · ${m.complete?'full field':'incomplete field'} · ${esc(m.decision)}`:esc(m.reason)}</span>${m.recovery_status==='RECOVERED'?`<small>RATEABLE — Recovered: ${m.recovery_reasons.map(h=>esc('#'+h.n+' '+h.name+': '+h.reasons.join('; '))).join(' · ')}</small>`:''}${m.validation_status==='PENDING'?'<small class="muted">Validation pending</small>':''}${m.unrated?.length?`<details class="tiny muted"><summary>PASS/HOLD: ${m.unrated.length} unranked starter${m.unrated.length===1?'':'s'}</summary><ul>${m.unrated.map(h=>`<li>#${esc(h.n)} ${esc(h.name)}: ${h.reasons.map(esc).join('; ')}</li>`).join('')}</ul></details>`:''}</div>`).join('')}</div>
