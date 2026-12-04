@@ -150,7 +150,7 @@ test('fallback cannot substitute a different horse with the same program',()=>{
  const d=buildRaceDashboard(input(),(_,r)=>ranked(r));
  assert.deepEqual(d.models.map(m=>m.id),['brisContender','brisResearch','drfContender']);
  assert.deepEqual(d.models.map(m=>m.provider),['BRISNET','BRISNET' ,'DRF']);
- assert.equal(d.shortlist[0].top_four_models,4);assert.equal(d.shortlist[0].ranks.drfFinisher,undefined);assert.equal(d.paper_plans.drfFinisher,undefined);
+ assert.equal(d.shortlist[0].top_four_models,3);assert.equal(d.shortlist[0].ranks.drfFinisher,undefined);assert.equal(d.paper_plans.drfFinisher,undefined);
  const html=dashboardHtml(d);assert.doesNotMatch(html,/Models<br>top 4/);assert.doesNotMatch(html,/DRF<br>Finisher|value="drfFinisher"/);
  assert.doesNotMatch(html,/RR-V2/);
  assert.ok(html.indexOf('Brisnet-RR</th>')<html.indexOf('Brisnet<br>Contender</th>'));
