@@ -29,6 +29,6 @@ test('freeze import preserves model version and settles reverse exacta independe
  assert.equal(row.stake,4);
  assert.equal(row.returned,10);
  assert.equal(row.reverseTopTwo,true);
- assert.equal(result.commonComparisons[2].races,1);
- assert.equal(result.commonComparisons[2].summary.length,3);
+ assert.equal(result.commonComparisons[1].races,1);
+ assert.equal(result.commonComparisons[1].summary.length,2);
 });
