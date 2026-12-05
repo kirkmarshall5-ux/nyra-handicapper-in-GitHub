@@ -160,7 +160,7 @@ export function pp60D15Plan(d){
  const first=program(ranks[0]),second=program(ranks[1]);
  const tickets=[{label:'Win #'+first,amount:2},{label:'Place #'+first,amount:2}];
  const base=reason=>({tickets,total:4,reason});
- if(!['Dirt','Turf'].includes(d.race?.surface))return base('Exacta research limited to dirt and turf.');
+ if(!['Dirt','Turf','Synth'].includes(d.race?.surface))return base('Exacta research requires a recognized dirt, turf or synthetic surface.');
  const pp=f.map(h=>({n:program(h),rating:d.prime_power_numeric?.[key(h)]}));
  if(pp.some(h=>!Number.isFinite(h.rating)))return base('Complete numerical Prime Power ratings required for exactas.');
  pp.sort((a,b)=>b.rating-a.rating||a.n.localeCompare(b.n,undefined,{numeric:true}));
