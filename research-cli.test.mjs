@@ -18,3 +18,20 @@ test('research component and RR companion CLI execute with known fixture',()=>{
  }
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test('Native companion and recency CLI reproduce production control',async()=>{
+ const {rankTapetaNative}=await import('./tapeta-native-adapter.mjs');
+ const dir=mkdtempSync(join(tmpdir(),'nyra-native-'));
+ try{
+ const horses=[1,2,3].map((n,i)=>({n:String(n),name:'Horse '+n,ratings:{lines:[1,2,3].map(j=>({date:'2026-11-0'+j,surface:'Synth',distance_furlongs:6,source:{provider:'BRISNET'},speed:90-i*5+j,e2:90-i*4+j,late:90-i*3+j}))}}));
+ const race={date:'2026-12-01',surface:'Synth',distance_furlongs:6,ratings_provider:'BRISNET',horses};
+ const native=rankTapetaNative(race);assert.equal(native.decision,'RATEABLE');
+ const row={key:'native-fixture',status:'RECONCILED',race_input:race,models:{native},official:{verified:true,surface:'Synth',distanceFurlongs:6,field:horses.map(h=>({n:h.n,name:h.name})),finish:['1','2','3'],win2:6,exactaPay:12,exactaBase:2}};
+ const input=join(dir,'input.json');writeFileSync(input,JSON.stringify({schema:'NYRA-RESEARCH-RECONCILED-1',rows:[row]}));
+ for(const script of ['test-native-companions','test-native-recency']){
+ const out=join(dir,script+'.json');execFileSync(process.execPath,['scripts/'+script+'.mjs',input,out]);
+ const report=JSON.parse(readFileSync(out));const t=report.results.all?.control??report.results['any/companion/all'].control;
+ assert.equal(t.races,1);assert.equal(t.wins,1);assert.equal(t.seconds,1);assert.equal(t.exactas,1);assert.equal(t.exactaROI??t.roi,5);
+ }
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
