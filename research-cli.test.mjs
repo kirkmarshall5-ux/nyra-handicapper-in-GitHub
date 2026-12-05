@@ -51,3 +51,33 @@ test('reconciliation accepts omitted country suffix but rejects conflicting iden
  horses[0].name='Wargamer';card.races.push(race);assert.throws(()=>run('duplicate'),/Duplicate input race/);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test('batch runner rejects holdout and mismatched source fingerprints before creating output',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'nyra-batch-'));
+ try{
+ const manifest=join(dir,'manifest.json'),out=join(dir,'out');
+ const run=()=>execFileSync(process.execPath,['scripts/run-research-batch.mjs',manifest,out],{stdio:'pipe'});
+ writeFileSync(manifest,JSON.stringify({purpose:'HOLDOUT',cards:[]}));
+ assert.throws(run,e=>String(e.stderr).includes('Explicit development manifest'));
+ writeFileSync(join(dir,'pp.pdf'),'fixture pp');writeFileSync(join(dir,'chart.pdf'),'fixture chart');
+ writeFileSync(join(dir,'batch.json'),JSON.stringify({schema:'nyra-historical-batch-v1',cards:[{snapshot:{track:'Belmont',date:'2026-12-05',sources:[{provider:'BRISNET',sha256:'wrong'}]},officials:{}}]}));
+ writeFileSync(manifest,JSON.stringify({purpose:'DEVELOPMENT',cards:[{pp:'pp.pdf',chart:'chart.pdf',batch:'batch.json'}]}));
+ assert.throws(run,e=>String(e.stderr).includes('PP fingerprint mismatch'));
+ assert.throws(()=>readFileSync(join(out,'status.json')),e=>e.code==='ENOENT');
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test('historical parity gate accepts matching rankings and rejects score drift',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'nyra-parity-'));
+ try{
+ const field=[{n:'1',name:'One'},{n:'2',name:'Two'}],rankings=[{n:'1',score:1},{n:'2',score:0}];
+ const model={decision:'RATEABLE',rankings};
+ const row={key:JSON.stringify(['belmont','2026-12-05','1']),status:'RECONCILED',official:{field,surface:'Dirt'},models:{rr:model,contender:model}};
+ const ref={race:{number:1,surface:'Dirt'},field,models:[{id:'brisResearch',...model},{id:'brisContender',...model}]};
+ const input=join(dir,'input.json'),batch=join(dir,'batch.json');
+ writeFileSync(input,JSON.stringify({schema:'NYRA-RESEARCH-RECONCILED-1',rows:[row]}));
+ const run=out=>{writeFileSync(batch,JSON.stringify({schema:'nyra-historical-batch-v1',cards:[{snapshot:{track:'Belmont',date:'2026-12-05',races:[ref]}}]}));execFileSync(process.execPath,['scripts/verify-research-parity.mjs',input,batch,out]);};
+ const good=join(dir,'good.json');run(good);assert.equal(JSON.parse(readFileSync(good)).pass,true);
+ ref.models[0].rankings=[{n:'1',score:1.01},{n:'2',score:0}];
+ const bad=join(dir,'bad.json');assert.throws(()=>run(bad));assert.equal(JSON.parse(readFileSync(bad)).pass,false);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
