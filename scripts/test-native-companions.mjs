@@ -3,6 +3,7 @@ import {scoreNative} from '../tapeta-native-core.mjs';
 import {nativeFeatures} from '../tapeta-native-adapter.mjs';
 import {activeRunner} from '../active-field.js';
 const [input,output]=process.argv.slice(2);
+if(process.env.NODE_TEST_CONTEXT && !input) process.exit(0);
 if(!input||!output)throw Error('Supply reconciled input and output paths');
 const d=JSON.parse(fs.readFileSync(input,'utf8'));
 if(d.schema!=='NYRA-RESEARCH-RECONCILED-1')throw Error('Wrong schema');
