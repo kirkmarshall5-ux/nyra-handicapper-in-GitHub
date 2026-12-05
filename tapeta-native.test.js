@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {scoreNative,MODEL_ID} from './tapeta-native-core.mjs';
+import {rankTapetaNative,nativeFeatures} from './tapeta-native-adapter.mjs';
+import {paperEligibility} from './paper-results.js';
+const runners=[{n:'1',name:'One',speed:100,e2:100,lp:70},{n:'2',name:'Two',speed:90,e2:70,lp:100},{n:'3',name:'Three',speed:70,e2:80,lp:80}];
+const score=(distance=6,rs=runners)=>scoreNative({surface:'Synth',distance,runners:rs});
+const horse=h=>({n:h.n,name:h.name,ratings:{lines:[{date:'2026-11-01',speed:h.speed,e2:h.e2,late:h.lp,source:{provider:'BRISNET'}}]}});
+const race={surface:'Synth',ratings_provider:'BRISNET',date:'2026-12-01',distance_furlongs:6,horses:runners.map(horse)};
+test('Native independent companion and complete field',()=>{const r=score();assert.equal(r.model_id,MODEL_ID);assert.equal(r.decision,'RATEABLE');assert.deepEqual(r.rankings.map(h=>h.n),['1','2','3']);});
+test('adapter surface and provider gates',()=>{assert.equal(rankTapetaNative({...race,surface:'Dirt'}),null);assert.equal(rankTapetaNative({...race,ratings_provider:'DRF'}),null);assert.deepEqual(rankTapetaNative(race).rankings.map(h=>h.n),['1','2','3']);});
+test('future lines excluded, latest E2 and averages',()=>{const h=horse(runners[0]);h.ratings.lines.push({date:'2026-12-02',speed:999,e2:999,late:999,source:{provider:'BRISNET'}},{date:'2026-10-01',speed:80,e2:50,late:90,source:{provider:'BRISNET'}});const f=nativeFeatures(h,race.date);assert.equal(f.speed,90);assert.equal(f.e2,100);assert.equal(f.lp,80);});
+test('scratch and AE gates',()=>{const h=race.horses.map(x=>({...x}));h[2].odds='SCR';assert.equal(rankTapetaNative({...race,horses:h}).rankings.length,2);h[2].odds='';h[2].entry_status='AE';assert.equal(rankTapetaNative({...race,horses:h}).rankings.length,2);h[2].included_in_frozen_field=true;assert.equal(rankTapetaNative({...race,horses:h}).rankings.length,3);});
+test('incomplete field and unresolved ties cannot settle',()=>{const h=[...race.horses,{n:'4',name:'Debut',life_starts:0}];const r=rankTapetaNative({...race,horses:h});assert.equal(r.decision,'PASS');assert.equal(paperEligibility(r,h).included,false);const t=score(6,runners.map(h=>({...h,speed:80,e2:80,lp:80})));assert.equal(t.first,null);assert.equal(t.decision,'PASS');assert.equal(paperEligibility(t,runners).included,false);});
