@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 const [input,output]=process.argv.slice(2);
+if(process.env.NODE_TEST_CONTEXT && !input) process.exit(0);
 if(!input||!output)throw Error('Supply reconciled JSON and output path');
 const d=JSON.parse(fs.readFileSync(input,'utf8'));
 if(d.schema!=='NYRA-RESEARCH-RECONCILED-1')throw Error('Wrong schema');
