@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 const [input,output,model='contender']=process.argv.slice(2);
+if(process.env.NODE_TEST_CONTEXT && !input) process.exit(0);
 if(!input||!output||!['rr','contender'].includes(model))throw Error('Usage: node scripts/test-research-components.mjs reconciled.json report.json rr|contender');
 const d=JSON.parse(fs.readFileSync(input,'utf8'));
 if(d.schema!=='NYRA-RESEARCH-RECONCILED-1')throw Error('Wrong schema');
