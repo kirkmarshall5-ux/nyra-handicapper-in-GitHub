@@ -17,7 +17,7 @@ for(const row of data.rows){
  if(seen.has(row.key))throw Error('Duplicate research race '+row.key);seen.add(row.key);
  const ref=refs.get(row.key);
  if(!ref||row.status!=='RECONCILED'){checks.push({key:row.key,pass:false,reason:'Missing reconciled race or reference'});continue;}
- const field=a=>a.map(h=>String(h.n)).sort().join(',');
+ const field=a=>JSON.stringify(a.map(h=>[String(h.n),norm(h.name)]).sort((a,b)=>a[0].localeCompare(b[0])));
  if(field(row.official.field)!==field(ref.field)||row.official.surface!==ref.race.surface){checks.push({key:row.key,pass:false,reason:'Field or surface mismatch'});continue;}
  for(const [id,model] of [['brisResearch','rr'],['brisContender','contender'],['brisTapetaNative','native']]){
  if(id==='brisTapetaNative'&&row.official.surface!=='Synth')continue;
