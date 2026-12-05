@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {scoreNative} from './tapeta-native-core.mjs';
+import {settlePaperResult} from './paper-results.js';
+const field=[{n:'1',name:'One',speed:100,e2:100,lp:70},{n:'2',name:'Two',speed:90,e2:70,lp:100},{n:'3',name:'Three',speed:70,e2:80,lp:80}];
+const race={surface:'Synth',distance_furlongs:6};
+const model={id:'brisTapetaNative',available:true,...scoreNative({surface:'Synth',distance:6,runners:field})};
+const official={verified:true,field,finish:['1','2','3'],win2:8,exactaPay:24,exactaBase:2};
+test('Native historical settlement uses correct exacta base',()=>{const r=settlePaperResult({model,field,official,race});assert.equal(r.included,true);assert.equal(r.stake,4);assert.equal(r.returned,20);assert.equal(r.roi,400);});
+test('Native reverse exacta settlement',()=>{const r=settlePaperResult({model,field,official:{...official,finish:['2','1','3']},race});assert.equal(r.returned,12);assert.equal(r.roi,200);});
+test('Native incomplete field cannot enter ROI',()=>{const r=settlePaperResult({model:{...model,decision:'PASS',rankings:model.rankings.slice(0,2)},field,official,race});assert.equal(r.included,false);assert.equal(r.stake,0);assert.equal(r.roi,null);});
+test('Native unresolved top tie cannot enter ROI',()=>{const r=settlePaperResult({model:{...model,decision:'PASS'},field,official,race});assert.equal(r.included,false);});
