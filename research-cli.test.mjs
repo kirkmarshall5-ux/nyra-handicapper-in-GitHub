@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {execFileSync} from 'node:child_process';
+test('research component and RR companion CLI execute with known fixture',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'nyra-research-'));
+ try{
+ const rankings=[1,2,3].map((n,i)=>{const f=Array(19).fill(0);f[2]=3-i;return {n:String(n),name:'Horse '+n,score:3-i,rank:n,feature_contributions:f,trend_adjustment:0,raw_features:[0,0,90-i*5,0,0,0,80-i*3,90-i*4]};});
+ const model={decision:'RATEABLE',rankings};
+ const row={key:'fixture',status:'RECONCILED',models:{rr:model,contender:model},official:{verified:true,surface:'Dirt',distanceFurlongs:6,field:rankings.map(h=>({n:h.n,name:h.name})),finish:['1','2','3'],win2:6,exactaPay:12,exactaBase:2}};
+ const input=join(dir,'input.json');writeFileSync(input,JSON.stringify({schema:'NYRA-RESEARCH-RECONCILED-1',rows:[row]}));
+ for(const script of ['test-research-components','test-rr-companions']){
+ const out=join(dir,script+'.json');execFileSync(process.execPath,['scripts/'+script+'.mjs',input,out]);
+ const t=JSON.parse(readFileSync(out)).results.all.control;
+ assert.equal(t.races,1);assert.equal(t.wins,1);assert.equal(t.seconds,1);assert.equal(t.exactas,1);assert.equal(t.exactaROI??t.roi,5);
+ }
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
