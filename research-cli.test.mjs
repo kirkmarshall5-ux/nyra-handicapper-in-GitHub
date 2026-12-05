@@ -35,3 +35,19 @@ test('Native companion and recency CLI reproduce production control',async()=>{
  }
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test('reconciliation accepts omitted country suffix but rejects conflicting identities and duplicate races',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'nyra-reconcile-'));
+ try{
+ const horses=[{n:'1',name:'Wargamer',odds:null},{n:'2',name:'Other Horse',odds:null},{n:'3',name:'Scratched Horse',odds:null}];
+ const race={race:1,race_input:{date:'2026-12-03',surface:'Synth',distance_furlongs:6,ratings_provider:'BRISNET',horses}};
+ const card={track:'Belmont',date:'2026-12-03',races:[race]};
+ const input=join(dir,'input.json'),batch=join(dir,'batch.json');
+ const official={track:card.track,date:card.date,race:1,verified:true,sourceSha256:'a'.repeat(64),surface:'Synth',distanceFurlongs:6,field:[{n:'1',name:'Wargamer (IRE)'},{n:'2',name:'Other Horse'}],finish:['1','2']};
+ const run=(label)=>{const out=join(dir,label+'.json');writeFileSync(input,JSON.stringify({schema:'NYRA-RESEARCH-INPUTS-1',cards:[card]}));writeFileSync(batch,JSON.stringify({cards:[{officials:{1:official}}]}));execFileSync(process.execPath,['scripts/reconcile-research.mjs',input,out,batch]);return JSON.parse(readFileSync(out)).rows[0];};
+ const good=run('good');assert.equal(good.status,'RECONCILED');assert.equal(good.race_input.horses[2].odds,'SCR');
+ horses[0].name='Wargamer (GB)';assert.equal(run('conflict').status,'PASS');
+ horses[0].name='Different Horse';assert.equal(run('different').status,'PASS');
+ horses[0].name='Wargamer';card.races.push(race);assert.throws(()=>run('duplicate'),/Duplicate input race/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
