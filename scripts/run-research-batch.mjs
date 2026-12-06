@@ -3,7 +3,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-const [manifestPath,out]=process.argv.slice(2);
+const [manifestPath,out,mode]=process.argv.slice(2);
+if(mode!==undefined&&mode!=='--certify-only')throw Error('Unknown mode: '+mode);
+const certifyOnly=mode==='--certify-only';
 if(!manifestPath||!out)throw Error('Usage: node scripts/run-research-batch.mjs manifest.json new-output-directory');
 const manifest=JSON.parse(fs.readFileSync(manifestPath,'utf8'));
 if(manifest.purpose!=='DEVELOPMENT'||!Array.isArray(manifest.cards)||!manifest.cards.length)throw Error('Explicit development manifest required; holdout not supported');
@@ -34,9 +36,11 @@ try{
  run('validate-research-inputs',[dest('inputs.json')]);
  run('reconcile-research',[dest('inputs.json'),dest('reconciled.json'),...batches]);
  run('verify-research-parity',[dest('reconciled.json'),dest('reference.json'),dest('parity.json')]);
+ if(!certifyOnly){
  for(const model of ['rr','contender'])run('test-research-components',[dest('reconciled.json'),dest(model+'-components.json'),model]);
  for(const name of ['test-rr-companions','test-native-companions','test-native-recency'])run(name,[dest('reconciled.json'),dest(name+'.json')]);
- fs.writeFileSync(dest('status.json'),JSON.stringify({status:'COMPLETED',steps,purpose:manifest.purpose},null,2));
+ }
+ fs.writeFileSync(dest('status.json'),JSON.stringify({status:'COMPLETED',steps,purpose:manifest.purpose,mode:certifyOnly?'CERTIFY_ONLY':'RESEARCH'},null,2));
 }catch(e){
  fs.writeFileSync(dest('status.json'),JSON.stringify({status:'FAILED',steps,error:String(e.message)},null,2));throw e;
 }
