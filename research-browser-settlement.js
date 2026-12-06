@@ -25,9 +25,9 @@ export function verifyBrowserSettlement(snapshot,officials,strategyId){
  const stake=tickets.reduce((n,t)=>n+t.cost,0),returned=tickets.reduce((n,t)=>n+t.returned,0);
  const pass=actual.included===included&&cents(actual.stake)===stake&&cents(actual.returned)===returned&&actual.wagers.length===tickets.length&&tickets.every(t=>actual.wagers.some(v=>v.type===t.type&&cents(v.cost)===t.cost&&v.hit===t.hit&&cents(v.returned)===t.returned));
  checks.push({race:r.race.number,model:m.id,pass,stake:stake/100,returned:returned/100,included});
- const total=totals.get(m.id)||{stake:0,returned:0,races:0};total.stake+=stake;total.returned+=returned;total.races+=Number(included);totals.set(m.id,total);
+ const total=totals.get(m.id)||{stake:0,returned:0,races:0,excluded:0,exactaHits:0,winners:0};total.excluded+=Number(!included);total.exactaHits+=Number(tickets.some(t=>t.type.startsWith('exacta')&&t.hit));total.winners+=Number(included&&a===w);total.stake+=stake;total.returned+=returned;total.races+=Number(included);totals.set(m.id,total);
  }
  }
- const summary=[...totals].map(([id,t])=>{const roi=t.stake?100*(t.returned/t.stake-1):null,a=production.summary.find(x=>x.id===id);return {id,races:t.races,stake:t.stake/100,returned:t.returned/100,roi,pass:!!a&&a.races===t.races&&cents(a.stake)===t.stake&&cents(a.returned)===t.returned&&(roi===null?a.roi===null:Math.abs(a.roi-roi)<1e-9)};});
+ const summary=[...totals].map(([id,t])=>{const roi=t.stake?100*(t.returned/t.stake-1):null,a=production.summary.find(x=>x.id===id);return {id,races:t.races,excluded:t.excluded,exactaHits:t.exactaHits,winners:t.winners,stake:t.stake/100,returned:t.returned/100,roi,pass:!!a&&a.races===t.races&&a.excluded===t.excluded&&a.exactaHits===t.exactaHits&&a.winners===t.winners&&cents(a.stake)===t.stake&&cents(a.returned)===t.returned&&(roi===null?a.roi===null:Math.abs(a.roi-roi)<1e-9)};});
  return {pass:checks.length>0&&checks.every(c=>c.pass)&&summary.every(c=>c.pass)&&!production.pending.length,checks,summary,pending:production.pending,method:'Separate ticket arithmetic; shared production eligibility policy'};
 }
