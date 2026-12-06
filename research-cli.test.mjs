@@ -71,12 +71,13 @@ test('historical parity gate accepts matching rankings and rejects score drift',
  try{
  const field=[{n:'1',name:'One'},{n:'2',name:'Two'}],rankings=[{n:'1',score:1},{n:'2',score:0}];
  const model={decision:'RATEABLE',rankings};
- const row={key:JSON.stringify(['belmont','2026-12-05','1']),status:'RECONCILED',official:{field,surface:'Dirt'},models:{rr:model,contender:model}};
- const ref={race:{number:1,surface:'Dirt'},field,models:[{id:'brisResearch',...model},{id:'brisContender',...model}]};
+ const row={key:JSON.stringify(['belmont','2026-12-05','1']),status:'RECONCILED',official:{field,surface:'Dirt',distance:'6F',distanceFurlongs:6},models:{rr:model,contender:model}};
+ const ref={race:{number:1,surface:'Dirt',distance:'6F'},field,models:[{id:'brisResearch',...model},{id:'brisContender',...model}]};
  const input=join(dir,'input.json'),batch=join(dir,'batch.json');
  writeFileSync(input,JSON.stringify({schema:'NYRA-RESEARCH-RECONCILED-1',rows:[row]}));
  const run=out=>{writeFileSync(batch,JSON.stringify({schema:'nyra-historical-batch-v1',cards:[{snapshot:{track:'Belmont',date:'2026-12-05',races:[ref]}}]}));execFileSync(process.execPath,['scripts/verify-research-parity.mjs',input,batch,out]);};
  const good=join(dir,'good.json');run(good);assert.equal(JSON.parse(readFileSync(good)).pass,true);
+ ref.race.distance='7F';const wrongDistance=join(dir,'distance.json');assert.throws(()=>run(wrongDistance));assert.equal(JSON.parse(readFileSync(wrongDistance)).checks[0].reason,'Distance mismatch or missing distance');ref.race.distance='6F';
  ref.models[0].rankings=[{n:'1',score:1.01},{n:'2',score:0}];
  const bad=join(dir,'bad.json');assert.throws(()=>run(bad));assert.equal(JSON.parse(readFileSync(bad)).pass,false);
  }finally{rmSync(dir,{recursive:true,force:true});}
