@@ -82,3 +82,20 @@ test('historical parity gate accepts matching rankings and rejects score drift',
  const bad=join(dir,'bad.json');assert.throws(()=>run(bad));assert.equal(JSON.parse(readFileSync(bad)).pass,false);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test('certification-only mode preserves source validation and rejects unknown modes',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'nyra-certify-'));
+ try{
+ const manifest=join(dir,'manifest.json'),out=join(dir,'out');
+ writeFileSync(manifest,JSON.stringify({purpose:'HOLDOUT',cards:[]}));
+ const run=mode=>execFileSync(process.execPath,['scripts/run-research-batch.mjs',manifest,out,mode],{stdio:'pipe'});
+ assert.throws(()=>run('--certify-only'),e=>String(e.stderr).includes('Explicit development manifest'));
+ assert.throws(()=>run('--unknown'),e=>String(e.stderr).includes('Unknown mode'));
+ writeFileSync(join(dir,'pp.pdf'),'fixture pp');
+ writeFileSync(join(dir,'chart.pdf'),'fixture chart');
+ writeFileSync(join(dir,'batch.json'),JSON.stringify({schema:'nyra-historical-batch-v1',cards:[{snapshot:{track:'Belmont',date:'2026-12-05',sources:[{provider:'BRISNET',sha256:'wrong'}]},officials:{}}]}));
+ writeFileSync(manifest,JSON.stringify({purpose:'DEVELOPMENT',cards:[{pp:'pp.pdf',chart:'chart.pdf',batch:'batch.json'}]}));
+ assert.throws(()=>run('--certify-only'),e=>String(e.stderr).includes('PP fingerprint mismatch'));
+ assert.throws(()=>readFileSync(join(out,'status.json')),e=>e.code==='ENOENT');
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
