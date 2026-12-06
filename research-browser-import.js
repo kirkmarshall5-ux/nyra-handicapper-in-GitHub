@@ -4,8 +4,9 @@ import {rankBrisnetResearch} from './brisnet-research.js';
 import {nativeFeatures,rankTapetaNative} from './tapeta-native-adapter.mjs';
 import {activeRunner} from './active-field.js';
 
-export async function importResearchPDF(file,getDocument){
+export async function importResearchPDF(file,getDocument,pdfPages){
  if(!file||typeof getDocument!=='function')throw Error('Original PDF and production PDF loader required');
+ if(typeof pdfPages==='function')return scorePages(await pdfPages(file),file);
  const task=getDocument({data:new Uint8Array(await file.arrayBuffer()),disableFontFace:true});
  try{
  const doc=await task.promise,pages=[];
@@ -15,6 +16,10 @@ export async function importResearchPDF(file,getDocument){
  const c=await page.getTextContent({disableNormalization:true});
  pages.push({pageNumber:p,items:c.items});
  }
+ return scorePages(pages,file);
+ }finally{await task.destroy();}
+}
+function scorePages(pages,file){
  const card=parsePPCard(pages,{sourceName:file.name});
  const races=Object.values(card.races).map(r=>{
  if(!isBrisnetRace(r))throw Error('Not a Brisnet race');
@@ -22,5 +27,4 @@ export async function importResearchPDF(file,getDocument){
  });
  if(!races.length)throw Error('No imported races');
  return {file:file.name,track:card.track,date:card.date,parser:card.parser_version,races,field_status:'AS_IMPORTED_NOT_OFFICIALLY_RECONCILED'};
- }finally{await task.destroy();}
 }
