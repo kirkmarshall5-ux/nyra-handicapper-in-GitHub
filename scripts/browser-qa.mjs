@@ -713,6 +713,27 @@ for(const profile of profiles){
  await check('D-history-period-controls-persist',async()=>{
   await page.locator('[data-tab="raceday"]').click();
   const select=page.getByRole('combobox',{name:'Historical performance period'});
+  // Exercise the actual display renderer with a deterministic archive and dashboard.
+  const rendered=await page.evaluate(async()=>{
+   const m=await import('./historical-archive.js');
+   const cards=(await m.readArchive()).filter(c=>c.snapshot.track==='QA Archive');
+   const target=document.createElement('div');target.innerHTML='<div class="dashboard-readiness"><div><b>QA RR</b></div></div>';
+   const old=historicalArchiveCards,oldPeriod=historicalPeriods.get('QA Archive');
+   try{
+    historicalArchiveCards=cards;
+    const d={race:{track:'QA Archive',date:'2025-05-01',surface:'Dirt',distance_furlongs:6},models:[{id:'rr',label:'QA RR',model_id:'qa-v1',available:true,rankings:[]}],demonstration:false};
+    historicalPeriods.set('QA Archive',{mode:'all'});
+    renderHistoricalPerformance(target,d);
+    const all=target.textContent;
+    target.innerHTML='<div class="dashboard-readiness"><div><b>QA RR</b></div></div>';
+    historicalPeriods.set('QA Archive',{mode:'last10'});
+    renderHistoricalPerformance(target,d);
+    return {all,last:target.textContent};
+   }finally{historicalArchiveCards=old;if(oldPeriod)historicalPeriods.set('QA Archive',oldPeriod);else historicalPeriods.delete('QA Archive');}
+  });
+  assert.match(rendered.all,/Win 1080\/1080 100\.0% · ROI \+200\.0%/);
+  assert.match(rendered.all,/Exacta 1080\/1080 100\.0% · ROI \+1100\.0%/);
+  assert.match(rendered.last,/Win 90\/90 100\.0% · ROI \+200\.0%/);
   await select.selectOption('last10');assert.equal(await select.inputValue(),'last10');
   await select.selectOption('meet');assert.match(await page.locator('#raceDayDashboard').innerText(),/Set meet start date/);
   await select.selectOption('custom');assert.equal(await page.locator('#raceDayDashboard input[type=date]').count(),2);
