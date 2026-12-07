@@ -1,4 +1,4 @@
-import {rankRRAdaptive} from './rr-adaptive.js';
+import {rankRRAdaptive,adaptiveNotice} from './rr-adaptive.js';
 import {activeRunner} from './active-field.js';
 import {rankTapetaNative} from './tapeta-native-adapter.mjs';
 import {rankRRTapeta} from './rr-tapeta-adapter.js';
@@ -190,7 +190,9 @@ export function dashboardHtml(d,selected='brisResearch'){
  };
  const hasAdaptive=d.models.some(m=>m.id==='brisAdaptive');
  const currentGridIds=hasAdaptive?['brisResearch','brisAdaptive','brisContender',...(d.models.some(m=>m.id==='drfContender'&&m.available)?['drfContender']:[])]:d.models.some(m=>m.id==='brisTapeta')?['brisResearch','brisTapeta',...(d.models.some(m=>m.id==='brisTapetaNative')?['brisTapetaNative']:[]),'brisContender','drfContender']:gridModelIds;
- const adaptive=d.models.find(m=>m.id==='brisAdaptive')?.adaptive;
+ const adaptiveModel=d.models.find(m=>m.id==='brisAdaptive');
+ const adaptive=adaptiveModel?.adaptive;
+ const notice=adaptiveNotice(d.models.find(m=>m.id==='brisResearch'),adaptiveModel);
  const visibleModelIds=d.drf_blend?[...currentGridIds,'drfBlend']:currentGridIds;
  const blendRanks=new Map((d.drf_blend?.rankings??[]).map(h=>[key(h),h.rank]));
  const row=h=>`<tr><th scope="row">${h.n?'#'+esc(h.n)+' ':''}${esc(h.name)}</th><td>${esc(d.prime_power?.[key(h)]||'—')}</td>${[...visibleModelIds,'morningLine'].map(id=>`<td${id==='brisResearch'?' class="model-rr"':''}>${(id==='drfBlend'?blendRanks.get(key(h)):h.ranks[id])??'—'}</td>`).join('')}${d.has_fts?`<td>${ftsCell(h)}</td>`:''}</tr>`;
@@ -198,6 +200,7 @@ export function dashboardHtml(d,selected='brisResearch'){
  return `<div class="dashboard-heading"><div><div class="kicker">Race day dashboard</div><h3 class="sectiontitle">Shared selections &amp; order</h3></div><span class="badge">${d.field.length} eligible runners</span></div>
  ${d.demonstration?'<p class="small muted">Demonstration card · upload current PPs before use.</p>':''}
  <div class="dashboard-readiness">${currentGridIds.map(id=>d.models.find(m=>m.id===id)).filter(Boolean).map(m=>`<div${m.id==='brisResearch'?' class="model-rr-summary"':''}><b>${esc(m.label)}</b><span>${m.available?`${m.ranked}/${m.eligible} ranked · ${m.complete?'full field':'incomplete field'} · ${esc(m.decision)}`:esc(m.reason)}</span>${m.recovery_status==='RECOVERED'?`<small>RATEABLE — Recovered: ${m.recovery_reasons.map(h=>esc('#'+h.n+' '+h.name+': '+h.reasons.join('; '))).join(' · ')}</small>`:''}${m.validation_status==='PENDING'?'<small class="muted">Validation pending</small>':''}${m.unrated?.length?`<details class="tiny muted"><summary>PASS/HOLD: ${m.unrated.length} unranked starter${m.unrated.length===1?'':'s'}</summary><ul>${m.unrated.map(h=>`<li>#${esc(h.n)} ${esc(h.name)}: ${h.reasons.map(esc).join('; ')}</li>`).join('')}</ul></details>`:''}</div>`).join('')}</div>
+ ${notice?`<p class="small" role="status">${notice.kind==='winner'?'⚠ Alternative winner':'ℹ Exacta companion'}: RR #${esc(notice.original)} → Adaptive #${esc(notice.alternative)} · ${esc(notice.message)}</p>`:''}
  ${adaptive?`<p class="tiny muted" role="status">RR Adaptive · ${esc(adaptive.configuration)} · ${esc(adaptive.reason)}</p>`:''}
  ${d.drf_blend?.decision==='PASS'?`<p class="tiny muted">DRF Blend PASS · ${esc(d.drf_blend.reason)}</p>`:''}
  ${d.issues.length?`<p class="small bad" role="status">${d.issues.map(esc).join(' · ')}</p>`:''}
