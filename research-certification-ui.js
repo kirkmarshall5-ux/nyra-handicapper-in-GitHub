@@ -1,4 +1,14 @@
 import {runBrowserCertification} from './research-browser-run.js';
+export async function verifyStoragePreservation(run,storage){
+ const key='nyraHistoricalResultsV1';
+ const before=storage.getItem(key);
+ const report=await run();
+ const after=storage.getItem(key);
+ const pass=before===after;
+ report.stages['Historical storage preservation']={pass,recordPresent:before!==null,method:'Exact before/after comparison of saved Historical Results storage'};
+ if(!pass){report.status='FAILED';report.error='Historical storage changed during certification';}
+ return report;
+}
 export function initResearchCertification(root,{pdfPages}){
  const panel=document.createElement('section');
  panel.className='card span12';
@@ -17,7 +27,7 @@ export function initResearchCertification(root,{pdfPages}){
  try{
  const pdfjs=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');
  pdfjs.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
- report=await runBrowserCertification(files,{getDocument:pdfjs.getDocument,pdfPages,progress:s=>{status.textContent=s;}});
+ report=await verifyStoragePreservation(()=>runBrowserCertification(files,{getDocument:pdfjs.getDocument,pdfPages,progress:s=>{status.textContent=s;}}),localStorage);
  status.textContent='Certification: '+report.status+(report.error?' — '+report.error:'');
  output.textContent=Object.entries(report.stages).map(([name,value])=>name+': '+(value.pass===false?'FAILED':'Completed')).join('\n');
  download.disabled=false;
