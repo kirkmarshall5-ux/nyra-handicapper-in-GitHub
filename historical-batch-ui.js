@@ -1,9 +1,9 @@
 import {parsePPCard} from './pp-format-router.js?v=20261115-beyer';
 import {parseEquibaseResults} from './equibase-results-parser.js';
 import {pairHistoricalCards} from './historical-batch-pairing.js';
-import {reconcileBatchPair} from './historical-batch-reconcile.js';
-import {evaluateHistoricalBatch} from './historical-batch.js';
-import {STRATEGIES} from './historical-results.js';
+import {reconcileBatchPair} from './historical-batch-reconcile.js?v=20261207-adaptive';
+import {evaluateHistoricalBatch} from './historical-batch.js?v=20261207-adaptive';
+import {STRATEGIES} from './historical-results.js?v=20261207-adaptive';
 const hash=async file=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))).map(b=>b.toString(16).padStart(2,'0')).join('');
 export function initHistoricalBatch(root,pdfPages){
  const panel=document.createElement('section');panel.className='card span12';
@@ -20,6 +20,13 @@ export function initHistoricalBatch(root,pdfPages){
    const wrap=add('div','');wrap.style.overflowX='auto';const table=add('table','',wrap),head=add('tr','',table);
    for(const h of ['Model','Races','Winners','Exact #2','Exactas','Stake','Return','ROI','Drawdown','No-return streak','Median exacta'])add('th',h,head);
    for(const s of result.summary){const row=add('tr','',table);for(const v of [s.label,s.races,s.winners,s.exactSecond,s.exactaHits,s.stake.toFixed(2),s.returned.toFixed(2),s.roi===null?'—':s.roi.toFixed(2)+'%',s.bankroll.maxDrawdown.toFixed(2),s.bankroll.longestNoReturn,s.bankroll.medianExacta??'—'])add('td',String(v),row);}
+   for(const g of result.commonComparisons||[]){
+    add('h3','RR vs RR Adaptive — common races');
+    add('p',g.races+' common eligible races; equal stakes per model.');
+    const w=add('div','');w.style.overflowX='auto';const t=add('table','',w),h=add('tr','',t);
+    for(const label of ['Model','Races','Wins','Ordered top two','Stake','Return','ROI'])add('th',label,h);
+    for(const m of g.summary){const row=add('tr','',t);for(const v of [m.label,m.races,m.winners,m.orderedTopTwo,m.stake.toFixed(2),m.returned.toFixed(2),m.roi==null?'—':m.roi.toFixed(2)+'%'])add('td',String(v),row);}
+   }
    add('h3','Exacta payout consistency ($1 basis)');
    const riskWrap=add('div','');riskWrap.style.overflowX='auto';const risk=add('table','',riskWrap),rh=add('tr','',risk);
    for(const h of ['Model','Mean payout','Under $5','$5–9.99','$10–19.99','$20–49.99','$50–99.99','$100+','Longest exacta miss','Longest $20+ drought','Top 3 payout share','Net losing streak'])add('th',h,rh);
