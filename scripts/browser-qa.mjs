@@ -725,6 +725,16 @@ for(const profile of profiles){
    return {count:p.all.win.races,roi:p.all.win.roi,exacta:p.all.exacta.roi};
   });
   assert.deepEqual(expected,{count:1080,roi:200,exacta:1100});
+  const display=await page.evaluate(async()=>{
+   const m=await import('./historical-archive.js'),cards=(await m.readArchive()).filter(c=>c.snapshot.track==='QA Archive');
+   const d={race:{track:'QA Archive',date:'2025-05-01',surface:'Dirt',distance_furlongs:6},models:[{id:'rr',label:'QA RR',model_id:'qa-v1',available:true,rankings:[]}],demonstration:false};
+   const render=mode=>{const target=document.createElement('div');target.innerHTML='<div class="dashboard-readiness"><div><b>QA RR</b></div></div>';window.qaRenderHistoricalPerformance(target,d,cards,{mode});return target.textContent;};
+   return {all:render('all'),last:render('last10')};
+  });
+  assert.match(display.all,/Win 1080\/1080 100\.0% · ROI \+200\.0%/);
+  assert.match(display.all,/Exacta 1080\/1080 100\.0% · ROI \+1100\.0%/);
+  assert.match(display.last,/Win 90\/90 100\.0% · ROI \+200\.0%/);
+
   await select.selectOption('last10');assert.equal(await select.inputValue(),'last10');
   await select.selectOption('meet');assert.match(await page.locator('#raceDayDashboard').innerText(),/Set meet start date/);
   await select.selectOption('custom');assert.equal(await page.locator('#raceDayDashboard input[type=date]').count(),2);
