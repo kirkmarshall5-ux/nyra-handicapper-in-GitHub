@@ -196,7 +196,7 @@ export function dashboardHtml(d,selected='brisResearch'){
   return `<div class="fts-research-cell"><b>${f.birth_month?`(${esc(f.birth_month)}) `:''}PED ${esc(ped)}</b><span>${esc(trainer)}</span><span>${esc(work)} · ${esc(recency)}</span></div>`;
  };
  const hasAdaptive=d.models.some(m=>m.id==='brisAdaptive');
- const currentGridIds=hasAdaptive?['brisResearch','brisAdaptive','brisContender',...(d.models.some(m=>m.id==='drfContender'&&m.available)?['drfContender']:[])]:d.models.some(m=>m.id==='brisTapeta')?['brisResearch','brisTapeta',...(d.models.some(m=>m.id==='brisTapetaNative')?['brisTapetaNative']:[]),'brisContender','drfContender']:gridModelIds;
+ const currentGridIds=hasAdaptive?['brisResearch','brisAdaptive',...(d.models.some(m=>m.id==='brisTapeta')?['brisTapeta']:[]),...(d.models.some(m=>m.id==='brisTapetaNative')?['brisTapetaNative']:[]),'brisContender',...(d.models.some(m=>m.id==='drfContender'&&m.available)?['drfContender']:[])]:d.models.some(m=>m.id==='brisTapeta')?['brisResearch','brisTapeta',...(d.models.some(m=>m.id==='brisTapetaNative')?['brisTapetaNative']:[]),'brisContender','drfContender']:gridModelIds;
  const adaptiveModel=d.models.find(m=>m.id==='brisAdaptive');
  const adaptive=adaptiveModel?.adaptive;
  const notice=adaptiveNotice(d.models.find(m=>m.id==='brisResearch'),adaptiveModel);
