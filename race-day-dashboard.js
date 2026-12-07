@@ -1,3 +1,4 @@
+import {rankRRAdaptive} from './rr-adaptive.js';
 import {activeRunner} from './active-field.js';
 import {rankTapetaNative} from './tapeta-native-adapter.mjs';
 import {rankRRTapeta} from './rr-tapeta-adapter.js';
@@ -22,7 +23,7 @@ const field=r=>(r?.horses||[]).filter(active);
 const distance=r=>Number.isFinite(r?.distance_furlongs)?r.distance_furlongs:decodeTodayDistance(r?.conditions?.primaryDistanceLine||r?.header||r?.dist).furlongs;
 const compare=(a,b)=>program(a).localeCompare(program(b),undefined,{numeric:true});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const labels={brisContender:'Brisnet Contender',brisResearch:'Brisnet-RR',drfContender:'DRF Contender',brisTapeta:'Brisnet RR-Tapeta',brisTapetaNative:'Tapeta-Native',morningLine:'Morning Line'};
+const labels={brisAdaptive:'RR Adaptive',brisContender:'Brisnet Contender',brisResearch:'Brisnet-RR',drfContender:'DRF Contender',brisTapeta:'Brisnet RR-Tapeta',brisTapetaNative:'Tapeta-Native',morningLine:'Morning Line'};
 const modelIds=['brisContender','brisResearch','drfContender'];
 const gridModelIds=['brisResearch','brisContender','drfContender'];
 const providerFor=id=>id.startsWith('bris')?'BRISNET':'DRF';
@@ -65,6 +66,7 @@ export function morningLineForRunner(source,h){
 }
 function forecast(id,r){
  if(id==='brisContender')return rankBrisnetModels(r)?.contender||{rankings:[],decision:'HOLD',reason:'Brisnet source unavailable'};
+ if(id==='brisAdaptive')return rankRRAdaptive(r)||{rankings:[],decision:'HOLD',reason:'Brisnet source unavailable'};
  if(id==='brisResearch')return rankBrisnetResearch(r)||{rankings:[],decision:'HOLD',reason:'Brisnet source unavailable'};
  if(id==='brisTapetaNative')return rankTapetaNative(r)||{rankings:[],decision:'HOLD',reason:'Synthetic Brisnet evidence unavailable'};
  if(id==='brisTapeta')return rankRRTapeta(r)||{rankings:[],decision:'HOLD',reason:'Synthetic Brisnet evidence unavailable'};
@@ -100,7 +102,7 @@ function summarize(id,r,result,reason){
  const allowed=new Set(field(r).map(key)),rows=result?.rankings||[];
  if(!reason&&(new Set(rows.map(key)).size!==rows.length||rows.some(h=>!allowed.has(key(h))||field(r).some(x=>key(x)===key(h)&&program(x)&&program(h)&&program(x)!==program(h)))))reason='Forecast contains duplicate or unmatched runners; excluded';
  const rankings=reason?[]:rows.map((h,i)=>({rank:i+1,n:program(h),name:h.name,score:h.score??null}));
- return {id,label:labels[id],provider:providerFor(id),available:!reason,reason:reason||result?.reason||null,model_id:result?.model_id||null,syntheticCoverage:result?.syntheticCoverage??null,validation_status:['brisTapeta','brisTapetaNative'].includes(id)?'PENDING':result?.validation_status||(result?.research_only?'PENDING':null),decision:reason?'UNAVAILABLE':result?.decision||'HOLD',status:result?.status||result?.ranking_status||null,recovery_status:result?.recovery_status||null,recovery_reasons:result?.recovery_reasons||[],override_decisions:result?.override_decisions||[],ranked:rankings.length,eligible:field(r).length,complete:!reason&&rankings.length===field(r).length&&rankings.length>0,unrated:reason?[]:modelEvidence(r,result).unranked.map(h=>({n:program(h),name:h.name,reasons:h.reasons})),rankings};
+ return {id,label:labels[id],provider:providerFor(id),available:!reason,reason:reason||result?.reason||null,model_id:result?.model_id||null,adaptive:result?.adaptive??null,syntheticCoverage:result?.syntheticCoverage??null,validation_status:['brisTapeta','brisTapetaNative'].includes(id)?'PENDING':result?.validation_status||(result?.research_only?'PENDING':null),decision:reason?'UNAVAILABLE':result?.decision||'HOLD',status:result?.status||result?.ranking_status||null,recovery_status:result?.recovery_status||null,recovery_reasons:result?.recovery_reasons||[],override_decisions:result?.override_decisions||[],ranked:rankings.length,eligible:field(r).length,complete:!reason&&rankings.length===field(r).length&&rankings.length>0,unrated:reason?[]:modelEvidence(r,result).unranked.map(h=>({n:program(h),name:h.name,reasons:h.reasons})),rankings};
 }
 export function paperPlan(rankings,eligible=rankings,model={decision:'RATEABLE'}){
  const eligibility=paperEligibility({...model,rankings},eligible);
@@ -121,7 +123,7 @@ export function buildRaceDashboard({anchor,sources,morningLineProvider='DRF',off
  }
  const checks=Object.fromEntries(['BRISNET','DRF'].map(p=>[p,sourceIssue(anchor,sources[p])]));
  const currentModelIds=anchor.surface==='Synth'?[...modelIds,'brisTapeta','brisTapetaNative']:modelIds;
- const models=currentModelIds.map(id=>{const p=providerFor(id),r=sources[p]?.race;
+ const models=[...currentModelIds,...(!checks.BRISNET&&ranker===forecast?['brisAdaptive']:[])].map(id=>{const p=providerFor(id),r=sources[p]?.race;
   return summarize(id,r,checks[p]?null:ranker(id,r),checks[p]);
  });
  const mlRace=sources[morningLineProvider]?.race,mlReason=checks[morningLineProvider]||null;
