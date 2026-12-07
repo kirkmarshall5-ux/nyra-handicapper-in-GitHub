@@ -683,6 +683,26 @@ for(const profile of profiles){
    assert.match(await page.locator('#raceDayDashboard').innerText(),/Morning line: BRISNET/);
   }finally{await page.evaluate(async saved=>{const m=await import('./dual-pp-cards.js');await m.writeProviderCardsSession(saved.cards,saved.session?.state||{},saved.session?.selectedProvider);},saved);await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});}
  });
+ await check('D-archive-browser-persistence-and-full-meet',async()=>{
+  const result=await page.evaluate(async()=>{
+   const m=await import('./historical-archive.js');
+   const field=[{n:'1',name:'Alpha'},{n:'2',name:'Beta'}];
+   const cards=Array.from({length:120},(_,i)=>{
+    const date=new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10),track='QA Archive';
+    const races=Array.from({length:9},(_,j)=>({race:{track,date,number:j+1,surface:'Dirt',distance:'6F'},field,models:[{id:'rr',model_id:'qa-v1',decision:'RATEABLE',available:true,rankings:field.map((h,k)=>({...h,rank:k+1}))}]}));
+    return {snapshot:{schema:'nyra-historical-results-v1',kind:'RETROSPECTIVE',track,date,capturedAt:date+'T20:00:00Z',races},officials:Object.fromEntries(races.map(r=>[r.race.number,{track,date,race:r.race.number,surface:'Dirt',distance:'6F',distanceFurlongs:6,field,finish:['1','2'],verified:true,sourceRef:'qa.pdf',win2:6,exactaPay:24,exactaBase:2}]))};
+   });
+   await m.appendArchive(cards.slice(60).reverse());await m.appendArchive(cards.slice(0,60).reverse());
+   const saved=await m.readArchive(),subset=saved.filter(c=>c.snapshot.track==='QA Archive');
+   const duplicate=await m.appendArchive(JSON.parse(JSON.stringify(subset)));
+   const p=m.archivePerformance(subset,{track:'QA Archive',model:'rr',version:'qa-v1',surface:'Dirt',distance:6});
+   return {count:subset.length,races:p.all.win.races,roi:p.all.win.roi,exacta:p.all.exacta.roi,conflicts:duplicate.conflicts.length,bytes:new Blob([JSON.stringify(subset)]).size};
+  });
+  assert.equal(result.count,120);assert.equal(result.races,1080);assert.equal(result.roi,200);assert.equal(result.exacta,1100);assert.equal(result.conflicts,0);
+  await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});
+  assert.equal(await page.evaluate(async()=> (await (await import('./historical-archive.js')).readArchive()).filter(c=>c.snapshot.track==='QA Archive').length),120);
+  console.log('Archive fixture bytes',result.bytes);
+ });
  await check('D30-DRF-Late150-displayed-order',async()=>{
   const saved=await page.evaluate(async()=>{const m=await import('./dual-pp-cards.js');return {cards:await m.readProviderCards(),session:await m.readProviderSession()};});
   try{
