@@ -1132,7 +1132,7 @@ function showActivePdf(){const epoch=++activePdfEpoch;if(activePdfTask)activePdf
 async function renderActivePdf(epoch){
  if(epoch!==activePdfEpoch)return;
  const get=id=>document.getElementById(id),status=get('activePdfStatus'),canvas=get('activePdfCanvas'),viewport=get('activePdfViewport'),provider=get('activePdfProvider').value,card=providerCards[provider],hash=card?.source_sha256;
- canvas.hidden=true;get('activePdfPage').textContent='';
+ canvas.hidden=true;get('activePdfPage').textContent='';for(const id of ['activePdfPrev','activePdfNext','activePdfMinus','activePdfPlus'])get(id).disabled=true;
  try{
   if(!card||!pairedRace(providerCards,provider,race).race){status.textContent='No matching '+provider+' card for this race. Select the other source or upload the matching PP.';return;}
   if(!hash){status.textContent='Original PDF not retained. Re-upload this PP to view it.';return;}
@@ -1151,7 +1151,7 @@ async function renderActivePdf(epoch){
   const base=page.getViewport({scale:1}),v=page.getViewport({scale:Math.max(0.2,viewport.clientWidth/base.width)*pos.zoom}),dpr=Math.min(devicePixelRatio||1,2);
   canvas.width=Math.ceil(v.width*dpr);canvas.height=Math.ceil(v.height*dpr);canvas.style.width=v.width+'px';canvas.style.height=v.height+'px';
   activePdfTask=page.render({canvasContext:canvas.getContext('2d'),viewport:v,transform:[dpr,0,0,dpr,0,0]});await activePdfTask.promise;activePdfTask=null;
-  if(epoch!==activePdfEpoch)return;canvas.hidden=false;get('activePdfPage').textContent='Page '+pos.page+' / '+activePdfDoc.numPages;
+  if(epoch!==activePdfEpoch)return;canvas.hidden=false;get('activePdfPage').textContent='Page '+pos.page+' / '+activePdfDoc.numPages;get('activePdfPrev').disabled=pos.page<=1;get('activePdfNext').disabled=pos.page>=activePdfDoc.numPages;get('activePdfMinus').disabled=pos.zoom<=.5;get('activePdfPlus').disabled=pos.zoom>=3;
  }catch(e){activePdfTask=null;if(epoch===activePdfEpoch)status.textContent='PDF viewer: '+e.message;}
 }
 document.getElementById('activePdfProvider').onchange=showActivePdf;
