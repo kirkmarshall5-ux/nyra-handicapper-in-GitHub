@@ -1,5 +1,5 @@
 // Read-only print view of existing forecasts. No scoring changes.
-import {buildRaceDashboard,selectMorningLineProvider} from './race-day-dashboard.js?v=20261125-tapeta';
+import {buildRaceDashboard,selectMorningLineProvider} from './race-day-dashboard.js?v=20261207-adaptive';
 import {pairedRace,cardProvider} from './dual-pp-cards.js';
 import {decodeTodayDistance} from './finisher-drf-distance.js';
 const ids=['primePower','brisResearch','brisContender','drfContender','morningLine'];
