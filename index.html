@@ -430,14 +430,14 @@ async function refreshRaceArchive(){
 }
 window.addEventListener('historical-archive-changed',refreshRaceArchive);
 window.addEventListener('load',refreshRaceArchive,{once:true});
-function renderHistoricalPerformance(target,d){
+function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCards,periodOverride=null){
  const host=target.querySelector('.dashboard-readiness');if(!host)return;
  const models=dashboardModels(d),date=d.race.date,track=d.race.track;
  const cutoff=typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)?new Date(Date.parse(date+'T00:00:00Z')-86400000).toISOString().slice(0,10):null;
  const distance=d.race.distance_furlongs??decodeTodayDistance(race.conditions?.primaryDistanceLine||race.header||race.dist).furlongs;
  const add=(parent,tag,value)=>{const n=document.createElement(tag);n.textContent=value;parent.append(n);return n;};
  const fmt=(label,v)=>v.races?label+' '+v.races+'/'+v.hits+' '+v.rate.toFixed(1)+'% · ROI '+(v.roi>0?'+':'')+v.roi.toFixed(1)+'%':label+' — No history';
- const period=historicalPeriods.get(track)||{mode:'all',meet:'',from:'',to:''};
+ const period=periodOverride||historicalPeriods.get(track)||{mode:'all',meet:'',from:'',to:''};
  const controls=document.createElement('div');controls.className='flex';controls.style.flexWrap='wrap';controls.style.gap='8px';host.before(controls);
  const select=add(controls,'select','');select.setAttribute('aria-label','Historical performance period');
  for(const [v,label] of [['all','All history'],['last10','Last 10 stored race days'],['meet','Current meet'],['custom','Custom dates']])select.add(new Option(label,v));select.value=period.mode;
@@ -447,7 +447,7 @@ function renderHistoricalPerformance(target,d){
  if(period.mode==='meet')dateControl('Meet start','meet');
  if(period.mode==='custom'){dateControl('From','from');dateControl('Through','to');}
  let from='',to=cutoff,periodError='';
- if(period.mode==='last10'){const dates=[...new Set(historicalArchiveCards.filter(c=>c.snapshot.track===track&&c.snapshot.date<=cutoff).map(c=>c.snapshot.date))].sort();from=dates.slice(-10)[0]||'';}
+ if(period.mode==='last10'){const dates=[...new Set(archiveCards.filter(c=>c.snapshot.track===track&&c.snapshot.date<=cutoff).map(c=>c.snapshot.date))].sort();from=dates.slice(-10)[0]||'';}
  if(period.mode==='meet'){from=period.meet;if(!from)periodError='Set meet start date';}
  if(period.mode==='custom'){from=period.from;to=period.to&&period.to<cutoff?period.to:cutoff;if(!from)periodError='Set start date';}
  if(from&&to&&from>to)periodError='No prior dates in selected period';
@@ -462,13 +462,14 @@ function renderHistoricalPerformance(target,d){
   if(heading&&angles[m.id]){heading.textContent=displayNames[m.id]||m.label;const angle=document.createElement('small');angle.className='model-angle';angle.textContent=angles[m.id];heading.append(angle);}
   const section=add(box,'div','');section.className='historical-performance';
   if(historicalArchiveError||periodError||!cutoff||!track||d.demonstration){add(section,'small',historicalArchiveError||periodError||'No history');continue;}
-  const p=archivePerformance(historicalArchiveCards,{track,model:m.id,version:m.model_id,surface:d.race.surface,distance,from,to});
+  const p=archivePerformance(archiveCards,{track,model:m.id,version:m.model_id,surface:d.race.surface,distance,from,to});
   for(const [label,stats] of [[track+' · Selected period',p.all],[d.race.surface+' · '+(distanceBand(distance)||'unknown distance'),p.matched]]){
    add(section,'small',label+(stats.win.races>0&&stats.win.races<20?' · small sample':''));
    add(section,'small',fmt('Win',stats.win));add(section,'small',fmt('Exacta',stats.exacta));
   }
  }
 }
+if(new URLSearchParams(location.search).get('qa')==='1')window.qaRenderHistoricalPerformance=renderHistoricalPerformance;
 function renderDashboard(){
  const target=document.getElementById('raceDayDashboard'),openDetails=[...target.querySelectorAll('details[open]')].map(el=>el.className);
  const dashboard=currentDashboard();target.innerHTML=dashboardHtml(dashboard,dashboardPaperSource);renderHistoricalPerformance(target,dashboard);
