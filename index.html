@@ -83,6 +83,7 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 .dashboard-readiness>.model-rr-summary>b{color:#f3dfaa}
 .fts-research-cell{display:grid;gap:3px;min-width:205px;white-space:normal;text-align:left;font-size:12px}.fts-research-cell b{font-size:13px}
 .historical-performance{border-top:1px solid var(--line);margin-top:6px;padding-top:5px;display:grid;gap:2px}.historical-performance small{font-size:11px;line-height:1.3;overflow-wrap:anywhere}
+.model-angle{display:inline!important;font-size:10px;font-weight:400;font-style:italic;margin-left:6px;color:var(--muted);white-space:normal}
 </style>
 </head>
 <body>
@@ -455,6 +456,10 @@ function renderHistoricalPerformance(target,d){
   let box=[...host.children].find(n=>n.querySelector('b')?.textContent===m.label);
   if(!box&&['primePower','morningLine'].includes(m.id)){box=add(host,'div','');add(box,'b',m.label);}
   if(!box)continue;
+  const displayNames={brisResearch:'Brisnet RR',brisContender:'Contender',brisTapeta:'RR-Tapeta'};
+  const angles={brisResearch:'Recent Speed & Finish',brisAdaptive:'Surface & Distance Adaptation',brisContender:'Overall Contender Strength',brisTapeta:'Synthetic Pace & Finish',brisTapetaNative:'Synthetic Form & Suitability',drfV44c:'Independent Speed & Form',primePower:'Overall Ability Rating',morningLine:'Expected Betting Support'};
+  const heading=box.querySelector('b');
+  if(heading&&angles[m.id]){heading.textContent=displayNames[m.id]||m.label;const angle=document.createElement('small');angle.className='model-angle';angle.textContent=angles[m.id];heading.append(angle);}
   const section=add(box,'div','');section.className='historical-performance';
   if(historicalArchiveError||periodError||!cutoff||!track||d.demonstration){add(section,'small',historicalArchiveError||periodError||'No history');continue;}
   const p=archivePerformance(historicalArchiveCards,{track,model:m.id,version:m.model_id,surface:d.race.surface,distance,from,to});
