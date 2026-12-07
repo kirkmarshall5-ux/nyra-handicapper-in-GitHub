@@ -419,6 +419,8 @@ function currentDashboard(){
  return dashboard;
 }
 let historicalArchiveCards=[],historicalArchiveError='',historicalArchiveEpoch=0;
+const historicalPeriods=new Map();
+try{for(const [k,v] of JSON.parse(localStorage.getItem('nyra-history-periods-v1')||'[]'))historicalPeriods.set(k,v);}catch{}
 async function refreshRaceArchive(){
  const epoch=++historicalArchiveEpoch;
  try{const cards=await readArchive();if(epoch!==historicalArchiveEpoch)return;historicalArchiveCards=cards;historicalArchiveError='';}
@@ -434,15 +436,29 @@ function renderHistoricalPerformance(target,d){
  const distance=d.race.distance_furlongs??decodeTodayDistance(race.conditions?.primaryDistanceLine||race.header||race.dist).furlongs;
  const add=(parent,tag,value)=>{const n=document.createElement(tag);n.textContent=value;parent.append(n);return n;};
  const fmt=(label,v)=>v.races?label+' '+v.races+'/'+v.hits+' '+v.rate.toFixed(1)+'% · ROI '+(v.roi>0?'+':'')+v.roi.toFixed(1)+'%':label+' — No history';
- const note=document.createElement('p');note.className='tiny muted';note.textContent='Historical performance · all stored prior dates · $2 win / $1 straight exacta · samples under 20 races are small';host.before(note);
+ const period=historicalPeriods.get(track)||{mode:'all',meet:'',from:'',to:''};
+ const controls=document.createElement('div');controls.className='flex';controls.style.flexWrap='wrap';controls.style.gap='8px';host.before(controls);
+ const select=add(controls,'select','');select.setAttribute('aria-label','Historical performance period');
+ for(const [v,label] of [['all','All history'],['last10','Last 10 stored race days'],['meet','Current meet'],['custom','Custom dates']])select.add(new Option(label,v));select.value=period.mode;
+ const save=()=>{historicalPeriods.set(track,period);try{localStorage.setItem('nyra-history-periods-v1',JSON.stringify([...historicalPeriods]));}catch{}renderDashboard();};
+ select.onchange=()=>{period.mode=select.value;save();};
+ const dateControl=(label,key)=>{const l=add(controls,'label',label+' '),input=add(l,'input','');input.type='date';input.value=period[key]||'';if(cutoff)input.max=cutoff;input.onchange=()=>{period[key]=input.value;save();};};
+ if(period.mode==='meet')dateControl('Meet start','meet');
+ if(period.mode==='custom'){dateControl('From','from');dateControl('Through','to');}
+ let from='',to=cutoff,periodError='';
+ if(period.mode==='last10'){const dates=[...new Set(historicalArchiveCards.filter(c=>c.snapshot.track===track&&c.snapshot.date<=cutoff).map(c=>c.snapshot.date))].sort();from=dates.slice(-10)[0]||'';}
+ if(period.mode==='meet'){from=period.meet;if(!from)periodError='Set meet start date';}
+ if(period.mode==='custom'){from=period.from;to=period.to&&period.to<cutoff?period.to:cutoff;if(!from)periodError='Set start date';}
+ if(from&&to&&from>to)periodError='No prior dates in selected period';
+ const note=document.createElement('p');note.className='tiny muted';note.textContent='Historical performance · '+(periodError||((from||'Earliest stored')+' through '+(to||'unavailable')))+' · $2 win / $1 straight exacta · samples under 20 races are small';host.before(note);
  for(const m of models){
   let box=[...host.children].find(n=>n.querySelector('b')?.textContent===m.label);
   if(!box&&['primePower','morningLine'].includes(m.id)){box=add(host,'div','');add(box,'b',m.label);}
   if(!box)continue;
   const section=add(box,'div','');section.className='historical-performance';
-  if(historicalArchiveError||!cutoff||!track||d.demonstration){add(section,'small',historicalArchiveError||'No history');continue;}
-  const p=archivePerformance(historicalArchiveCards,{track,model:m.id,version:m.model_id,surface:d.race.surface,distance,to:cutoff});
-  for(const [label,stats] of [['All '+track,p.all],[d.race.surface+' · '+(distanceBand(distance)||'unknown distance'),p.matched]]){
+  if(historicalArchiveError||periodError||!cutoff||!track||d.demonstration){add(section,'small',historicalArchiveError||periodError||'No history');continue;}
+  const p=archivePerformance(historicalArchiveCards,{track,model:m.id,version:m.model_id,surface:d.race.surface,distance,from,to});
+  for(const [label,stats] of [[track+' · Selected period',p.all],[d.race.surface+' · '+(distanceBand(distance)||'unknown distance'),p.matched]]){
    add(section,'small',label+(stats.win.races>0&&stats.win.races<20?' · small sample':''));
    add(section,'small',fmt('Win',stats.win));add(section,'small',fmt('Exacta',stats.exacta));
   }
