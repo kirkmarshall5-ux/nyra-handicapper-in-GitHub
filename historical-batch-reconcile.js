@@ -2,8 +2,8 @@ import {reconcileChartStarters} from './historical-chart-reconcile.js';
 import {historicalStarterSelection} from './historical-starter-selection.js';
 import {correctRaceConditions} from './manual-race-conditions.js';
 import {cardProvider,pairedRace} from './dual-pp-cards.js';
-import {buildRaceDashboard} from './race-day-dashboard.js?v=20261115-beyer';
-import {historicalSnapshot} from './historical-results.js';
+import {buildRaceDashboard} from './race-day-dashboard.js?v=20261207-adaptive';
+import {historicalSnapshot} from './historical-results.js?v=20261207-adaptive';
 import {matchEquibaseResults} from './equibase-results-parser.js';
 
 export function reconcileBatchPair(pair,strategyId='WIN_EXACTA'){
