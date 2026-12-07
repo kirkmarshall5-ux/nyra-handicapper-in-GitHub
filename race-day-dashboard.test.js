@@ -239,7 +239,12 @@ test('DRF blend shows shared ratings on a PASS field with a first-time starter',
  assert.deepEqual(d.drf_blend.rankings.map(h=>h.n),['2','1']);
  assert.equal(d.models.find(m=>m.id==='drfContender').decision,'PASS');
  assert.equal(d.paper_plans.drfContender.total_cost,0);
- assert.match(dashboardHtml(d),/Provisional rankings for 2 of 3 active runners/);
+ const v=d.models.find(m=>m.id==='drfV44c');
+ assert.equal(v.decision,'PASS');
+ assert.deepEqual(v.rankings.map(h=>h.n),['2','1']);
+ assert.equal(v.complete,false);
+ assert.match(dashboardHtml(d),/2\/3 ranked · incomplete field · PASS/);
+ assert.doesNotMatch(dashboardHtml(d),/DRF V4.4c<br>Blend/);
  i.sources.DRF.race.parser_blockers=['Race conditions need verification'];
  assert.deepEqual(buildRaceDashboard(i).drf_blend.rankings,[]);
 });
