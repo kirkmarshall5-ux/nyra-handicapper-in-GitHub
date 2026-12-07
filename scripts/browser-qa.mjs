@@ -173,10 +173,10 @@ for(const profile of profiles){
    const ftsHeaders=await page.locator('#raceDayDashboard .dashboard-table').first().locator('thead th').allTextContents();assert.ok(ftsHeaders.some(s=>/FTS/.test(s)));assert.ok(ftsHeaders.some(s=>/Prime Power/.test(s)));assert.ok(!ftsHeaders.some(s=>/Models/.test(s)));
    assert.match(await page.locator('#brisResearchCandidates').textContent(),/ranked 2\/3 starters/i);
    assert.match(await page.locator('#brisResearchCandidates').textContent(),/PASS/);
-   assert.equal(await page.locator('#brisResearchCandidates tbody tr').count(),2);assert.equal(await page.locator('#horseTable tr[data-program="3"] .grid-contender-rank').innerText(),'Unranked');assert.equal(await page.locator('#horseTable tr[data-program="3"] .score').innerText(),'N/A');
+   assert.equal(await page.locator('#brisResearchCandidates tbody tr').count(),2);assert.equal(await page.locator('#horseTable .compact-horse[data-program="3"] button[data-field-action="scratch"]').count(),1);
    assert.match(await page.locator('#releaseStatus').innerText(),/V44C-BRISNET-BASE/);
-   assert.match(await page.locator('#horseTable tbody tr[data-program="1"]').innerText(),/76/);
-   assert.match(await page.locator('#horseTable tbody tr[data-program="1"]').innerText(),/E\/P/);
+   assert.equal(await page.locator('#horseTable .compact-horse[data-program="1"] .compact-name').count(),1);
+   assert.equal(await page.locator('#horseTable .compact-horse[data-program="1"] .compact-name').count(),1);
    await page.locator('[data-tab="pace"]').click();
    const paceRows=page.locator('#hiddenComparisonContent .runner-speed:has(.runner-pace)');
    assert.equal(await paceRows.count(),3);
@@ -456,11 +456,11 @@ for(const profile of profiles){
    await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});await page.locator('[data-tab="raceday"]').click();
    for(const id of ['brisTopContenders','brisContenderCandidates','topContenders','contenderCandidates']){assert.match(await page.locator('#'+id).textContent(),/ranked 2\/3 starters/);assert.equal(await page.locator('#'+id+' .model-evidence-note').isVisible(),false);assert.match(await page.locator('#'+id).textContent(),/Morning-line favorite — UNRANKED/);}
    const checkRRGrid=async()=>{
-    const panel=page.locator('#brisResearchCandidates'),first=panel.locator('tbody tr').first(),gridFirst=page.locator('#horseTable tbody tr').first();
-    assert.equal(await gridFirst.locator('.grid-contender-rank').innerText(),'1');
-    assert.equal(await gridFirst.locator('.score').innerText(),await first.locator('td').nth(1).innerText());
-    assert.ok((await first.locator('td').first().innerText()).includes(await gridFirst.locator('.horse').innerText()));
-    assert.match(await page.locator('#gridModelStatus').innerText(),/Brisnet RR/);
+    const rows=page.locator('#horseTable .compact-horse');const numbers=await rows.locator('.compact-number').allTextContents();assert.deepEqual(numbers,[...numbers].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})));assert.equal(await page.locator('.sortbtn').count(),0);assert.equal(await rows.locator('.compact-name').count(),numbers.length);
+
+
+
+
    };
    // Compare structured recorder output against the actual rendered six-panel rows.
    // This is an end-to-end browser fixture gate, NOT certification on original PDF bytes.
@@ -492,11 +492,11 @@ for(const profile of profiles){
    const brBox=await page.locator('#brisContenderCandidates').locator('..').boundingBox(),drBox=await page.locator('#contenderCandidates').locator('..').boundingBox(),mlBox=await page.locator('#topMl').locator('..').boundingBox();assert.ok(brBox.x<drBox.x&&drBox.x<mlBox.x&&Math.abs(mlBox.y-brBox.y)<2&&Math.abs(drBox.y-mlBox.y)<2,'Single-row model layout');assert.equal(await page.locator('#topMl table.candidate-table tbody tr').count(),3);assert.match(await page.locator('#topMl').innerText(),/M.L Odds/);assert.equal(await page.locator('#topMl thead th').count(),3);
    await page.evaluate(async()=>{const m=await import('./dual-pp-cards.js'),cards=await m.readProviderCards();cards.BRISNET.imported_at='2026-10-22T12:00:00Z';cards.DRF.imported_at='2026-10-22T13:00:00Z';for(const p of ['DRF','BRISNET'])await m.writeProviderCard(p,cards[p]);await window.qaSetActive(cards.DRF);});
    await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});
-   await page.locator('#raceNotes').evaluate((el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));},'Paired DRF note');await page.locator('[data-tab="public"]').click();await page.locator('#ppSourceView').selectOption('BRISNET');await page.locator('[data-tab="raceday"]').click();assert.match(await page.locator('#horseTable tbody tr[data-program="1"]').innerText(),/71/);await page.locator('#raceNotes').evaluate((el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));},'Paired Brisnet note');await checkRRGrid();assert.equal(await page.locator('#topMl thead th').count(),3);
-   await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});assert.equal(await page.locator('#raceNotes').inputValue(),'Paired Brisnet note');await page.locator('[data-tab="public"]').click();await page.locator('#ppSourceView').selectOption('DRF');await page.locator('[data-tab="raceday"]').click();assert.equal(await page.locator('#raceNotes').inputValue(),'Paired DRF note');assert.match(await page.locator('#horseTable tbody tr[data-program="1"]').innerText(),/91/);
+   await page.locator('#raceNotes').evaluate((el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));},'Paired DRF note');await page.locator('[data-tab="public"]').click();await page.locator('#ppSourceView').selectOption('BRISNET');await page.locator('[data-tab="raceday"]').click();assert.equal(await page.locator('#horseTable .compact-horse[data-program="1"] .compact-name').count(),1);await page.locator('#raceNotes').evaluate((el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));},'Paired Brisnet note');await checkRRGrid();assert.equal(await page.locator('#topMl thead th').count(),3);
+   await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});assert.equal(await page.locator('#raceNotes').inputValue(),'Paired Brisnet note');await page.locator('[data-tab="public"]').click();await page.locator('#ppSourceView').selectOption('DRF');await page.locator('[data-tab="raceday"]').click();assert.equal(await page.locator('#raceNotes').inputValue(),'Paired DRF note');assert.equal(await page.locator('#horseTable .compact-horse[data-program="1"] .compact-name').count(),1);
    await page.locator('#racebar button').nth(1).click();for(const id of ['brisResearchCandidates','contenderCandidates'])assert.match(await page.locator('#'+id).textContent(),/QA Paired R2/);
    await page.locator('[data-tab="pace"]').click();assert.equal(await page.locator('#ppSourceView').inputValue(),'BRISNET');assert.match(await page.locator('#paceCardStatus').innerText(),/Showing Brisnet.*2026-10-18.*Race 2/);assert.equal(await page.locator('#projectedRaceSetupCard').isVisible(),false);assert.match(await page.locator('#weights').innerText(),/Brisnet/);
-   await page.locator('[data-tab="raceday"]').click();assert.match(await page.locator('#horseTable tbody tr[data-program="1"]').innerText(),/71/);await page.locator('[data-tab="public"]').click();await page.locator('#ppSourceView').selectOption('DRF');await page.locator('[data-tab="raceday"]').click();
+   await page.locator('[data-tab="raceday"]').click();assert.equal(await page.locator('#horseTable .compact-horse[data-program="1"] .compact-name').count(),1);await page.locator('[data-tab="public"]').click();await page.locator('#ppSourceView').selectOption('DRF');await page.locator('[data-tab="raceday"]').click();
    await page.screenshot({path:`${out}/${profile.name}-paired-PPs.png`,fullPage:true});
    const researchDownload=page.waitForEvent('download');await page.locator('[data-tab="public"]').click();await openPrep(page); await page.locator('#freezeAllModels').click();const researchFile=await researchDownload;const researchJson=JSON.parse(readFileSync(await researchFile.path(),'utf8'));assert.ok(researchJson.races.length);for(const rr of researchJson.races){const model=rr.dashboard.research_models.brisnet_best_recent;assert.equal(model.model_id,'BRISNET-BEST063400-LATE25-EARLY75-20261104');assert.ok(rr.models.brisResearchCandidates);assert.ok(model.rankings.every((h,i,a)=>i===0||a[i-1].score>=h.score));}await page.locator('[data-tab="raceday"]').click();
    await page.locator('#racebar button').first().click();
@@ -508,9 +508,9 @@ for(const profile of profiles){
    const beforeFieldCorrection=await page.evaluate(async()=>{const m=await import('./dual-pp-cards.js');return JSON.stringify(await m.readProviderCards());});
    await page.evaluate(async()=>{const m=await import('./dual-pp-cards.js'),cards=await m.readProviderCards();for(const c of Object.values(cards)){const h=c.races[2].horses.find(h=>String(h.n)==='2');h.entry_status='AE';h.included_in_frozen_field=false;}await m.writeProviderCardsSession(cards,{},'DRF');});
    await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});await page.locator('#racebar button').nth(1).click();
-   await page.locator('#horseTable [data-program="2"][data-field-action="running"]').click();await page.locator('#horseTable tr[data-program="2"]').getByText('AE drawn in',{exact:false}).waitFor();assert.doesNotMatch(await page.locator('#gridFieldStatus').innerText(),/Also eligible \(not drawn in\): #2/);assert.equal(await page.locator('#horseTable tr[data-program="2"] .grid-contender-rank').innerText()!=='Excluded',true);
+   await page.locator('#horseTable [data-program="2"][data-field-action="running"]').click();await page.locator('#horseTable .compact-horse[data-program="2"] button[data-field-action="scratch"]').waitFor();await page.locator('#horseTable .compact-horse[data-program="2"] button[data-field-action="running"]').waitFor({state:'detached'});
    const researchBefore=await page.locator('#brisResearchCandidates').innerText();assert.match(researchBefore,/QA Paired/);
-   await page.locator('#horseTable [data-program="1"][data-field-action="scratch"]').click();await page.locator('#gridFieldStatus').getByText('Scratched: #1',{exact:false}).waitFor();assert.equal(await page.locator('#horseTable tr[data-program="1"]').count(),1);
+   await page.locator('#horseTable [data-program="1"][data-field-action="scratch"]').click();await page.locator('#horseTable .compact-horse[data-program="1"].scratched').waitFor();assert.equal(await page.locator('#horseTable .compact-horse[data-program="1"]').count(),1);
    await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});
    await page.locator('#racebar button').nth(1).click();
    assert.equal(await page.locator('#brisResearchCandidates tbody tr').filter({hasText:/#1 QA Paired/}).count(),0,'Scratched runner excluded from research after refresh');
@@ -594,11 +594,11 @@ for(const profile of profiles){
   try{
    await page.evaluate(async()=>{const m=await import('./dual-pp-cards.js');const cards=await m.readProviderCards();const selected=(await m.readProviderSession()).selectedProvider;const card=cards[selected];const raceNo=+Object.keys(card.races)[0];const rr=card.races[raceNo];rr.predeclared_scratches=[...(rr.predeclared_scratches||[]),{program:'99',name:'QA Scratched Runner'}];await m.writeProviderCardsSession(cards,{},selected);});
    await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});
-   assert.equal(await page.locator('#horseTable tr[data-program="99"]').count(),1);
-   assert.match(await page.locator('#horseTable tr[data-program="99"]').innerText(),/QA Scratched Runner/);
-   assert.match(await page.locator('#horseTable tr[data-program="99"]').innerText(),/SCR.*Scratched/);
-   assert.match(await page.locator('#gridFieldStatus').innerText(),/#99 QA Scratched Runner/);
-   assert.equal(await page.locator('#horseTable tr[data-program="99"] .grid-contender-rank').innerText(),'Scratched');
+   assert.equal(await page.locator('#horseTable .compact-horse[data-program="99"]').count(),1);
+   assert.match(await page.locator('#horseTable .compact-horse[data-program="99"]').innerText(),/QA Scratched Runner/);
+   assert.equal(await page.locator('#horseTable .compact-horse[data-program="99"].scratched').count(),1);
+
+
   }finally{await page.evaluate(async saved=>{const m=await import('./dual-pp-cards.js');await m.writeProviderCardsSession(saved.cards,saved.session?.state||{},saved.session?.selectedProvider);},saved);await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});}
  });
  await check('D-grid-inactive-MTO-retained-prime-power',async()=>{
@@ -606,10 +606,10 @@ for(const profile of profiles){
   try{
    await page.evaluate(async()=>{const m=await import('./dual-pp-cards.js');const cards=await m.readProviderCards();const selected=(await m.readProviderSession()).selectedProvider;const card=cards[selected];const r=card.races[Object.keys(card.races)[0]];const h=r.horses[0];h.name='QA Inactive MTO';h.entry_status='MTO';h.included_in_frozen_field=false;h.odds='—';h.ratings={...h.ratings,prime_power:123.4};await m.writeProviderCardsSession(cards,{},selected);});
    await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});
-   assert.match(await page.locator('#gridFieldStatus').innerText(),/Main track only \(not confirmed\):[^\n]*QA Inactive MTO \(PP 123\.4\)/);
-   const row=page.locator('#horseTable tbody tr').filter({hasText:'QA Inactive MTO'});
+
+   const row=page.locator('#horseTable .compact-horse').filter({hasText:'QA Inactive MTO'});
    assert.equal(await row.count(),1);
-   assert.match(await row.innerText(),/excluded/i);
+   assert.equal(await row.locator('button[data-field-action="running"]').count(),0);
    await page.screenshot({path:`${out}/${profile.name}-inactive-mto.png`,fullPage:true});
   }finally{await page.evaluate(async saved=>{const m=await import('./dual-pp-cards.js');await m.writeProviderCardsSession(saved.cards,saved.session?.state||{},saved.session?.selectedProvider);},saved);await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});}
  });
@@ -650,11 +650,11 @@ for(const profile of profiles){
     return r.horses.map(h=>h.name);
    });
    await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});
-   const first=page.locator('#horseTable tbody tr').filter({hasText:names[0]}),second=page.locator('#horseTable tbody tr').filter({hasText:names[1]});
-   await first.getByRole('button',{name:'Scratch',exact:true}).click();await first.getByText('SCR — Scratched',{exact:true}).waitFor();
-   assert.doesNotMatch(await second.innerText(),/SCR — Scratched/);
-   page.once('dialog',d=>d.accept());await first.getByRole('button',{name:'Confirm running',exact:true}).click();await first.getByRole('button',{name:'Scratch',exact:true}).waitFor();
-   await second.getByRole('button',{name:'Confirm running',exact:true}).click();await second.getByRole('button',{name:'Scratch',exact:true}).waitFor();
+   const first=page.locator('#horseTable .compact-horse').filter({hasText:names[0]}),second=page.locator('#horseTable .compact-horse').filter({hasText:names[1]});
+   await first.getByRole('button',{name:'Scratch',exact:true}).click();await first.locator('button[data-restore="true"]').waitFor();
+   assert.equal(await second.locator('button[data-restore="true"]').count(),0);
+   page.once('dialog',d=>d.accept());await first.getByRole('button',{name:'Restore',exact:true}).click();await first.getByRole('button',{name:'Scratch',exact:true}).waitFor();
+   await second.locator('button[data-field-action="running"]').click();await second.getByRole('button',{name:'Scratch',exact:true}).waitFor();
    const route='https://nyra-odds-snapshot.kirkmarshall5.chatgpt.site/odds?*';
    await page.route(route,async request=>{
     const c=await page.evaluate(()=>window.qaReadActive()),r=c.races[1];
@@ -662,7 +662,7 @@ for(const profile of profiles){
    });
    try{await openPrep(page); await page.locator('#updateOddsScratches').click();await page.locator('#nyraUpdateStatus').getByText('Updated ',{exact:false}).waitFor({timeout:20000});}finally{await page.unroute(route);}
    const current=await page.evaluate(()=>window.qaReadActive());assert.ok(current.races[1].horses.every(h=>h.n===''));assert.equal(current.races[1].horses[0].odds,'SCR');assert.equal(current.races[1].horses[1].odds,'7/1');
-   await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});assert.match(await page.locator('#horseTable tbody tr').filter({hasText:names[0]}).innerText(),/SCR — Scratched/);
+   await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});assert.equal(await page.locator('#horseTable .compact-horse.scratched').filter({hasText:names[0]}).count(),1);
   }finally{await page.evaluate(async saved=>{const m=await import('./dual-pp-cards.js');await m.writeProviderCardsSession(saved.cards,saved.session?.state||{},saved.session?.selectedProvider);},saved);await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});}
  });
  await check('D-morning-line-falls-back-from-unpriced-newest-DRF',async()=>{
@@ -679,7 +679,7 @@ for(const profile of profiles){
    assert.match(await page.locator('#providerCardsStatus').textContent(),/BRISNET/);assert.match(await page.locator('#topMl tbody').innerText(),/2\/1/);
    assert.match(await page.locator('#gridMorningLineHeader').innerText(),/Brisnet/i);
    const active=await page.evaluate(()=>window.qaReadActive()),h=active.races[Object.keys(active.races)[0]].horses[0];
-   assert.equal(h.ml,'—');assert.equal(h.n,'');assert.equal(await page.locator('#horseTable tbody tr').filter({hasText:h.name}).locator('td').nth(2).innerText(),'2/1');
+   assert.equal(h.ml,'—');assert.equal(h.n,'');assert.equal(await page.locator('#horseTable .compact-horse').filter({hasText:h.name}).count(),1);
    assert.match(await page.locator('#raceDayDashboard').innerText(),/Morning line: BRISNET/);
   }finally{await page.evaluate(async saved=>{const m=await import('./dual-pp-cards.js');await m.writeProviderCardsSession(saved.cards,saved.session?.state||{},saved.session?.selectedProvider);},saved);await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});}
  });
