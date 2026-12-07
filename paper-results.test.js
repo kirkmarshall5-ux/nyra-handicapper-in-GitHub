@@ -31,7 +31,7 @@ test('dashboard exports eligibility and exact exclusions beside separate validat
  const race={track:'Belmont',date:'2026-11-13',race:1,surface:'Dirt',distance_furlongs:6,horses:field.map(h=>({...h,life_starts:1}))};
  const d=buildRaceDashboard({anchor:race,sources:{BRISNET:{race}}},()=>({...model,model_id:'fixture',decision:'PASS',rankings:model.rankings.slice(0,2),unrated:[{...field[2],reasons:['Verified latest Speed missing']}]}));
  const m=d.models.find(m=>m.id==='brisResearch');assert.deepEqual(m.unrated,[{...field[2],reasons:['Verified latest Speed missing']}]);assert.equal(d.paper_plans.brisResearch.total_cost,0);
- const html=dashboardHtml(d);assert.match(html,/#3 Runner Three: Verified latest Speed missing/);assert.match(html,/Validation pending/);
+ const html=dashboardHtml(d);assert.match(html,/#3 Runner Three: Verified latest Speed missing/);assert.doesNotMatch(html,/Validation pending/);
  const complete=buildRaceDashboard({anchor:race,sources:{BRISNET:{race}}},()=>({...model,model_id:'fixture'}));assert.equal(complete.paper_plans.brisResearch.total_cost,4);assert.equal(complete.paper_plans.brisResearch.available,true);
 });
 
