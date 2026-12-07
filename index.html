@@ -429,7 +429,8 @@ async function refreshRaceArchive(){
  const target=document.getElementById('raceDayDashboard');if(target?.querySelector('.dashboard-readiness'))renderDashboard();
 }
 window.addEventListener('historical-archive-changed',refreshRaceArchive);
-window.addEventListener('load',refreshRaceArchive,{once:true});
+window.addEventListener('pageshow',refreshRaceArchive);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshRaceArchive();});
 function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCards,periodOverride=null){
  const host=target.querySelector('.dashboard-readiness');if(!host)return;
  const models=dashboardModels(d),date=d.race.date,track=d.race.track;
@@ -1275,6 +1276,7 @@ if(knowledgeGrid){const before=modelMethodsPanel.nextSibling;for(const id of ['t
 
 initHistoricalResults(document.getElementById("historical"));
 renderAll();
+void refreshRaceArchive();
 </script>
 </body></html>
 
