@@ -6,7 +6,7 @@ import {parseEquibaseFeed} from '../equibase-feed.js';
 
 // Automated Chromium checks only. The iPad profile emulates viewport/touch;
 // it is NOT a real iPad Chrome or WebKit acceptance test.
-const root=process.env.QA_URL||'http://127.0.0.1:8765/';
+const qaUrl=new URL(process.env.QA_URL||'http://127.0.0.1:8765/');qaUrl.searchParams.set('qa','1');const root=qaUrl.href;
 const out='browser-qa-artifacts';mkdirSync(out,{recursive:true});
 const profiles=[
  {name:'desktop-chromium',viewport:{width:1365,height:850},isMobile:false,hasTouch:false},
