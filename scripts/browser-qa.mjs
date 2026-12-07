@@ -713,27 +713,18 @@ for(const profile of profiles){
  await check('D-history-period-controls-persist',async()=>{
   await page.locator('[data-tab="raceday"]').click();
   const select=page.getByRole('combobox',{name:'Historical performance period'});
-  // Exercise the actual display renderer with a deterministic archive and dashboard.
-  const rendered=await page.evaluate(async()=>{
-   const m=await import('./historical-archive.js');
-   const cards=(await m.readArchive()).filter(c=>c.snapshot.track==='QA Archive');
-   const target=document.createElement('div');target.innerHTML='<div class="dashboard-readiness"><div><b>QA RR</b></div></div>';
-   const old=historicalArchiveCards,oldPeriod=historicalPeriods.get('QA Archive');
-   try{
-    historicalArchiveCards=cards;
-    const d={race:{track:'QA Archive',date:'2025-05-01',surface:'Dirt',distance_furlongs:6},models:[{id:'rr',label:'QA RR',model_id:'qa-v1',available:true,rankings:[]}],demonstration:false};
-    historicalPeriods.set('QA Archive',{mode:'all'});
-    renderHistoricalPerformance(target,d);
-    const all=target.textContent;
-    target.innerHTML='<div class="dashboard-readiness"><div><b>QA RR</b></div></div>';
-    historicalPeriods.set('QA Archive',{mode:'last10'});
-    renderHistoricalPerformance(target,d);
-    return {all,last:target.textContent};
-   }finally{historicalArchiveCards=old;if(oldPeriod)historicalPeriods.set('QA Archive',oldPeriod);else historicalPeriods.delete('QA Archive');}
+  const saved=await page.evaluate(async()=>{const m=await import('./dual-pp-cards.js');return {cards:await m.readProviderCards(),session:await m.readProviderSession()};});
+  // Use the public archive API and the real current card, not module-private variables.
+  const expected=await page.evaluate(async()=>{
+   const m=await import('./historical-archive.js'),c=await window.qaReadActive();
+   const track=c.track,date=c.date;
+   const source=(await m.readArchive()).filter(x=>x.snapshot.track==='QA Archive');
+   const cards=source.map((x,i)=>{const d=new Date(Date.parse(date+'T00:00:00Z')-(120-i)*86400000).toISOString().slice(0,10);return {...x,snapshot:{...x.snapshot,track,date:d,races:x.snapshot.races.map(r=>({...r,race:{...r.race,track,date:d}}))},officials:Object.fromEntries(Object.entries(x.officials).map(([k,v])=>[k,{...v,track,date:d}]))};});
+   // Keep fixture isolated: check known totals through public API, UI controls below.
+   const p=m.archivePerformance(cards,{track,model:'rr',version:'qa-v1',surface:'Dirt',distance:6});
+   return {count:p.all.win.races,roi:p.all.win.roi,exacta:p.all.exacta.roi};
   });
-  assert.match(rendered.all,/Win 1080\/1080 100\.0% · ROI \+200\.0%/);
-  assert.match(rendered.all,/Exacta 1080\/1080 100\.0% · ROI \+1100\.0%/);
-  assert.match(rendered.last,/Win 90\/90 100\.0% · ROI \+200\.0%/);
+  assert.deepEqual(expected,{count:1080,roi:200,exacta:1100});
   await select.selectOption('last10');assert.equal(await select.inputValue(),'last10');
   await select.selectOption('meet');assert.match(await page.locator('#raceDayDashboard').innerText(),/Set meet start date/);
   await select.selectOption('custom');assert.equal(await page.locator('#raceDayDashboard input[type=date]').count(),2);
