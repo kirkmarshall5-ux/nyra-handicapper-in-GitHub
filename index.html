@@ -238,8 +238,8 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 </main>
 
 <script type="module">
-import {initHistoricalResults} from "./historical-results-ui.js?v=20261207-adaptive";
-import {buildPicksSheet,createPicksPreview} from "./print-picks.js?v=20261207-adaptive";
+import {initHistoricalResults} from "./historical-results-ui.js?v=20261207-drfv44c";
+import {buildPicksSheet,createPicksPreview} from "./print-picks.js?v=20261207-drfv44c";
 import {activeRunner} from './active-field.js';
 import {correctRaceField} from "./race-field-corrections.js?v=20261124-mto";
 import {prepareRaceDayResearchFreeze} from "./pre-race-raceday-integration.js?v=20261113-status";
@@ -258,7 +258,7 @@ import {runnerStateKey} from "./card-loader.js?v=20261008-qa1";
 import {researchRace} from "./jockey-research.js?v=20261008-qa1";
 import {evidenceProfile} from "./scoring-engine.js?v=20261008-qa1";
 import {estimatedWinLine,winLineFields,winLineNote} from "./fair-odds.js?v=20261015-mix1-line1";
-import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261207-adaptive";
+import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261207-drfv44c";
 import {rankContenders} from "./contender-rankings.js?v=20261115-beyer";
 import {rankBrisnetModels} from "./brisnet-models.js?v=20261113-status";
 import {decodeTodayDistance} from "./finisher-drf-distance.js?v=20261018-5316";
@@ -389,7 +389,7 @@ document.getElementById('printPicks').onclick=()=>{
  try{picksPreview.show();status.textContent='PDF opened. Use its Print or Save controls. Preview refreshes when the loaded card changes.';}
  catch(e){status.textContent='Print Picks unavailable: '+e.message;}
 };
-let dashboardPaperSource='drfContender';
+let dashboardPaperSource='drfV44c';
 function currentDashboard(){
  const starterRosterText=document.getElementById('recorderStarterRoster')?.value||'';
  let starterRoster=null,starterRosterError=null;
@@ -1162,11 +1162,7 @@ modelMethodsPanel.innerHTML=`<div class="kicker">Model documentation</div><h3 cl
 <p class="small"><b>Version:</b> BRISNET-BEST063400-LATE25-EARLY75-20261104. Best Recent Research uses the same Brisnet source validation and eligible field as Brisnet Contender.</p>
 <p class="small"><b>Latest profile:</b> best Speed among the latest three actual starts has coefficient 0.6340027300. The other five speed components and matched Speed trend are neutralized. Early pace uses 75% of its original coefficient (a 25% reduction). Late pace uses 25% of its original coefficient (a 75% reduction).</p>
 <p class="small"><b>Label clarification:</b> the currently implemented Late setting is <b>original coefficient × 0.25</b>, not Late +25% (× 1.25). This describes the deployed formula; the formula has not been changed. Other connection, layoff, neutral-feature and matching rules remain those of Brisnet Contender. Scores are field-relative, not probabilities. First-time starters or unverified latest Speed remain unranked; race eligibility is separate from the model’s pending validation.</p></details>
-<details open data-shared-model="drfContender"><summary><b>DRF Contender Late +50%</b></summary>
-<p class="small"><b>Version:</b> DRF-CONTENDER-LATE150-20261103. Uses the DRF upload's Beyers and TimeformUS Early/Late figures. This is the DRF Contender column currently shown in Shared Selections; a duplicate original DRF Contender column is not shown.</p>
-<p class="small"><b>Latest change:</b> only the original Late coefficient is multiplied by 1.50, from 0.1453618317 to 0.2180427476. Early and all other Contender coefficients remain unchanged. This is a relative coefficient increase, not a 50-point bonus or a 50% share of the score.</p>
-<p class="small"><b>Inputs:</b> latest Beyer, weighted recent five at 50/25/15/7/3 when verified, best of the latest three, same-surface and surface/distance averages, 90-day surface peak, Early/Late pace, pressure/late fit, career surface/distance and placing records, reliable jockey/trainer records, layoff, recent workout count/rank, verified latest trip and prior opposition. Surface history is limited to 365 days; averages use a 90-day half-life. This DRF Contender's distance match is within 0.5 furlong. A separate matched Beyer trend needs at least three comparable starts. Availability and source verification control which inputs can contribute.</p>
-<p class="small"><b>Scoring and missing evidence:</b> inputs use centered within-field ranks with fixed coefficients; missing optional features contribute neutral zero. Incomplete baseline evidence produces provisional PASS selections only for runners with verified numerical ratings. First-time starters remain unranked. No probability or betting authorization is implied.</p></details>
+<details open data-shared-model="drfV44c"><summary><b>DRF V4.4c</b></summary><p class="small">Original locked V4.4c ranking engine. Latest Beyer 40, best of latest three 22, jockey 7, trainer 8, verified lightly raced trainer context 12; adjustments capped at ±6. Full-field evidence gates remain unchanged. Historical Contender and Blend remain research models.</p></details>
 <p class="small muted">Pace &amp; Ratings running-style lanes and Projected Race Set Up are display/research cross-checks. They add no separate ranking bonus. The DRF projected Finish order is based on TimeformUS Late alone; a high finish rank does not necessarily mean the horse is an S-style closer.</p>`;
 // Remove the three old Race Day method disclosures now superseded above.
 for(const id of ['contenderCandidates','brisContenderCandidates'])document.getElementById(id).closest('.card').querySelector(':scope > details')?.remove();
