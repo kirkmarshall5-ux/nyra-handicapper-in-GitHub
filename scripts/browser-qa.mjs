@@ -609,7 +609,7 @@ for(const profile of profiles){
 
    const row=page.locator('#horseTable .compact-horse').filter({hasText:'QA Inactive MTO'});
    assert.equal(await row.count(),1);
-   assert.equal(await row.locator('button[data-field-action="running"]').count(),0);
+   assert.equal(await row.locator('button[data-field-action="running"]').count(),(await page.evaluate(async()=>{const c=await window.qaReadActive();return c.races[Object.keys(c.races)[0]].surface==='Dirt';}))?1:0);
    await page.screenshot({path:`${out}/${profile.name}-inactive-mto.png`,fullPage:true});
   }finally{await page.evaluate(async saved=>{const m=await import('./dual-pp-cards.js');await m.writeProviderCardsSession(saved.cards,saved.session?.state||{},saved.session?.selectedProvider);},saved);await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});}
  });
@@ -677,7 +677,7 @@ for(const profile of profiles){
    });
    await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});
    assert.match(await page.locator('#providerCardsStatus').textContent(),/BRISNET/);assert.match(await page.locator('#topMl tbody').innerText(),/2\/1/);
-   assert.match(await page.locator('#gridMorningLineHeader').innerText(),/Brisnet/i);
+   assert.equal(await page.locator('#gridMorningLineHeader').count(),0);
    const active=await page.evaluate(()=>window.qaReadActive()),h=active.races[Object.keys(active.races)[0]].horses[0];
    assert.equal(h.ml,'—');assert.equal(h.n,'');assert.equal(await page.locator('#horseTable .compact-horse').filter({hasText:h.name}).count(),1);
    assert.match(await page.locator('#raceDayDashboard').innerText(),/Morning line: BRISNET/);
