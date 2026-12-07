@@ -1,4 +1,4 @@
-import {importHistoricalSnapshot,evaluateHistoricalCard,summarizeHistorical,STRATEGIES} from './historical-results.js';
+import {importHistoricalSnapshot,evaluateHistoricalCard,summarizeHistorical,summarizeCommonRaces,STRATEGIES} from './historical-results.js?v=20261207-adaptive';
 const cents=n=>Math.round(n*100);
 export function bankrollMetrics(rows){
  let balance=0,peak=0,drawdown=0,streak=0,longest=0,negative=0,longestNegative=0;
@@ -28,5 +28,5 @@ export function evaluateHistoricalBatch(cards,strategyId='WIN_EXACTA'){
  }
  const summary=summarizeHistorical(rows).map(s=>({...s,bankroll:bankrollMetrics(rows.filter(r=>r.model===s.id))}));
  const breakdowns=Object.fromEntries(['track','surface','distance'].map(field=>[field,[...new Set(rows.map(r=>r[field]||'Unknown'))].map(value=>({value,summary:summarizeHistorical(rows.filter(r=>(r[field]||'Unknown')===value))}))]));
- return {schema:'nyra-historical-batch-v1',strategyId,cards:accepted,rows,pending,summary,breakdowns,notice:'Retrospective research; same-day tracks ordered alphabetically, not actual post-time order.'};
+ return {schema:'nyra-historical-batch-v1',strategyId,cards:accepted,rows,pending,summary,breakdowns,commonComparisons:rows.some(r=>r.model==='brisAdaptive')?[summarizeCommonRaces(rows,['brisResearch','brisAdaptive'])]:[],notice:'Retrospective research; same-day tracks ordered alphabetically, not actual post-time order.'};
 }
