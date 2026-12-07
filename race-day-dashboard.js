@@ -23,7 +23,7 @@ const field=r=>(r?.horses||[]).filter(active);
 const distance=r=>Number.isFinite(r?.distance_furlongs)?r.distance_furlongs:decodeTodayDistance(r?.conditions?.primaryDistanceLine||r?.header||r?.dist).furlongs;
 const compare=(a,b)=>program(a).localeCompare(program(b),undefined,{numeric:true});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const labels={brisAdaptive:'RR Adaptive',brisContender:'Brisnet Contender',brisResearch:'Brisnet-RR',drfContender:'DRF Contender',brisTapeta:'Brisnet RR-Tapeta',brisTapetaNative:'Tapeta-Native',morningLine:'Morning Line'};
+const labels={brisAdaptive:'RR Adaptive',brisContender:'Brisnet Contender',brisResearch:'Brisnet-RR',drfContender:'DRF Contender',drfV44c:'DRF V4.4c',brisTapeta:'Brisnet RR-Tapeta',brisTapetaNative:'Tapeta-Native',morningLine:'Morning Line'};
 const modelIds=['brisContender','brisResearch','drfContender'];
 const gridModelIds=['brisResearch','brisContender','drfContender'];
 const providerFor=id=>id.startsWith('bris')?'BRISNET':'DRF';
@@ -70,7 +70,13 @@ function forecast(id,r){
  if(id==='brisResearch')return rankBrisnetResearch(r)||{rankings:[],decision:'HOLD',reason:'Brisnet source unavailable'};
  if(id==='brisTapetaNative')return rankTapetaNative(r)||{rankings:[],decision:'HOLD',reason:'Synthetic Brisnet evidence unavailable'};
  if(id==='brisTapeta')return rankRRTapeta(r)||{rankings:[],decision:'HOLD',reason:'Synthetic Brisnet evidence unavailable'};
- const base=releaseRace(r);
+ const base=releaseRace({...r,horses:field(r)});
+ if(id==='drfV44c'){
+  const rated=base.runners.filter(h=>Number.isFinite(h.base_rating)&&!h.unrated_reason&&!(h.parser_blockers||[]).length);
+  const provisional=base.decision==='PASS'&&rated.length&&rated.length<field(r).length?releaseRace({...r,horses:rated}):null;
+  const rankings=(provisional?.decision==='RATEABLE'?provisional.rankings:base.rankings).map(h=>({...h,score:h.v44c_unrounded_score}));
+  return {...base,rankings,reason:base.decision==='PASS'?`Provisional rankings for ${rankings.length} of ${field(r).length} active runners`:null};
+ }
  return {...rankContenders(r,base,{displayPass:base.decision==='PASS'}),runners:base.runners};
 }
 function drfBlend(r){
@@ -123,7 +129,7 @@ export function buildRaceDashboard({anchor,sources,morningLineProvider='DRF',off
  }
  const checks=Object.fromEntries(['BRISNET','DRF'].map(p=>[p,sourceIssue(anchor,sources[p])]));
  const currentModelIds=anchor.surface==='Synth'?[...modelIds,'brisTapeta','brisTapetaNative']:modelIds;
- const models=[...currentModelIds,...(!checks.BRISNET&&ranker===forecast?['brisAdaptive']:[])].map(id=>{const p=providerFor(id),r=sources[p]?.race;
+ const models=[...currentModelIds,...(!checks.BRISNET&&ranker===forecast?['brisAdaptive']:[]),...(!checks.DRF&&ranker===forecast?['drfV44c']:[])].map(id=>{const p=providerFor(id),r=sources[p]?.race;
   return summarize(id,r,checks[p]?null:ranker(id,r),checks[p]);
  });
  const mlRace=sources[morningLineProvider]?.race,mlReason=checks[morningLineProvider]||null;
@@ -194,16 +200,17 @@ export function dashboardHtml(d,selected='brisResearch'){
  const adaptiveModel=d.models.find(m=>m.id==='brisAdaptive');
  const adaptive=adaptiveModel?.adaptive;
  const notice=adaptiveNotice(d.models.find(m=>m.id==='brisResearch'),adaptiveModel);
- const visibleModelIds=d.drf_blend?[...currentGridIds,'drfBlend']:currentGridIds;
+ const liveGridIds=d.models.some(m=>m.id==='drfV44c')?[...currentGridIds.filter(id=>id!=='drfContender'),'drfV44c']:currentGridIds;
+ const visibleModelIds=d.models.some(m=>m.id==='drfV44c')?liveGridIds:d.drf_blend?[...currentGridIds,'drfBlend']:currentGridIds;
  const blendRanks=new Map((d.drf_blend?.rankings??[]).map(h=>[key(h),h.rank]));
  const row=h=>`<tr><th scope="row">${h.n?'#'+esc(h.n)+' ':''}${esc(h.name)}</th><td>${esc(d.prime_power?.[key(h)]||'—')}</td>${[...visibleModelIds,'morningLine'].map(id=>`<td${id==='brisResearch'?' class="model-rr"':''}>${(id==='drfBlend'?blendRanks.get(key(h)):h.ranks[id])??'—'}</td>`).join('')}${d.has_fts?`<td>${ftsCell(h)}</td>`:''}</tr>`;
- const table=rows=>`<div class="dashboard-scroll" tabindex="0" role="region" aria-label="Model ranking comparison"><table class="dashboard-table"><thead><tr><th scope="col">Horse</th><th scope="col">Prime Power</th><th scope="col" class="model-rr">Brisnet-RR</th>${hasAdaptive?'<th scope="col">RR Adaptive</th>':''}${currentGridIds.includes('brisTapeta')?'<th scope="col">RR-Tapeta<br>Research</th>':''}${currentGridIds.includes('brisTapetaNative')?'<th scope="col">Tapeta-Native</th>':''}<th scope="col">Brisnet<br>Contender</th>${currentGridIds.includes('drfContender')?'<th scope="col">DRF Contender<br>Late +50%</th>':''}${d.drf_blend?'<th scope="col" title="DRF-only challenger. Original top four unchanged; remaining shared rated runners ordered by 2× V4.4c rank + Finisher rank (lower is better).">DRF V4.4c<br>Blend</th>':''}<th scope="col">M/L<br>rank</th>${d.has_fts?'<th scope="col">FTS<br>Research</th>':''}</tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`;
+ const table=rows=>`<div class="dashboard-scroll" tabindex="0" role="region" aria-label="Model ranking comparison"><table class="dashboard-table"><thead><tr><th scope="col">Horse</th><th scope="col">Prime Power</th><th scope="col" class="model-rr">Brisnet-RR</th>${hasAdaptive?'<th scope="col">RR Adaptive</th>':''}${currentGridIds.includes('brisTapeta')?'<th scope="col">RR-Tapeta<br>Research</th>':''}${currentGridIds.includes('brisTapetaNative')?'<th scope="col">Tapeta-Native</th>':''}<th scope="col">Brisnet<br>Contender</th>${liveGridIds.includes('drfV44c')?'<th scope="col">DRF V4.4c</th>':liveGridIds.includes('drfContender')?'<th scope="col">DRF Contender<br>Late +50%</th>':''}${visibleModelIds.includes('drfBlend')?'<th scope="col" title="DRF-only challenger. Original top four unchanged; remaining shared rated runners ordered by 2× V4.4c rank + Finisher rank (lower is better).">DRF V4.4c<br>Blend</th>':''}<th scope="col">M/L<br>rank</th>${d.has_fts?'<th scope="col">FTS<br>Research</th>':''}</tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`;
  return `<div class="dashboard-heading"><div><div class="kicker">Race day dashboard</div><h3 class="sectiontitle">Shared selections &amp; order</h3></div><span class="badge">${d.field.length} eligible runners</span></div>
  ${d.demonstration?'<p class="small muted">Demonstration card · upload current PPs before use.</p>':''}
- <div class="dashboard-readiness">${currentGridIds.map(id=>d.models.find(m=>m.id===id)).filter(Boolean).map(m=>`<div${m.id==='brisResearch'?' class="model-rr-summary"':''}><b>${esc(m.label)}</b><span>${m.available?`${m.ranked}/${m.eligible} ranked · ${m.complete?'full field':'incomplete field'} · ${esc(m.decision)}`:esc(m.reason)}</span>${m.recovery_status==='RECOVERED'?`<small>RATEABLE — Recovered: ${m.recovery_reasons.map(h=>esc('#'+h.n+' '+h.name+': '+h.reasons.join('; '))).join(' · ')}</small>`:''}${m.validation_status==='PENDING'?'<small class="muted">Validation pending</small>':''}${m.unrated?.length?`<details class="tiny muted"><summary>PASS/HOLD: ${m.unrated.length} unranked starter${m.unrated.length===1?'':'s'}</summary><ul>${m.unrated.map(h=>`<li>#${esc(h.n)} ${esc(h.name)}: ${h.reasons.map(esc).join('; ')}</li>`).join('')}</ul></details>`:''}</div>`).join('')}</div>
+ <div class="dashboard-readiness">${liveGridIds.map(id=>d.models.find(m=>m.id===id)).filter(Boolean).map(m=>`<div${m.id==='brisResearch'?' class="model-rr-summary"':''}><b>${esc(m.label)}</b><span>${m.available?`${m.ranked}/${m.eligible} ranked · ${m.complete?'full field':'incomplete field'} · ${esc(m.decision)}`:esc(m.reason)}</span>${m.recovery_status==='RECOVERED'?`<small>RATEABLE — Recovered: ${m.recovery_reasons.map(h=>esc('#'+h.n+' '+h.name+': '+h.reasons.join('; '))).join(' · ')}</small>`:''}${m.validation_status==='PENDING'?'<small class="muted">Validation pending</small>':''}${m.unrated?.length?`<details class="tiny muted"><summary>PASS/HOLD: ${m.unrated.length} unranked starter${m.unrated.length===1?'':'s'}</summary><ul>${m.unrated.map(h=>`<li>#${esc(h.n)} ${esc(h.name)}: ${h.reasons.map(esc).join('; ')}</li>`).join('')}</ul></details>`:''}</div>`).join('')}</div>
  ${notice?`<p class="small" role="status">${notice.kind==='winner'?'⚠ Alternative winner':'ℹ Exacta companion'}: RR #${esc(notice.original)} → Adaptive #${esc(notice.alternative)} · ${esc(notice.message)}</p>`:''}
  ${adaptive?`<p class="tiny muted" role="status">RR Adaptive · ${esc(adaptive.configuration)} · ${esc(adaptive.reason)}</p>`:''}
- ${d.drf_blend?.decision==='PASS'?`<p class="tiny muted">DRF Blend PASS · ${esc(d.drf_blend.reason)}</p>`:''}
+ ${visibleModelIds.includes('drfBlend')&&d.drf_blend?.decision==='PASS'?`<p class="tiny muted">DRF Blend PASS · ${esc(d.drf_blend.reason)}</p>`:''}
  ${d.issues.length?`<p class="small bad" role="status">${d.issues.map(esc).join(' · ')}</p>`:''}
  ${d.starter_audit?.status==='MISMATCH'?`<p class="small bad" role="status">Official starter roster mismatch: missing ${esc(d.starter_audit.missing.join(', ')||'none')}; unexpected ${esc(d.starter_audit.unexpected.join(', ')||'none')}; identity mismatch ${esc(d.starter_audit.identityMismatch.join(', ')||'none')}. Structured freeze validation rejects this supplied-roster mismatch; the separate local Freeze All Models action is not certified.</p>`:d.starter_audit?.status==='MATCHES_SUPPLIED_ROSTER'?'<p class="tiny muted">Active field matches supplied starter roster; source and timing remain independently unverified.</p>':d.starter_audit?.status==='UNVERIFIED_ROSTER'?'<p class="small bad">Supplied starter roster is invalid or lacks an HTTPS source reference.</p>':''}
  <p class="tiny muted">Horse rows are ordered by Brisnet RR rank; RR-unranked runners follow in program-number order. Other model rankings remain independent.</p>
