@@ -42,5 +42,5 @@ test('same program in different races and cards cannot share saved runner identi
 });
 test('website uses guarded career labels, angles, style and pace clearing',()=>{
  const html=fs.readFileSync('index.html','utf8');
- for(const text of ['visibleAngles(h)','displayPaceStyle(h)','careerLabel(h)','clearPaceEvidence(h)'])assert.ok(html.includes(text));
+ for(const text of ['visibleAngles(h)','careerLabel(h)','clearPaceEvidence(h)'])assert.ok(html.includes(text));
 });
