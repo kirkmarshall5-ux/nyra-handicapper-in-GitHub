@@ -748,6 +748,19 @@ for(const profile of profiles){
   assert.match(display.all,/Exacta 1080\/1080 100\.0% · ROI \+1100\.0%/);
   assert.match(display.last,/Win 90\/90 100\.0% · ROI \+200\.0%/);
 
+  const leaders=await page.evaluate(async()=>{
+   const m=await import('./historical-archive.js'),source=(await m.readArchive()).filter(c=>c.snapshot.track==='QA Archive').slice(0,2);
+   const models=['rr','other','tie','missing'].map(id=>({id,label:id,model_id:'qa-v1',available:true,rankings:[]}));
+   const cards=source.map((c,i)=>({...c,snapshot:{...c.snapshot,races:c.snapshot.races.map(r=>({...r,models:models.slice(0,3).filter(x=>x.id!=='other'||i===1).map(x=>({...x,decision:'RATEABLE',rankings:r.field.map((h,k)=>({...h,rank:k+1}))}))}))},officials:Object.fromEntries(Object.entries(c.officials).map(([k,v])=>[k,{...v,win2:i?10:4,exactaPay:i?40:12}]))}));
+   const target=document.createElement('div');target.innerHTML='<div class="dashboard-readiness">'+models.map(x=>'<div><b>'+x.label+'</b></div>').join('')+'</div>';
+   document.body.append(target);
+   try{window.qaRenderHistoricalPerformance(target,{race:{track:'QA Archive',date:'2025-05-01',surface:'Dirt',distance_furlongs:6},models,demonstration:false},cards,{mode:'all'});
+   return [...target.querySelector('.dashboard-readiness').children].map(b=>({id:b.querySelector('b').textContent,period:[...b.querySelectorAll('.history-period .history-leader')].map(x=>x.textContent),race:[...b.querySelectorAll('.history-race .history-leader')].map(x=>x.textContent),colors:[...b.querySelectorAll('.history-group')].map(x=>getComputedStyle(x).color)}));}finally{target.remove();}
+  });
+  for(const id of ['rr','tie']){const x=leaders.find(x=>x.id===id);assert.deepEqual(x.period,['100.0%','100.0%']);assert.deepEqual(x.race,x.period);}
+  const other=leaders.find(x=>x.id==='other');assert.deepEqual(other.period,['100.0%','+400.0%','100.0%','+1900.0%']);assert.deepEqual(other.race,other.period);assert.notEqual(other.colors[0],other.colors[1]);
+  assert.deepEqual(leaders.find(x=>x.id==='missing').period,[]);
+
   await select.selectOption('last10');assert.equal(await select.inputValue(),'last10');
   await select.selectOption('meet');assert.match(await page.locator('#raceDayDashboard').innerText(),/Set meet start date/);
   await select.selectOption('custom');assert.equal(await page.locator('#raceDayDashboard input[type=date]').count(),2);
