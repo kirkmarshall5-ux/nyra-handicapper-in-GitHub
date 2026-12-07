@@ -71,7 +71,12 @@ function forecast(id,r){
  if(id==='brisTapetaNative')return rankTapetaNative(r)||{rankings:[],decision:'HOLD',reason:'Synthetic Brisnet evidence unavailable'};
  if(id==='brisTapeta')return rankRRTapeta(r)||{rankings:[],decision:'HOLD',reason:'Synthetic Brisnet evidence unavailable'};
  const base=releaseRace({...r,horses:field(r)});
- if(id==='drfV44c')return base;
+ if(id==='drfV44c'){
+  const rated=base.runners.filter(h=>Number.isFinite(h.base_rating)&&!h.unrated_reason&&!(h.parser_blockers||[]).length);
+  const provisional=base.decision==='PASS'&&rated.length&&rated.length<field(r).length?releaseRace({...r,horses:rated}):null;
+  const rankings=(provisional?.decision==='RATEABLE'?provisional.rankings:base.rankings).map(h=>({...h,score:h.v44c_unrounded_score}));
+  return {...base,rankings,reason:base.decision==='PASS'?`Provisional rankings for ${rankings.length} of ${field(r).length} active runners`:null};
+ }
  return {...rankContenders(r,base,{displayPass:base.decision==='PASS'}),runners:base.runners};
 }
 function drfBlend(r){
