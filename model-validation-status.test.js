@@ -14,7 +14,7 @@ test('complete evidence is RATEABLE with a separate validation label despite opt
  for(const m of models(r)){assert.equal(m.decision,'RATEABLE');assert.equal(m.validation_status,'PENDING');assert.equal(m.research_only,true);assert.equal(m.bettingEnabled,false);assert.equal(m.probabilityCalibrated,false);assert.equal(m.rankings.length,2);}
  const d=buildRaceDashboard({anchor:r,sources:{BRISNET:{race:r}}});
  for(const m of d.models.filter(m=>m.provider==='BRISNET')){assert.equal(m.decision,'RATEABLE');assert.equal(m.validation_status,'PENDING');assert.equal(m.complete,true);}
- for(const html of [dashboardHtml(d),brisnetRankingHtml(models(r)[0],'contender',r),finisherRankingHtml(r)]){assert.match(html,/validation pending/i);assert.doesNotMatch(html,/PASS — no wager/);}
+ assert.doesNotMatch(dashboardHtml(d),/validation pending/i);for(const html of [brisnetRankingHtml(models(r)[0],'contender',r),finisherRankingHtml(r)]){assert.match(html,/validation pending/i);assert.doesNotMatch(html,/PASS — no wager/);}
  assert.deepEqual(r,before);
 });
 test('FTS and experienced missing latest Speed still PASS, then recover after a scratch',()=>{

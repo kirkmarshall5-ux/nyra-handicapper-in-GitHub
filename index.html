@@ -54,6 +54,12 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 .dashboard-more,.dashboard-paper{margin-top:14px;font-size:12px}.dashboard-more summary,.dashboard-paper summary{cursor:pointer;padding:5px 0}.dashboard-paper{border-top:1px solid var(--line);padding-top:10px}.dashboard-plan-controls{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0}.dashboard-plan-controls select{width:auto;max-width:100%}.dashboard-tickets{max-width:520px}.dashboard-tickets>div{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--line)}.dashboard-footer{margin-bottom:0;line-height:1.6}
 @media(max-width:600px){.dashboard-readiness{grid-template-columns:1fr}.dashboard-heading{align-items:flex-start}.dashboard-heading .badge{white-space:nowrap}.dashboard-heading .sectiontitle{font-size:17px}.dashboard-table th:first-child{width:32%}}
 
+.compact-horses{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.compact-horse{display:flex;align-items:center;gap:5px;min-width:0;padding:8px 5px;border:1px solid var(--line);border-radius:8px}
+.compact-number{font-weight:800;color:var(--gold);flex:none}.compact-name{font-size:12px;flex:1;min-width:0;overflow-wrap:anywhere}.compact-actions{display:flex;flex-direction:column;gap:4px;flex:none}.compact-actions button{font-size:11px;padding:6px 5px;min-height:34px}.compact-horse.scratched .compact-name{text-decoration:line-through;color:var(--muted)}
+@media(max-width:1150px){.compact-horses{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:760px){.compact-horses{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#raceContext .hero{display:grid;grid-template-columns:1fr;gap:8px}#raceContext .race-navigation{width:100%;order:-1}
 /* Keep selected race context below the existing app header while scrolling. */
 #raceContext{position:sticky;top:var(--app-header-height,130px);z-index:15;align-self:start;min-width:0;background:#111b2c;box-shadow:0 8px 18px #0005;border:2px solid var(--gold);padding:12px 16px;margin-bottom:14px}
 #raceContext .race-context-details{border-top:1px solid var(--line);margin-top:10px;padding-top:10px;line-height:1.4}
@@ -76,6 +82,8 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 .dashboard-readiness>.model-rr-summary{border:1px solid rgba(240,194,83,.4);border-radius:8px;background:rgba(240,194,83,.04);padding:8px 10px}
 .dashboard-readiness>.model-rr-summary>b{color:#f3dfaa}
 .fts-research-cell{display:grid;gap:3px;min-width:205px;white-space:normal;text-align:left;font-size:12px}.fts-research-cell b{font-size:13px}
+.historical-performance{border-top:1px solid var(--line);margin-top:6px;padding-top:5px;display:grid;gap:2px}.historical-performance small{font-size:11px;line-height:1.3;overflow-wrap:anywhere}
+.model-angle{display:inline!important;font-size:10px;font-weight:400;font-style:italic;margin-left:6px;color:var(--muted);white-space:normal}
 </style>
 </head>
 <body>
@@ -83,6 +91,7 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 <div class="brand"><img class="logo" src="assets/race-day-logo.svg" alt="Horse and handler logo" width="44" height="44"><h1>Race Day Handicapper</h1></div>
 <nav>
 <button class="tab active" data-tab="raceday">Race Day</button>
+<button class="tab" data-tab="activecard">Active Card</button>
 <button class="tab" data-tab="pace">Pace & Ratings</button>
 <button class="tab" data-tab="connections">Jockey / Trainer</button>
 <button class="tab" data-tab="public">Race Day Prep</button>
@@ -107,6 +116,7 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 </div>
 <div class="race-context-details"><div id="declaredScratches" class="small muted" role="status"></div></div>
 </section>
+<section id="activecard" class="hidden"><div class="card"><h3 class="sectiontitle">Active Card · Original PP</h3><div class="flex" style="flex-wrap:wrap;gap:8px"><select id="activePdfProvider" aria-label="PP source"><option value="BRISNET">Brisnet</option><option value="DRF">DRF</option></select><button id="activePdfPrev">Previous page</button><button id="activePdfNext">Next page</button><button id="activePdfMinus">−</button><button id="activePdfPlus">+</button><span id="activePdfPage" class="small"></span></div><p id="activePdfStatus" class="small" role="status"></p><div id="activePdfViewport" style="overflow:auto;max-height:72vh;background:#fff"><canvas id="activePdfCanvas" hidden></canvas></div></div></section>
 <section id="raceday">
 <div class="grid">
 <section id="raceDayDashboard" class="card span12" aria-label="Race day dashboard"></section>
@@ -131,8 +141,8 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 <div style="display:none" aria-hidden="true" class="card span12"><div class="kicker">Top Jockey/Trainer This Race</div><div id="topPairings" class="stack small"></div></div>
 <div class="card span12" style="display:none" aria-hidden="true"><h3 class="sectiontitle">J1 research comparison</h3><div class="small muted">Compare source-card annual jockey rates with the baseline. Historical improvement is unvalidated; these rankings do not authorize bets.</div><div id="j1Comparison" class="small" style="margin-top:10px"></div></div>
 <div class="card span12">
-<div class="spread"><h3 class="sectiontitle">Race handicapping grid</h3><div class="small muted" id="gridModelStatus" role="status">Brisnet RR ratings · verified PP evidence</div></div><div class="sortbar" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 12px"><span class="small muted" style="align-self:center">Sort:</span><button class="secondary sortbtn" data-sort="rr">Brisnet RR Rank ↑</button><button class="secondary sortbtn" data-sort="number">Horse # ↕</button><button class="secondary sortbtn" data-sort="ml">ML ↕</button></div>
-<div id="gridFieldStatus" class="small" role="status" aria-live="polite"></div><div style="overflow:auto;max-height:540px"><table id="horseTable"><thead><tr><th>Horse</th><th>Field status</th><th id="gridMorningLineHeader">ML</th><th>Style</th><th>Jockey</th><th>Trainer</th><th>PP J Win%</th><th>PP T Win%</th><th>PP Fig</th><th>Brisnet RR Rank</th><th>Brisnet RR Rating</th><th>Fair Odds*</th></tr></thead><tbody></tbody></table></div>
+<h3 class="sectiontitle">Race handicapping grid</h3>
+<div id="gridFieldStatus" class="small" role="status" aria-live="polite"></div><div id="horseTable" class="compact-horses" aria-label="Horse scratch and entry controls"></div>
 </div>
 
 <div style="display:none" aria-hidden="true" class="card span12"><div class="spread"><div><div class="kicker">Potentially overlooked angles</div><h3 class="sectiontitle">Things to Consider — Auto Analysis</h3></div><span class="badge gold">PP-driven</span></div>
@@ -238,8 +248,8 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 </main>
 
 <script type="module">
-import {initHistoricalResults} from "./historical-results-ui.js?v=20261207-drfv44c";
-import {buildPicksSheet,createPicksPreview} from "./print-picks.js?v=20261207-drfv44c";
+import {initHistoricalResults} from "./historical-results-ui.js?v=20261207-compact";
+import {buildPicksSheet,createPicksPreview} from "./print-picks.js?v=20261207-compact";
 import {activeRunner} from './active-field.js';
 import {correctRaceField} from "./race-field-corrections.js?v=20261124-mto";
 import {prepareRaceDayResearchFreeze} from "./pre-race-raceday-integration.js?v=20261113-status";
@@ -258,7 +268,9 @@ import {runnerStateKey} from "./card-loader.js?v=20261008-qa1";
 import {researchRace} from "./jockey-research.js?v=20261008-qa1";
 import {evidenceProfile} from "./scoring-engine.js?v=20261008-qa1";
 import {estimatedWinLine,winLineFields,winLineNote} from "./fair-odds.js?v=20261015-mix1-line1";
-import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261207-drfv44c";
+import {readArchive,archivePerformance,distanceBand} from "./historical-archive.js";
+import {dashboardModels} from "./historical-results.js?v=20261207-adaptive";
+import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261207-compact";
 import {rankContenders} from "./contender-rankings.js?v=20261115-beyer";
 import {rankBrisnetModels} from "./brisnet-models.js?v=20261113-status";
 import {decodeTodayDistance} from "./finisher-drf-distance.js?v=20261018-5316";
@@ -407,9 +419,60 @@ function currentDashboard(){
  dashboard.source_cards=Object.fromEntries(['BRISNET','DRF'].map(p=>{const c=providerCards[p];return [p,c?{card_id:c.id,track:c.track,date:c.date,source_name:c.sourceName||null,parser_version:c.parser_version||null,imported_at:c.imported_at||null}:null];}));
  return dashboard;
 }
+let historicalArchiveCards=[],historicalArchiveError='',historicalArchiveEpoch=0;
+const historicalPeriods=new Map();
+try{for(const [k,v] of JSON.parse(localStorage.getItem('nyra-history-periods-v1')||'[]'))historicalPeriods.set(k,v);}catch{}
+async function refreshRaceArchive(){
+ const epoch=++historicalArchiveEpoch;
+ try{const cards=await readArchive();if(epoch!==historicalArchiveEpoch)return;historicalArchiveCards=cards;historicalArchiveError='';}
+ catch(e){if(epoch!==historicalArchiveEpoch)return;historicalArchiveError='Historical database unavailable';}
+ const target=document.getElementById('raceDayDashboard');if(target?.querySelector('.dashboard-readiness'))renderDashboard();
+}
+window.addEventListener('historical-archive-changed',refreshRaceArchive);
+window.addEventListener('load',refreshRaceArchive,{once:true});
+function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCards,periodOverride=null){
+ const host=target.querySelector('.dashboard-readiness');if(!host)return;
+ const models=dashboardModels(d),date=d.race.date,track=d.race.track;
+ const cutoff=typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)?new Date(Date.parse(date+'T00:00:00Z')-86400000).toISOString().slice(0,10):null;
+ const distance=d.race.distance_furlongs??decodeTodayDistance(race.conditions?.primaryDistanceLine||race.header||race.dist).furlongs;
+ const add=(parent,tag,value)=>{const n=document.createElement(tag);n.textContent=value;parent.append(n);return n;};
+ const fmt=(label,v)=>v.races?label+' '+v.races+'/'+v.hits+' '+v.rate.toFixed(1)+'% · ROI '+(v.roi>0?'+':'')+v.roi.toFixed(1)+'%':label+' — No history';
+ const period=periodOverride||historicalPeriods.get(track)||{mode:'all',meet:'',from:'',to:''};
+ const controls=document.createElement('div');controls.className='flex';controls.style.flexWrap='wrap';controls.style.gap='8px';host.before(controls);
+ const select=add(controls,'select','');select.setAttribute('aria-label','Historical performance period');
+ for(const [v,label] of [['all','All history'],['last10','Last 10 stored race days'],['meet','Current meet'],['custom','Custom dates']])select.add(new Option(label,v));select.value=period.mode;
+ const save=()=>{historicalPeriods.set(track,period);try{localStorage.setItem('nyra-history-periods-v1',JSON.stringify([...historicalPeriods]));}catch{}renderDashboard();};
+ select.onchange=()=>{period.mode=select.value;save();};
+ const dateControl=(label,key)=>{const l=add(controls,'label',label+' '),input=add(l,'input','');input.type='date';input.value=period[key]||'';if(cutoff)input.max=cutoff;input.onchange=()=>{period[key]=input.value;save();};};
+ if(period.mode==='meet')dateControl('Meet start','meet');
+ if(period.mode==='custom'){dateControl('From','from');dateControl('Through','to');}
+ let from='',to=cutoff,periodError='';
+ if(period.mode==='last10'){const dates=[...new Set(archiveCards.filter(c=>c.snapshot.track===track&&c.snapshot.date<=cutoff).map(c=>c.snapshot.date))].sort();from=dates.slice(-10)[0]||'';}
+ if(period.mode==='meet'){from=period.meet;if(!from)periodError='Set meet start date';}
+ if(period.mode==='custom'){from=period.from;to=period.to&&period.to<cutoff?period.to:cutoff;if(!from)periodError='Set start date';}
+ if(from&&to&&from>to)periodError='No prior dates in selected period';
+ const note=document.createElement('p');note.className='tiny muted';note.textContent='Historical performance · '+(periodError||((from||'Earliest stored')+' through '+(to||'unavailable')))+' · $2 win / $1 straight exacta · samples under 20 races are small';host.before(note);
+ for(const m of models){
+  let box=[...host.children].find(n=>n.querySelector('b')?.textContent===m.label);
+  if(!box&&['primePower','morningLine'].includes(m.id)){box=add(host,'div','');add(box,'b',m.label);}
+  if(!box)continue;
+  const displayNames={brisResearch:'Brisnet RR',brisContender:'Contender',brisTapeta:'RR-Tapeta'};
+  const angles={brisResearch:'Recent Speed & Finish',brisAdaptive:'Surface & Distance Adaptation',brisContender:'Overall Contender Strength',brisTapeta:'Synthetic Pace & Finish',brisTapetaNative:'Synthetic Form & Suitability',drfV44c:'Independent Speed & Form',primePower:'Overall Ability Rating',morningLine:'Expected Betting Support'};
+  const heading=box.querySelector('b');
+  if(heading&&angles[m.id]){heading.textContent=displayNames[m.id]||m.label;const angle=document.createElement('small');angle.className='model-angle';angle.textContent=angles[m.id];heading.append(angle);}
+  const section=add(box,'div','');section.className='historical-performance';
+  if(historicalArchiveError||periodError||!cutoff||!track||d.demonstration){add(section,'small',historicalArchiveError||periodError||'No history');continue;}
+  const p=archivePerformance(archiveCards,{track,model:m.id,version:m.model_id,surface:d.race.surface,distance,from,to});
+  for(const [label,stats] of [[track+' · Selected period',p.all],[d.race.surface+' · '+(distanceBand(distance)||'unknown distance'),p.matched]]){
+   add(section,'small',label+(stats.win.races>0&&stats.win.races<20?' · small sample':''));
+   add(section,'small',fmt('Win',stats.win));add(section,'small',fmt('Exacta',stats.exacta));
+  }
+ }
+}
+if(new URLSearchParams(location.search).get('qa')==='1')window.qaRenderHistoricalPerformance=renderHistoricalPerformance;
 function renderDashboard(){
  const target=document.getElementById('raceDayDashboard'),openDetails=[...target.querySelectorAll('details[open]')].map(el=>el.className);
- target.innerHTML=dashboardHtml(currentDashboard(),dashboardPaperSource);
+ const dashboard=currentDashboard();target.innerHTML=dashboardHtml(dashboard,dashboardPaperSource);renderHistoricalPerformance(target,dashboard);
  try{picksPreview.refresh();}catch(e){document.getElementById('printPicksStatus').textContent='PDF refresh failed: '+e.message+'. Print Picks again after checking the loaded card.';}
  for(const el of target.querySelectorAll('details'))el.open=openDetails.includes(el.className);
  target.querySelector('#dashboardFreeze')?.closest('.dashboard-plan-controls')?.remove();
@@ -525,7 +588,7 @@ function renderRaceInsights(){
  tapetaCard.hidden=race.surface!=='Synth';
  tapetaCard.style.display=tapetaCard.hidden?'none':'';
  const tapeta=tapetaCard.hidden?null:currentDashboard().models.find(m=>m.id==='brisTapeta');
- document.getElementById('tapetaCandidates').innerHTML=tapeta?'<b>'+escapeText(tapeta.decision)+'</b><div class="tiny muted">Validation pending · synthetic evidence: '+escapeText(tapeta.syntheticCoverage??'unavailable')+'/'+escapeText(tapeta.eligible)+'</div>'+ (tapeta.reason?'<div>'+escapeText(tapeta.reason)+'</div>':'')+tapeta.rankings.slice(0,4).map(h=>'<div>'+h.rank+'. #'+escapeText(h.n)+' '+escapeText(h.name)+'</div>').join(''):'';
+ document.getElementById('tapetaCandidates').innerHTML=tapeta?'<b>'+escapeText(tapeta.decision)+'</b><div class="tiny muted">Synthetic evidence: '+escapeText(tapeta.syntheticCoverage??'unavailable')+'/'+escapeText(tapeta.eligible)+'</div>'+ (tapeta.reason?'<div>'+escapeText(tapeta.reason)+'</div>':'')+tapeta.rankings.slice(0,4).map(h=>'<div>'+h.rank+'. #'+escapeText(h.n)+' '+escapeText(h.name)+'</div>').join(''):'';
  const nativeCard=document.getElementById('nativeModelCard');
  nativeCard.hidden=race.surface!=='Synth';
  nativeCard.style.display=nativeCard.hidden?'none':'';
@@ -624,17 +687,19 @@ function renderPaceCardStatus(){
 }
 document.getElementById('ppSourceView').onchange=()=>{const provider=document.getElementById('ppSourceView').value,card=providerCards[provider];if(!card){document.getElementById('providerUploadStatus').textContent='Upload a '+provider+' card first.';document.getElementById('ppSourceView').value=cardProvider(activeCard);return;}save();activeCard=structuredClone(card);const n=activeCard.races[race.race]?race.race:+Object.keys(activeCard.races).sort((a,b)=>+a-+b)[0];race=structuredClone(activeCard.races[n]);restoreRunnerEdits();save();renderAll();};
 document.getElementById('prepRaceSelect').onchange=e=>selectRace(+e.target.value);
-function selectRace(n){if(!activeCard.races[n])return;race=structuredClone(activeCard.races[n]);restoreRunnerEdits();renderAll();window.scrollTo({top:0,behavior:"smooth"})}
+function selectRace(n){if(!activeCard.races[n])return;race=structuredClone(activeCard.races[n]);restoreRunnerEdits();renderAll();if(!document.getElementById("activecard").classList.contains("hidden"))showActivePdf();window.scrollTo({top:0,behavior:"smooth"})}
 function renderHorses(){
- const mlProvider=morningLineProvider(),mlRace=providerRace(mlProvider).race;
- document.getElementById('gridMorningLineHeader').textContent='ML ('+(mlProvider==='BRISNET'?'Brisnet':'DRF')+')';
- const grid=contenderGridRating(),entries=new Map((grid.rankings||[]).map((h,i)=>[gridRunnerKey(h),{...h,gridRank:i+1}])),provisional=grid.provisional||grid.decision!=='RATEABLE';
- document.getElementById('gridModelStatus').textContent='Brisnet RR · '+entries.size+'/'+race.horses.filter(paceEligible).length+' starters ranked'+(provisional?' · provisional / '+grid.decision:'')+(grid.reason?' · '+grid.reason:'');
- document.getElementById('gridFieldStatus').textContent='Scratched: '+([...race.horses,...scratchedGridRows()].filter(h=>h.odds==='SCR').map(h=>(h.n?'#'+h.n+' ':'')+h.name).join(', ')||'none')+'. Also eligible (not drawn in): '+(race.horses.filter(h=>['AE','ALSO_ELIGIBLE'].includes(h.entry_status)&&h.included_in_frozen_field!==true&&h.odds!=='SCR').map(h=>(h.n?'#'+h.n+' ':'')+h.name).join(', ')||'none')+'.'+' Main track only (not confirmed): '+(race.horses.filter(h=>['MTO','MAIN_TRACK_ONLY'].includes(h.entry_status)&&h.odds!=='SCR').map(h=>(h.n?'#'+h.n+' ':'')+h.name+(Number.isFinite(h.ratings?.prime_power)?' (PP '+h.ratings.prime_power.toFixed(1)+')':'')).join(', ')||'none')+'.';
- horseTable.querySelector("tbody").innerHTML=sortedGridHorses(grid).map(h=>{const entry=entries.get(gridRunnerKey(h)),displayProgram=String(h.n??'').trim()||String(entry?.n??'').trim(),label=h.odds==='SCR'?'Scratched':!paceEligible(h)?'Excluded':'Unranked';let js=h.jockey_win!=null?{win:h.jockey_win}:null,ts=h.trainer_win!=null?{win:h.trainer_win}:null;return `<tr data-program="${escapeText(h.n)}" style="${h.odds==="SCR"?"opacity:.48":""}">
-<td><span class="num">${escapeText(displayProgram||"—")}</span><span class="horse">${escapeText(h.name)}${h.entry_status&&h.entry_status!=="REGULAR"?` <span class="pill">${escapeText(h.entry_status)} ${h.included_in_frozen_field===true&&h.odds!=='SCR'?'drawn in':'excluded'}</span>`:""}</span></td><td>${h.odds==='SCR'?`<b>SCR — Scratched</b> <button type="button" data-field-action="running" data-name="${escapeText(h.name)}" data-program="${escapeText(h.n)}" data-restore="true">Confirm running</button>`:(['AE','ALSO_ELIGIBLE'].includes(h.entry_status)||(['MTO','MAIN_TRACK_ONLY'].includes(h.entry_status)&&race.surface==='Dirt'))&&h.included_in_frozen_field!==true?`<button type="button" data-field-action="running" data-name="${escapeText(h.name)}" data-program="${escapeText(h.n)}">Confirm running</button>`:`${h.field_status_evidence?.action==='running'?'AE drawn in':'Active'} <button type="button" data-field-action="scratch" data-name="${escapeText(h.name)}" data-program="${escapeText(h.n)}">Scratch</button>`}${['AE','ALSO_ELIGIBLE'].includes(h.entry_status)&&h.included_in_frozen_field!==true&&h.odds!=='SCR'?` <button type="button" data-field-action="scratch" data-name="${escapeText(h.name)}" data-program="${escapeText(h.n)}">Scratch</button>`:''}</td><td>${escapeText(morningLineForRunner(mlRace,h)||"—")}</td>
-<td><span class="pacechip ${escapeText(displayPaceStyle(h))}">${escapeText(displayPaceStyle(h))}</span></td><td>${escapeText(h.source_context?.jockey?.name||h.jockey_annual?.jockey||h.j||"—")}</td><td>${escapeText(h.source_context?.trainer?.name||h.t||"—")}</td>
-<td>${js?js.win.toFixed(1)+"%":"—"}</td><td>${ts?ts.win.toFixed(1)+"%":"—"}</td><td>${displayVal(h.ratings?.provider==="BRISNET"?h.ratings.lines?.[0]?.speed:h.last)}</td><td class="grid-contender-rank">${entry?entry.gridRank:label}</td><td><span class="score">${entry&&Number.isFinite(entry.score)?entry.score.toFixed(3):"N/A"}</span><div class="tiny muted" style="margin-top:4px">${entry?(provisional?"Provisional Brisnet RR rating":"Brisnet RR rating"):label}</div></td><td><b>${fairOddsMap()[h.n]||"—"}</b></td></tr>`}).join("");
+ const entries=new Map((contenderGridRating().rankings||[]).map(h=>[gridRunnerKey(h),h]));
+ const horses=[...race.horses,...scratchedGridRows()].map(h=>({h,n:String(h.n??'').trim()||String(entries.get(gridRunnerKey(h))?.n??'').trim()})).sort((a,b)=>a.n.localeCompare(b.n,undefined,{numeric:true}));
+ document.getElementById('gridFieldStatus').textContent='';
+ horseTable.innerHTML=horses.map(({h,n})=>{
+  const attrs=' data-name="'+escapeText(h.name)+'" data-program="'+escapeText(h.n)+'"';
+  const scratch='<button type="button" data-field-action="scratch"'+attrs+'>Scratch</button>';
+  const ae=['AE','ALSO_ELIGIBLE'].includes(h.entry_status),mto=['MTO','MAIN_TRACK_ONLY'].includes(h.entry_status);
+  const conditional=(ae||(mto&&race.surface==='Dirt'))&&h.included_in_frozen_field!==true;
+  const running='<button type="button" data-field-action="running"'+attrs+(h.odds==='SCR'?' data-restore="true"':'')+'>'+(h.odds==='SCR'?'Restore':ae?'AE In':'MTO In')+'</button>';
+  return '<div class="compact-horse'+(h.odds==='SCR'?' scratched':'')+'" data-program="'+escapeText(h.n)+'"><span class="compact-number">'+escapeText(n||'—')+'</span><span class="compact-name">'+escapeText(h.name)+'</span><span class="compact-actions">'+(h.odds==='SCR'?running:conditional?running+(ae?scratch:''):scratch)+'</span></div>';
+ }).join('');
 }
 horseTable.addEventListener('click',async event=>{
  const button=event.target.closest('button[data-field-action]');if(!button||raceUpdateBusy())return;
@@ -951,7 +1016,7 @@ function renderConnections(){
 function renderWeights(){weightsDiv()}
 function weightsDiv(){if(brisnetPaceDisplay(race).available){document.getElementById("weights").textContent=BRISNET_METHODS.v44c+" Pace has no weight in this native base version. No calibrated winning probabilities.";resetWeights.disabled=true;resetWeights.textContent="Brisnet research weights locked";return;}document.getElementById("weights").innerHTML='<div class="small">Last verified Beyer: 40 · best of latest 3: 22 · PP jockey: 7 · PP trainer: 8 · trainer context for ≤2 starts: 12. Verified zero figures remain included; only missing components are omitted. Figure values require source verification. V4.4c adjustments are capped at ±6. Rank unrounded totals, then horse name.</div>';resetWeights.disabled=true;resetWeights.textContent="V4.4c weights locked"}
 
-document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));b.classList.add("active");document.getElementById("raceContext").classList.toggle("hidden",b.dataset.tab==="knowledge");if(b.dataset.tab==="pace"){preferBrisnetPaceCard();renderAll();}["raceday","pace","connections","public","historical","knowledge"].forEach(id=>document.getElementById(id).classList.toggle("hidden",id!==b.dataset.tab))});
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));b.classList.add("active");document.getElementById("raceContext").classList.toggle("hidden",b.dataset.tab==="knowledge");if(b.dataset.tab==="pace"){preferBrisnetPaceCard();renderAll();}["raceday","activecard","pace","connections","public","historical","knowledge"].forEach(id=>document.getElementById(id).classList.toggle("hidden",id!==b.dataset.tab));if(b.dataset.tab==="activecard")showActivePdf();});
 raceNotes.oninput=e=>{const cs=state.cards[activeCard.id]||(state.cards[activeCard.id]={runners:{},notes:{}});cs.notes=cs.notes||{};cs.notes[race.race]=e.target.value;save()};
 
 let nyraUpdatePending=false,equibaseUpdatePending=false;
@@ -1057,6 +1122,41 @@ async function extractPdf(file,onProgress=()=>{}){
  return pages;
 }
 
+
+// Original PP files are local-only, keyed by the verified import fingerprint.
+function activePdfDb(){return new Promise((resolve,reject)=>{const q=indexedDB.open('nyra-original-pp-v1',1);q.onupgradeneeded=()=>q.result.createObjectStore('pdfs');q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});}
+async function storeActivePdf(hash,file){const db=await activePdfDb();try{await new Promise((resolve,reject)=>{const t=db.transaction('pdfs','readwrite');t.objectStore('pdfs').put(file,hash);t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error);});}finally{db.close();}}
+async function readActivePdf(hash){const db=await activePdfDb();try{return await new Promise((resolve,reject)=>{const q=db.transaction('pdfs').objectStore('pdfs').get(hash);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});}finally{db.close();}}
+let activePdfDoc=null,activePdfHash=null,activePdfEpoch=0,activePdfTask=null,activePdfQueue=Promise.resolve();const activePdfPositions=new Map();
+function showActivePdf(){const epoch=++activePdfEpoch;if(activePdfTask)activePdfTask.cancel();activePdfQueue=activePdfQueue.catch(()=>{}).then(()=>renderActivePdf(epoch));}
+async function renderActivePdf(epoch){
+ if(epoch!==activePdfEpoch)return;
+ const get=id=>document.getElementById(id),status=get('activePdfStatus'),canvas=get('activePdfCanvas'),viewport=get('activePdfViewport'),provider=get('activePdfProvider').value,card=providerCards[provider],hash=card?.source_sha256;
+ canvas.hidden=true;get('activePdfPage').textContent='';for(const id of ['activePdfPrev','activePdfNext','activePdfMinus','activePdfPlus'])get(id).disabled=true;
+ try{
+  if(!card||!pairedRace(providerCards,provider,race).race){status.textContent='No matching '+provider+' card for this race. Select the other source or upload the matching PP.';return;}
+  if(!hash){status.textContent='Original PDF not retained. Re-upload this PP to view it.';return;}
+  status.textContent=(card.sourceName||provider)+' · '+card.track+' · '+card.date;
+  if(hash!==activePdfHash){
+   const blob=await readActivePdf(hash);if(epoch!==activePdfEpoch)return;
+   if(!blob){status.textContent+=' · Original PDF not retained. Re-upload this PP.';return;}
+   const bytes=await blob.arrayBuffer(),digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(x=>x.toString(16).padStart(2,'0')).join('');
+   if(digest!==hash)throw Error('Original PDF fingerprint mismatch');
+   const pdfjs=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');pdfjs.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+   const doc=await pdfjs.getDocument({data:bytes}).promise;if(epoch!==activePdfEpoch){await doc.destroy();return;}
+   if(activePdfDoc)await activePdfDoc.destroy();activePdfDoc=doc;activePdfHash=hash;
+  }
+  const pos=activePdfPositions.get(hash)||{page:1,zoom:1};activePdfPositions.set(hash,pos);pos.page=Math.max(1,Math.min(activePdfDoc.numPages,pos.page));
+  const page=await activePdfDoc.getPage(pos.page);if(epoch!==activePdfEpoch)return;
+  const base=page.getViewport({scale:1}),v=page.getViewport({scale:Math.max(0.2,viewport.clientWidth/base.width)*pos.zoom}),dpr=Math.min(devicePixelRatio||1,2);
+  canvas.width=Math.ceil(v.width*dpr);canvas.height=Math.ceil(v.height*dpr);canvas.style.width=v.width+'px';canvas.style.height=v.height+'px';
+  activePdfTask=page.render({canvasContext:canvas.getContext('2d'),viewport:v,transform:[dpr,0,0,dpr,0,0]});await activePdfTask.promise;activePdfTask=null;
+  if(epoch!==activePdfEpoch)return;canvas.hidden=false;get('activePdfPage').textContent='Page '+pos.page+' / '+activePdfDoc.numPages;get('activePdfPrev').disabled=pos.page<=1;get('activePdfNext').disabled=pos.page>=activePdfDoc.numPages;get('activePdfMinus').disabled=pos.zoom<=.5;get('activePdfPlus').disabled=pos.zoom>=3;
+ }catch(e){activePdfTask=null;if(epoch===activePdfEpoch)status.textContent='PDF viewer: '+e.message;}
+}
+document.getElementById('activePdfProvider').onchange=showActivePdf;
+for(const [id,change] of [['activePdfPrev',p=>p.page--],['activePdfNext',p=>p.page++],['activePdfMinus',p=>p.zoom=Math.max(.5,p.zoom-.25)],['activePdfPlus',p=>p.zoom=Math.min(3,p.zoom+.25)]])document.getElementById(id).onclick=()=>{const p=activePdfPositions.get(activePdfHash);if(p){change(p);showActivePdf();}};
+
 let ppUploadBusy=false;
 async function loadProviderFile(provider,file){
  if(!file||ppUploadBusy)return;
@@ -1073,7 +1173,8 @@ async function loadProviderFile(provider,file){
   showUploadStatus('Verified '+candidate.track+' · '+candidate.date+' · '+races+' races · '+runners+' runners. Saving…');
   candidate.source_sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))).map(x=>x.toString(16).padStart(2,'0')).join('');
   candidate.imported_at=new Date().toISOString();await activateCandidate(candidate);
-  showUploadStatus(provider+' card saved. '+candidate.track+' · '+candidate.date+' · '+races+' races · '+runners+' runners loaded. '+(Object.values(candidate.races).some(r=>r.horses.some(h=>!h.n))?'Name-only rankings enabled; verify program numbers before wagering or updating odds. ':'')+'The other PP source is retained.');
+  let pdfWarning="";try{await storeActivePdf(candidate.source_sha256,file);}catch(e){pdfWarning=" Original PDF could not be retained locally; rankings are saved.";}
+  showUploadStatus(provider+' card saved. '+candidate.track+' · '+candidate.date+' · '+races+' races · '+runners+' runners loaded. '+(Object.values(candidate.races).some(r=>r.horses.some(h=>!h.n))?'Name-only rankings enabled; verify program numbers before wagering or updating odds. ':'')+'The other PP source is retained.'+pdfWarning);
  }catch(e){showUploadStatus('Upload failed; both saved sources are preserved: '+(e.message||e));ppProg.style.width='0';}
  finally{ppUploadBusy=false;for(const id of ['uploadBrisnet','uploadDrf'])document.getElementById(id).disabled=false;}
 }
