@@ -82,7 +82,7 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 .dashboard-readiness>.model-rr-summary{border:1px solid rgba(240,194,83,.4);border-radius:8px;background:rgba(240,194,83,.04);padding:8px 10px}
 .dashboard-readiness>.model-rr-summary>b{color:#f3dfaa}
 .fts-research-cell{display:grid;gap:3px;min-width:205px;white-space:normal;text-align:left;font-size:12px}.fts-research-cell b{font-size:13px}
-.historical-performance{border-top:1px solid var(--line);margin-top:6px;padding-top:5px;display:grid;gap:2px}.historical-performance small{font-size:11px;line-height:1.3;overflow-wrap:anywhere}
+.historical-performance{border-top:1px solid var(--line);margin-top:6px;padding-top:5px;display:grid;gap:2px}.historical-performance small{font-size:11px;line-height:1.3;overflow-wrap:anywhere}.history-group{display:grid;gap:2px}.history-period{color:#b8d8fa}.history-race{color:#f3e6c9;border-top:1px solid var(--line);padding-top:5px;margin-top:4px}.history-race .history-group-title{color:#f5cb72;font-weight:800}.history-leader{font-weight:800;text-decoration:underline;text-underline-offset:2px}
 .model-angle{display:inline!important;font-size:10px;font-weight:400;font-style:italic;margin-left:6px;color:var(--muted);white-space:normal}
 </style>
 </head>
@@ -437,7 +437,7 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
  const cutoff=typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)?new Date(Date.parse(date+'T00:00:00Z')-86400000).toISOString().slice(0,10):null;
  const distance=d.race.distance_furlongs??decodeTodayDistance(race.conditions?.primaryDistanceLine||race.header||race.dist).furlongs;
  const add=(parent,tag,value)=>{const n=document.createElement(tag);n.textContent=value;parent.append(n);return n;};
- const fmt=(label,v)=>v.races?label+' '+v.races+'/'+v.hits+' '+v.rate.toFixed(1)+'% · ROI '+(v.roi>0?'+':'')+v.roi.toFixed(1)+'%':label+' — No history';
+ const leaderRows=[];
  const period=periodOverride||historicalPeriods.get(track)||{mode:'all',meet:'',from:'',to:''};
  const controls=document.createElement('div');controls.className='flex';controls.style.flexWrap='wrap';controls.style.gap='8px';host.before(controls);
  const select=add(controls,'select','');select.setAttribute('aria-label','Historical performance period');
@@ -464,10 +464,21 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
   const section=add(box,'div','');section.className='historical-performance';
   if(historicalArchiveError||periodError||!cutoff||!track||d.demonstration){add(section,'small',historicalArchiveError||periodError||'No history');continue;}
   const p=archivePerformance(archiveCards,{track,model:m.id,version:m.model_id,surface:d.race.surface,distance,from,to});
-  for(const [label,stats] of [[track+' · Selected period',p.all],[d.race.surface+' · '+(distanceBand(distance)||'unknown distance'),p.matched]]){
-   add(section,'small',label+(stats.win.races>0&&stats.win.races<20?' · small sample':''));
-   add(section,'small',fmt('Win',stats.win));add(section,'small',fmt('Exacta',stats.exacta));
+  for(const [scope,label,stats] of [['period',track+' · Selected period',p.all],['race',d.race.surface+' · '+(distanceBand(distance)||'unknown distance'),p.matched]]){
+   const group=add(section,'div','');group.className='history-group history-'+scope;
+   const title=add(group,'small',label+(stats.win.races>0&&stats.win.races<20?' · small sample':''));title.className='history-group-title';
+   for(const [kind,name,v] of [['win','Win',stats.win],['exacta','Exacta',stats.exacta]]){
+    const line=add(group,'small',v.races?name+' '+v.races+'/'+v.hits+' ':name+' — No history');
+    if(!v.races)continue;
+    const rate=add(line,'span',v.rate.toFixed(1)+'%');line.append(' · ROI ');const roi=add(line,'span',(v.roi>0?'+':'')+v.roi.toFixed(1)+'%');
+    leaderRows.push({scope,kind,rate:v.rate,roi:v.roi,rateNode:rate,roiNode:roi});
+   }
   }
+ }
+ for(const scope of ['period','race'])for(const kind of ['win','exacta'])for(const metric of ['rate','roi']){
+  const rows=leaderRows.filter(x=>x.scope===scope&&x.kind===kind&&Number.isFinite(x[metric]));
+  const best=Math.max(...rows.map(x=>Number(x[metric].toFixed(1))));
+  for(const x of rows)if(Number(x[metric].toFixed(1))===best){x[metric+'Node'].classList.add('history-leader');x[metric+'Node'].title='Highest '+kind+' '+metric+' in '+scope+' comparison';}
  }
 }
 if(new URLSearchParams(location.search).get('qa')==='1')window.qaRenderHistoricalPerformance=renderHistoricalPerformance;
