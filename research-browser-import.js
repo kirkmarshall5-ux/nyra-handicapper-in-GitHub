@@ -6,7 +6,7 @@ import {activeRunner} from './active-field.js';
 
 export async function importResearchPDF(file,getDocument,pdfPages){
  if(!file||typeof getDocument!=='function')throw Error('Original PDF and production PDF loader required');
- if(typeof pdfPages==='function')return scorePages(await pdfPages(file),file);
+ if(typeof pdfPages==='function')return scorePages(await pdfPages(file,()=>{}),file);
  const task=getDocument({data:new Uint8Array(await file.arrayBuffer()),disableFontFace:true});
  try{
  const doc=await task.promise,pages=[];
