@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {rankRRAdaptive,adaptiveConfiguration,RR_ADAPTIVE_ID} from './rr-adaptive.js';
+import {rankRRAdaptive,adaptiveConfiguration,RR_ADAPTIVE_ID,adaptiveNotice} from './rr-adaptive.js';
 import {rankBrisnetResearch} from './brisnet-research.js';
 function horse(n,speed,surface,distance){
  return {n:String(n),name:'Horse '+n,life_starts:1,ratings:{provider:'BRISNET',lines:[{date:'2026-11-01',surface,furlongs:distance,speed,e1:85,e2:80,late:90,source:{provider:'BRISNET',text:'fixture',page:1}}]}};
@@ -31,3 +31,15 @@ test('unsupported race preserves HOLD',()=>{const r=race();r.cls='Steeplechase';
 test('unknown configuration falls back',()=>{const r=race('Unknown',6);assert.equal(adaptiveConfiguration(r),'unclassified');parity(r,'RATEABLE');assert.equal(adaptiveConfiguration(race('Dirt',null)),'unclassified');});
 test('non-Brisnet returns null',()=>{assert.equal(rankRRAdaptive({ratings_provider:'DRF',horses:[]}),null);});
 test('surface and distance changes recalculate',()=>{const r=race();parity(r,'RATEABLE');r.surface='Synth';r.distance_furlongs=8.5;assert.equal(parity(r,'RATEABLE').adaptive.configuration,'tapeta:route');});
+
+test('baseline and unapproved disagreement never issue alerts',()=>{
+ const rankings=[{n:'1',name:'One'},{n:'2',name:'Two'}];
+ const rr={available:true,complete:true,decision:'RATEABLE',rankings};
+ const adaptive={...rr,adaptive:{configuration:'tapeta:route',applied:'RR_BASELINE',adjustment:null}};
+ assert.equal(adaptiveNotice(rr,adaptive),null);
+ const changed={...adaptive,rankings:[...rankings].reverse(),adaptive:{configuration:'tapeta:route',applied:'VALIDATED_ADJUSTMENT',adjustment:'unapproved'}};
+ assert.equal(adaptiveNotice(rr,changed),null);
+ assert.equal(adaptiveNotice({...rr,complete:false},changed),null);
+ assert.equal(adaptiveNotice(rr,{...changed,decision:'PASS'}),null);
+ assert.equal(adaptiveNotice(rr,null),null);
+});
