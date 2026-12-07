@@ -755,6 +755,7 @@ for(const profile of profiles){
    const target=document.createElement('div');target.innerHTML='<div class="dashboard-readiness">'+models.map(x=>'<div><b>'+x.label+'</b></div>').join('')+'</div>';
    document.body.append(target);
    try{window.qaRenderHistoricalPerformance(target,{race:{track:'QA Archive',date:'2025-05-01',surface:'Dirt',distance_furlongs:6},models,demonstration:false},cards,{mode:'all'});
+   for(const span of target.querySelectorAll('.history-group small>span')){const css=getComputedStyle(span);if(css.display!=='inline'||css.color!==getComputedStyle(span.parentElement).color||css.marginTop!=='0px')throw Error('Historical metric must stay inline and inherit scope color');}
    return [...target.querySelector('.dashboard-readiness').children].map(b=>({id:b.querySelector('b').textContent,period:[...b.querySelectorAll('.history-period .history-leader')].map(x=>x.textContent),race:[...b.querySelectorAll('.history-race .history-leader')].map(x=>x.textContent),colors:[...b.querySelectorAll('.history-group')].map(x=>getComputedStyle(x).color)}));}finally{target.remove();}
   });
   for(const id of ['rr','tie']){const x=leaders.find(x=>x.id===id);assert.deepEqual(x.period,['100.0%','100.0%']);assert.deepEqual(x.race,x.period);}
