@@ -77,7 +77,7 @@ for(const profile of profiles){
   for(const id of ['topContenders','finisherCandidates','contenderCandidates'])assert.equal(await page.locator('#'+id).count(),1);
   const boxes=await Promise.all(['brisResearchCandidates','brisContenderCandidates','contenderCandidates','topMl'].map(id=>page.locator('#'+id).locator('..').boundingBox()));
   assert.ok(boxes.every(Boolean));assert.ok(boxes.every(b=>Math.abs(b.y-boxes[0].y)<2),'All individual model boxes share one row');assert.equal(await page.locator('#raceNotes').isVisible(),false);
-  const sharedHeaders=await page.locator('#raceDayDashboard .dashboard-table').first().locator('thead th').allTextContents();assert.deepEqual(sharedHeaders.map(s=>s.replace(/\s+/g,'')),['Horse','PrimePower','Brisnet-RR','BrisnetContender','DRFContenderLate+50%','DRFV4.4cBlend','M/Lrank']);
+  const sharedHeaders=await page.locator('#raceDayDashboard .dashboard-table').first().locator('thead th').allTextContents();assert.deepEqual(sharedHeaders.map(s=>s.replace(/\s+/g,'')),['Horse','PrimePower','Brisnet-RR','BrisnetContender','DRFV4.4c','M/Lrank']);
   assert.equal(await page.locator('#raceDayDashboard option[value=drfFinisher]').count(),0);
   for(const note of await page.locator('#raceday .model-evidence-note').all())assert.equal(await note.isVisible(),false,'Coverage and optional-gap boxes must not appear below models');
   assert.ok(boxes.every((b,i)=>i===0||boxes[i-1].x<b.x),'Panels match shared grid order across one scrollable row');
@@ -264,6 +264,7 @@ for(const profile of profiles){
    assert.match(record.races[1].dashboard.field[0].name,/Second Race/);
    assert.equal(record.races[0].dashboard.schema,'nyra-race-dashboard-v1');
    assert.equal(record.races[0].dashboard.models.find(m=>m.id==='drfContender').rankings.length,5);
+   const v=record.races[0].dashboard.models.find(m=>m.id==='drfV44c');assert.equal(v.rankings.length,5);assert.equal(v.decision,'PASS');assert.equal(v.complete,false);assert.ok(v.rankings.every(h=>Number.isFinite(h.score)));
    assert.equal(record.races[0].dashboard.morning_line.rankings[0].n,'7');
    assert.ok(record.races[0].dashboard.field.every(h=>h.n!=='5'));
    assert.equal(record.races[0].dashboard.source_cards.DRF.card_id,'qa-finisher-drf');
@@ -287,7 +288,7 @@ for(const profile of profiles){
    assert.ok(await drfPanel.evaluate(el=>!!(el.querySelector('.remaining-ranked').compareDocumentPosition(el.querySelector('.model-evidence-note'))&Node.DOCUMENT_POSITION_FOLLOWING)));
    assert.equal(await page.locator('#topMl tbody tr').count(),4);
    assert.equal(await page.locator('.comparison-row > .card > details').count(),0);
-   await page.locator('[data-tab="knowledge"]').click();assert.equal(await page.locator('#contenderModelDetails').isVisible(),true);assert.deepEqual(await page.locator('#contenderModelDetails [data-shared-model]').evaluateAll(rows=>rows.map(row=>row.dataset.sharedModel)),['brisContender','brisResearch','drfContender']);assert.match(await page.locator('#contenderModelDetails').innerText(),/original coefficient × 0\.25/);assert.match(await page.locator('#contenderModelDetails').innerText(),/DRF-CONTENDER-LATE150-20261103/);await page.locator('[data-tab="raceday"]').click();
+   await page.locator('[data-tab="knowledge"]').click();assert.equal(await page.locator('#contenderModelDetails').isVisible(),true);assert.deepEqual(await page.locator('#contenderModelDetails [data-shared-model]').evaluateAll(rows=>rows.map(row=>row.dataset.sharedModel)),['brisContender','brisResearch','drfV44c']);assert.match(await page.locator('#contenderModelDetails').innerText(),/original coefficient × 0\.25/);assert.match(await page.locator('#contenderModelDetails').innerText(),/Original locked V4.4c ranking engine/);await page.locator('[data-tab="raceday"]').click();
 
    for(const id of ['topContenders','contenderCandidates']){const notice=page.locator('#'+id+' .model-evidence-note');assert.equal(await notice.getAttribute('open'),null);if(await notice.isVisible())await notice.locator(':scope > summary').click();else await notice.evaluate(el=>{el.open=true});assert.equal(await notice.evaluate(el=>el.open),true);assert.match(await notice.innerText(),/ranked 5\/6 starters/);assert.match(await notice.innerText(),/16\.7%/);assert.match(await notice.innerText(),/Morning-line favorite — UNRANKED/);assert.match(await notice.innerText(),/at or below 20% does not clear missing evidence/);assert.match(await notice.innerText(),/ML 6\/5/);}
    await page.screenshot({path:`${out}/${profile.name}-missing-favorite.png`,fullPage:true});
