@@ -1,0 +1,41 @@
+import {importHistoricalSnapshot,evaluateHistoricalRace} from './historical-results.js?v=20261207-adaptive';
+const key=c=>JSON.stringify([c.snapshot.track,c.snapshot.date]);
+const canonical=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+export function mergeArchive(existing,incoming){
+ const map=new Map(),conflicts=[];
+ for(const raw of [...existing,...incoming]){
+  const c={snapshot:importHistoricalSnapshot(raw.snapshot),officials:structuredClone(raw.officials||{})},k=key(c),old=map.get(k);
+  if(!old){map.set(k,c);continue;}
+  if(canonical(old)!==canonical(c))conflicts.push({track:c.snapshot.track,date:c.snapshot.date,reason:'Different saved card for same track/date; existing record retained'});
+ }
+ return {cards:[...map.values()].sort((a,b)=>a.snapshot.date.localeCompare(b.snapshot.date)||a.snapshot.track.localeCompare(b.snapshot.track)),conflicts};
+}
+export function distanceBand(value){
+ const m=String(value??'').trim().match(/^(\d+(?:\.\d+)?)\s*(?:F|furlongs?)?$/i),n=m?Number(m[1]):NaN;
+ return !Number.isFinite(n)||n<=0?null:n<=6?'short':n<8?'extended':'route';
+}
+const surface=v=>({synthetic:'tapeta','all weather':'tapeta','all-weather':'tapeta',tapeta:'tapeta',dirt:'dirt',turf:'turf','inner turf':'turf'})[String(v??'').trim().toLowerCase()]||null;
+export function archivePerformance(cards,{track,model,version,surface:targetSurface,distance,from='',to='9999-12-31'}){
+ const all=[],matched=[],issues=[];
+ if(!version)return {all:metrics(all),matched:metrics(matched),issues};
+ for(const c of cards){
+  const s=c.snapshot;if(s.track!==track||s.date<from||s.date>to)continue;
+  for(const r of s.races){
+   const official=c.officials?.[r.race.number];if(!official)continue;
+   try{
+    const row=evaluateHistoricalRace(r,official,'WIN_EXACTA').find(x=>x.model===model&&x.modelVersion===version&&x.included);
+    if(!row)continue;all.push(row);
+    const a=surface(targetSurface),b=distanceBand(distance);
+    if(a&&b&&surface(official.surface)===a&&distanceBand(official.distanceFurlongs)===b)matched.push(row);
+   }catch(e){issues.push({date:s.date,race:r.race.number,reason:e.message});}
+  }
+ }
+ return {all:metrics(all),matched:metrics(matched),issues};
+}
+function metrics(rows){
+ const stat=type=>{const w=rows.flatMap(r=>r.wagers.filter(x=>x.type===type)),hits=w.filter(x=>x.hit).length,stake=w.reduce((a,x)=>a+x.cost,0),returned=w.reduce((a,x)=>a+x.returned,0);return {races:w.length,hits,rate:w.length?100*hits/w.length:null,roi:stake?100*(returned/stake-1):null,stake,returned};};
+ const win=stat('win'),exacta=stat('exacta12');return {win,exacta,conversion:win.hits?100*exacta.hits/win.hits:null};
+}
+function db(){return new Promise((resolve,reject)=>{const q=indexedDB.open('nyra-historical-archive-v1',1);q.onupgradeneeded=()=>q.result.createObjectStore('archive');q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});}
+export async function readArchive(){const d=await db();try{return await new Promise((resolve,reject)=>{const q=d.transaction('archive').objectStore('archive').get('cards');q.onsuccess=()=>resolve(q.result||[]);q.onerror=()=>reject(q.error);});}finally{d.close();}}
+export async function appendArchive(incoming){const d=await db();try{return await new Promise((resolve,reject)=>{const t=d.transaction('archive','readwrite'),s=t.objectStore('archive'),q=s.get('cards');let result;q.onsuccess=()=>{try{result=mergeArchive(q.result||[],incoming);s.put(result.cards,'cards');}catch(e){reject(e);t.abort();}};t.oncomplete=()=>resolve(result);t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||Error('Archive transaction aborted'));});}finally{d.close();}}
