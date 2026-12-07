@@ -56,10 +56,10 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 
 .compact-horses{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 .compact-horse{display:flex;align-items:center;gap:5px;min-width:0;padding:8px 5px;border:1px solid var(--line);border-radius:8px}
-.compact-number{font-weight:800;color:var(--gold);flex:none}.compact-name{font-size:12px;flex:1;min-width:0;overflow-wrap:anywhere}.compact-actions{display:flex;flex-direction:column;gap:4px;flex:none}.compact-actions button{font-size:11px;padding:6px 5px;min-height:34px}.compact-horse.scratched .compact-name{text-decoration:line-through;color:var(--muted)}
+.compact-number{font-weight:800;color:var(--gold);flex:none}.compact-name{font-size:12px;flex:1;min-width:0;overflow-wrap:anywhere}.compact-actions{display:flex;flex-direction:column;gap:4px;flex:none}.compact-actions button{font-size:11px;padding:6px 5px;min-height:34px}.compact-horse.scratched .compact-name{text-decoration:line-through;color:var(--muted)}.compact-horse.scratched{background:#252a33;border-color:#69717e}.compact-horse.scratched .compact-number{color:#aab0ba}.compact-horse.scratched button{background:#444b56;color:#fff;border:1px solid #8c95a3}.compact-horse.scratched .compact-name::after{content:" SCR";font-weight:800;text-decoration:none;display:inline-block;margin-left:3px}
 @media(max-width:1150px){.compact-horses{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:760px){.compact-horses{grid-template-columns:repeat(2,minmax(0,1fr))}}
-#raceContext .hero{display:grid;grid-template-columns:1fr;gap:8px}#raceContext .race-navigation{width:100%;order:-1}
+#raceContext .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:8px}#raceContext .race-navigation{width:auto;order:0;max-width:100%;justify-self:end}
 /* Keep selected race context below the existing app header while scrolling. */
 #raceContext{position:sticky;top:var(--app-header-height,130px);z-index:15;align-self:start;min-width:0;background:#111b2c;box-shadow:0 8px 18px #0005;border:2px solid var(--gold);padding:12px 16px;margin-bottom:14px}
 #raceContext .race-context-details{border-top:1px solid var(--line);margin-top:10px;padding-top:10px;line-height:1.4}
@@ -70,7 +70,7 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 #raceContext .race-navigation{flex:0 1 56%;min-width:0}
 #raceContext .racebar{padding-bottom:3px}
 #raceContext .racebtn{flex:0 0 40px;min-width:40px}
-@media(max-width:900px){#raceContext .hero{display:grid;gap:8px}#raceContext .race-navigation{width:100%}#raceContext h2{font-size:20px}#raceContext .badge{padding:4px 7px}#raceContext{padding:10px 12px}}
+@media(max-width:900px){#raceContext .hero{display:grid;grid-template-columns:1fr;gap:8px}#raceContext .race-navigation{width:100%;justify-self:start}#raceContext h2{font-size:20px}#raceContext .badge{padding:4px 7px}#raceContext{padding:10px 12px}}
 /* Keep coverage calculations internal; omit coverage/gap boxes from Race Day. */
 #raceday .model-evidence-note{display:none}
 
@@ -154,7 +154,7 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 <a id="nyraRaceLink" target="_blank" href="https://www.nyra.com/belmont/racing/entries/?day=2026-10-03&limit=entries&race=1"><button class="secondary" style="width:100%">Open this race on NYRA</button></a>
 <a target="_blank" href="https://www.nyra.com/belmont/racing/leaders/"><button class="secondary" style="width:100%">Open meet statistics</button></a>
 </div></div>
-</div></section>
+<div id="raceDayExplanations" class="span12" aria-label="Race Day explanatory notes"></div></div></section>
 
 <section id="pace" class="hidden"><div class="grid">
 <div class="card span12" id="hiddenWinnerComparison">
@@ -472,7 +472,7 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
 if(new URLSearchParams(location.search).get('qa')==='1')window.qaRenderHistoricalPerformance=renderHistoricalPerformance;
 function renderDashboard(){
  const target=document.getElementById('raceDayDashboard'),openDetails=[...target.querySelectorAll('details[open]')].map(el=>el.className);
- const dashboard=currentDashboard();target.innerHTML=dashboardHtml(dashboard,dashboardPaperSource);renderHistoricalPerformance(target,dashboard);
+ const dashboard=currentDashboard();target.innerHTML=dashboardHtml(dashboard,dashboardPaperSource);renderHistoricalPerformance(target,dashboard);const explanations=document.getElementById('raceDayExplanations');explanations.replaceChildren(...target.querySelectorAll('.race-day-explanation'));
  try{picksPreview.refresh();}catch(e){document.getElementById('printPicksStatus').textContent='PDF refresh failed: '+e.message+'. Print Picks again after checking the loaded card.';}
  for(const el of target.querySelectorAll('details'))el.open=openDetails.includes(el.className);
  target.querySelector('#dashboardFreeze')?.closest('.dashboard-plan-controls')?.remove();
