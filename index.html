@@ -54,6 +54,12 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 .dashboard-more,.dashboard-paper{margin-top:14px;font-size:12px}.dashboard-more summary,.dashboard-paper summary{cursor:pointer;padding:5px 0}.dashboard-paper{border-top:1px solid var(--line);padding-top:10px}.dashboard-plan-controls{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0}.dashboard-plan-controls select{width:auto;max-width:100%}.dashboard-tickets{max-width:520px}.dashboard-tickets>div{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--line)}.dashboard-footer{margin-bottom:0;line-height:1.6}
 @media(max-width:600px){.dashboard-readiness{grid-template-columns:1fr}.dashboard-heading{align-items:flex-start}.dashboard-heading .badge{white-space:nowrap}.dashboard-heading .sectiontitle{font-size:17px}.dashboard-table th:first-child{width:32%}}
 
+.compact-horses{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.compact-horse{display:flex;align-items:center;gap:5px;min-width:0;padding:8px 5px;border:1px solid var(--line);border-radius:8px}
+.compact-number{font-weight:800;color:var(--gold);flex:none}.compact-name{font-size:12px;flex:1;min-width:0;overflow-wrap:anywhere}.compact-actions{display:flex;flex-direction:column;gap:4px;flex:none}.compact-actions button{font-size:11px;padding:6px 5px;min-height:34px}.compact-horse.scratched .compact-name{text-decoration:line-through;color:var(--muted)}
+@media(max-width:1150px){.compact-horses{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:760px){.compact-horses{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#raceContext .hero{display:grid;grid-template-columns:1fr;gap:8px}#raceContext .race-navigation{width:100%;order:-1}
 /* Keep selected race context below the existing app header while scrolling. */
 #raceContext{position:sticky;top:var(--app-header-height,130px);z-index:15;align-self:start;min-width:0;background:#111b2c;box-shadow:0 8px 18px #0005;border:2px solid var(--gold);padding:12px 16px;margin-bottom:14px}
 #raceContext .race-context-details{border-top:1px solid var(--line);margin-top:10px;padding-top:10px;line-height:1.4}
@@ -131,8 +137,8 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 <div style="display:none" aria-hidden="true" class="card span12"><div class="kicker">Top Jockey/Trainer This Race</div><div id="topPairings" class="stack small"></div></div>
 <div class="card span12" style="display:none" aria-hidden="true"><h3 class="sectiontitle">J1 research comparison</h3><div class="small muted">Compare source-card annual jockey rates with the baseline. Historical improvement is unvalidated; these rankings do not authorize bets.</div><div id="j1Comparison" class="small" style="margin-top:10px"></div></div>
 <div class="card span12">
-<div class="spread"><h3 class="sectiontitle">Race handicapping grid</h3><div class="small muted" id="gridModelStatus" role="status">Brisnet RR ratings · verified PP evidence</div></div><div class="sortbar" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 12px"><span class="small muted" style="align-self:center">Sort:</span><button class="secondary sortbtn" data-sort="rr">Brisnet RR Rank ↑</button><button class="secondary sortbtn" data-sort="number">Horse # ↕</button><button class="secondary sortbtn" data-sort="ml">ML ↕</button></div>
-<div id="gridFieldStatus" class="small" role="status" aria-live="polite"></div><div style="overflow:auto;max-height:540px"><table id="horseTable"><thead><tr><th>Horse</th><th>Field status</th><th id="gridMorningLineHeader">ML</th><th>Style</th><th>Jockey</th><th>Trainer</th><th>PP J Win%</th><th>PP T Win%</th><th>PP Fig</th><th>Brisnet RR Rank</th><th>Brisnet RR Rating</th><th>Fair Odds*</th></tr></thead><tbody></tbody></table></div>
+<h3 class="sectiontitle">Race handicapping grid</h3>
+<div id="gridFieldStatus" class="small" role="status" aria-live="polite"></div><div id="horseTable" class="compact-horses" aria-label="Horse scratch and entry controls"></div>
 </div>
 
 <div style="display:none" aria-hidden="true" class="card span12"><div class="spread"><div><div class="kicker">Potentially overlooked angles</div><h3 class="sectiontitle">Things to Consider — Auto Analysis</h3></div><span class="badge gold">PP-driven</span></div>
@@ -238,8 +244,8 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 </main>
 
 <script type="module">
-import {initHistoricalResults} from "./historical-results-ui.js?v=20261207-drfv44c";
-import {buildPicksSheet,createPicksPreview} from "./print-picks.js?v=20261207-drfv44c";
+import {initHistoricalResults} from "./historical-results-ui.js?v=20261207-compact";
+import {buildPicksSheet,createPicksPreview} from "./print-picks.js?v=20261207-compact";
 import {activeRunner} from './active-field.js';
 import {correctRaceField} from "./race-field-corrections.js?v=20261124-mto";
 import {prepareRaceDayResearchFreeze} from "./pre-race-raceday-integration.js?v=20261113-status";
@@ -258,7 +264,7 @@ import {runnerStateKey} from "./card-loader.js?v=20261008-qa1";
 import {researchRace} from "./jockey-research.js?v=20261008-qa1";
 import {evidenceProfile} from "./scoring-engine.js?v=20261008-qa1";
 import {estimatedWinLine,winLineFields,winLineNote} from "./fair-odds.js?v=20261015-mix1-line1";
-import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261207-drfv44c";
+import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261207-compact";
 import {rankContenders} from "./contender-rankings.js?v=20261115-beyer";
 import {rankBrisnetModels} from "./brisnet-models.js?v=20261113-status";
 import {decodeTodayDistance} from "./finisher-drf-distance.js?v=20261018-5316";
@@ -525,7 +531,7 @@ function renderRaceInsights(){
  tapetaCard.hidden=race.surface!=='Synth';
  tapetaCard.style.display=tapetaCard.hidden?'none':'';
  const tapeta=tapetaCard.hidden?null:currentDashboard().models.find(m=>m.id==='brisTapeta');
- document.getElementById('tapetaCandidates').innerHTML=tapeta?'<b>'+escapeText(tapeta.decision)+'</b><div class="tiny muted">Validation pending · synthetic evidence: '+escapeText(tapeta.syntheticCoverage??'unavailable')+'/'+escapeText(tapeta.eligible)+'</div>'+ (tapeta.reason?'<div>'+escapeText(tapeta.reason)+'</div>':'')+tapeta.rankings.slice(0,4).map(h=>'<div>'+h.rank+'. #'+escapeText(h.n)+' '+escapeText(h.name)+'</div>').join(''):'';
+ document.getElementById('tapetaCandidates').innerHTML=tapeta?'<b>'+escapeText(tapeta.decision)+'</b><div class="tiny muted">Synthetic evidence: '+escapeText(tapeta.syntheticCoverage??'unavailable')+'/'+escapeText(tapeta.eligible)+'</div>'+ (tapeta.reason?'<div>'+escapeText(tapeta.reason)+'</div>':'')+tapeta.rankings.slice(0,4).map(h=>'<div>'+h.rank+'. #'+escapeText(h.n)+' '+escapeText(h.name)+'</div>').join(''):'';
  const nativeCard=document.getElementById('nativeModelCard');
  nativeCard.hidden=race.surface!=='Synth';
  nativeCard.style.display=nativeCard.hidden?'none':'';
@@ -626,15 +632,17 @@ document.getElementById('ppSourceView').onchange=()=>{const provider=document.ge
 document.getElementById('prepRaceSelect').onchange=e=>selectRace(+e.target.value);
 function selectRace(n){if(!activeCard.races[n])return;race=structuredClone(activeCard.races[n]);restoreRunnerEdits();renderAll();window.scrollTo({top:0,behavior:"smooth"})}
 function renderHorses(){
- const mlProvider=morningLineProvider(),mlRace=providerRace(mlProvider).race;
- document.getElementById('gridMorningLineHeader').textContent='ML ('+(mlProvider==='BRISNET'?'Brisnet':'DRF')+')';
- const grid=contenderGridRating(),entries=new Map((grid.rankings||[]).map((h,i)=>[gridRunnerKey(h),{...h,gridRank:i+1}])),provisional=grid.provisional||grid.decision!=='RATEABLE';
- document.getElementById('gridModelStatus').textContent='Brisnet RR · '+entries.size+'/'+race.horses.filter(paceEligible).length+' starters ranked'+(provisional?' · provisional / '+grid.decision:'')+(grid.reason?' · '+grid.reason:'');
- document.getElementById('gridFieldStatus').textContent='Scratched: '+([...race.horses,...scratchedGridRows()].filter(h=>h.odds==='SCR').map(h=>(h.n?'#'+h.n+' ':'')+h.name).join(', ')||'none')+'. Also eligible (not drawn in): '+(race.horses.filter(h=>['AE','ALSO_ELIGIBLE'].includes(h.entry_status)&&h.included_in_frozen_field!==true&&h.odds!=='SCR').map(h=>(h.n?'#'+h.n+' ':'')+h.name).join(', ')||'none')+'.'+' Main track only (not confirmed): '+(race.horses.filter(h=>['MTO','MAIN_TRACK_ONLY'].includes(h.entry_status)&&h.odds!=='SCR').map(h=>(h.n?'#'+h.n+' ':'')+h.name+(Number.isFinite(h.ratings?.prime_power)?' (PP '+h.ratings.prime_power.toFixed(1)+')':'')).join(', ')||'none')+'.';
- horseTable.querySelector("tbody").innerHTML=sortedGridHorses(grid).map(h=>{const entry=entries.get(gridRunnerKey(h)),displayProgram=String(h.n??'').trim()||String(entry?.n??'').trim(),label=h.odds==='SCR'?'Scratched':!paceEligible(h)?'Excluded':'Unranked';let js=h.jockey_win!=null?{win:h.jockey_win}:null,ts=h.trainer_win!=null?{win:h.trainer_win}:null;return `<tr data-program="${escapeText(h.n)}" style="${h.odds==="SCR"?"opacity:.48":""}">
-<td><span class="num">${escapeText(displayProgram||"—")}</span><span class="horse">${escapeText(h.name)}${h.entry_status&&h.entry_status!=="REGULAR"?` <span class="pill">${escapeText(h.entry_status)} ${h.included_in_frozen_field===true&&h.odds!=='SCR'?'drawn in':'excluded'}</span>`:""}</span></td><td>${h.odds==='SCR'?`<b>SCR — Scratched</b> <button type="button" data-field-action="running" data-name="${escapeText(h.name)}" data-program="${escapeText(h.n)}" data-restore="true">Confirm running</button>`:(['AE','ALSO_ELIGIBLE'].includes(h.entry_status)||(['MTO','MAIN_TRACK_ONLY'].includes(h.entry_status)&&race.surface==='Dirt'))&&h.included_in_frozen_field!==true?`<button type="button" data-field-action="running" data-name="${escapeText(h.name)}" data-program="${escapeText(h.n)}">Confirm running</button>`:`${h.field_status_evidence?.action==='running'?'AE drawn in':'Active'} <button type="button" data-field-action="scratch" data-name="${escapeText(h.name)}" data-program="${escapeText(h.n)}">Scratch</button>`}${['AE','ALSO_ELIGIBLE'].includes(h.entry_status)&&h.included_in_frozen_field!==true&&h.odds!=='SCR'?` <button type="button" data-field-action="scratch" data-name="${escapeText(h.name)}" data-program="${escapeText(h.n)}">Scratch</button>`:''}</td><td>${escapeText(morningLineForRunner(mlRace,h)||"—")}</td>
-<td><span class="pacechip ${escapeText(displayPaceStyle(h))}">${escapeText(displayPaceStyle(h))}</span></td><td>${escapeText(h.source_context?.jockey?.name||h.jockey_annual?.jockey||h.j||"—")}</td><td>${escapeText(h.source_context?.trainer?.name||h.t||"—")}</td>
-<td>${js?js.win.toFixed(1)+"%":"—"}</td><td>${ts?ts.win.toFixed(1)+"%":"—"}</td><td>${displayVal(h.ratings?.provider==="BRISNET"?h.ratings.lines?.[0]?.speed:h.last)}</td><td class="grid-contender-rank">${entry?entry.gridRank:label}</td><td><span class="score">${entry&&Number.isFinite(entry.score)?entry.score.toFixed(3):"N/A"}</span><div class="tiny muted" style="margin-top:4px">${entry?(provisional?"Provisional Brisnet RR rating":"Brisnet RR rating"):label}</div></td><td><b>${fairOddsMap()[h.n]||"—"}</b></td></tr>`}).join("");
+ const entries=new Map((contenderGridRating().rankings||[]).map(h=>[gridRunnerKey(h),h]));
+ const horses=[...race.horses,...scratchedGridRows()].map(h=>({h,n:String(h.n??'').trim()||String(entries.get(gridRunnerKey(h))?.n??'').trim()})).sort((a,b)=>a.n.localeCompare(b.n,undefined,{numeric:true}));
+ document.getElementById('gridFieldStatus').textContent='';
+ horseTable.innerHTML=horses.map(({h,n})=>{
+  const attrs=' data-name="'+escapeText(h.name)+'" data-program="'+escapeText(h.n)+'"';
+  const scratch='<button type="button" data-field-action="scratch"'+attrs+'>Scratch</button>';
+  const ae=['AE','ALSO_ELIGIBLE'].includes(h.entry_status),mto=['MTO','MAIN_TRACK_ONLY'].includes(h.entry_status);
+  const conditional=(ae||(mto&&race.surface==='Dirt'))&&h.included_in_frozen_field!==true;
+  const running='<button type="button" data-field-action="running"'+attrs+(h.odds==='SCR'?' data-restore="true"':'')+'>'+(h.odds==='SCR'?'Restore':ae?'AE In':'MTO In')+'</button>';
+  return '<div class="compact-horse'+(h.odds==='SCR'?' scratched':'')+'" data-program="'+escapeText(h.n)+'"><span class="compact-number">'+escapeText(n||'—')+'</span><span class="compact-name">'+escapeText(h.name)+'</span><span class="compact-actions">'+(h.odds==='SCR'?running:conditional?running+(ae?scratch:''):scratch)+'</span></div>';
+ }).join('');
 }
 horseTable.addEventListener('click',async event=>{
  const button=event.target.closest('button[data-field-action]');if(!button||raceUpdateBusy())return;
