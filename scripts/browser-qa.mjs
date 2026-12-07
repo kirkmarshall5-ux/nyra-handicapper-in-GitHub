@@ -710,6 +710,19 @@ for(const profile of profiles){
   assert.equal(await page.evaluate(async()=> (await (await import('./historical-archive.js')).readArchive()).filter(c=>c.snapshot.track==='QA Archive').length),120);
   console.log('Archive fixture bytes',result.bytes);
  });
+ await check('D-real-pdf-renderer-smoke',async()=>{
+  const result=await page.evaluate(async()=>{
+   const pdfjs=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs?realqa=1');
+   pdfjs.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+   const stream='0 0 0 rg 20 20 100 100 re f';
+   const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 4 0 R >>','<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream'];
+   let pdf='%PDF-1.4\n',offsets=[0];for(let i=0;i<objects.length;i++){offsets.push(pdf.length);pdf+=(i+1)+' 0 obj\n'+objects[i]+'\nendobj\n';}
+   const xref=pdf.length;pdf+='xref\n0 5\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+   const doc=await pdfjs.getDocument({data:new TextEncoder().encode(pdf)}).promise;
+   try{const p=await doc.getPage(1),v=p.getViewport({scale:1}),canvas=document.createElement('canvas');canvas.width=v.width;canvas.height=v.height;const ctx=canvas.getContext('2d');await p.render({canvasContext:ctx,viewport:v}).promise;return {pages:doc.numPages,pixel:Array.from(ctx.getImageData(50,100,1,1).data)};}finally{await doc.destroy();}
+  });
+  assert.equal(result.pages,1);assert.deepEqual(result.pixel,[0,0,0,255]);
+ });
  await check('D-history-period-controls-persist',async()=>{
   await page.locator('[data-tab="raceday"]').click();
   const select=page.getByRole('combobox',{name:'Historical performance period'});
