@@ -1,0 +1,11 @@
+import {selectHistoricalSample} from './historical-common-sample.js';
+export function compareHistoricalSamples(rows,models,mode='COMMON'){
+ const sample=selectHistoricalSample(rows,models,mode);
+ return {...sample,models:sample.models.map(m=>{
+ const ordered=[...m.rows].sort((a,b)=>a.date.localeCompare(b.date)||a.track.localeCompare(b.track)||Number(a.race)-Number(b.race));
+ let net=0,peak=0,drawdown=0,streak=0,longest=0;
+ for(const r of ordered){net+=r.returned-r.stake;peak=Math.max(peak,net);drawdown=Math.max(drawdown,peak-net);streak=r.returned<r.stake?streak+1:0;longest=Math.max(longest,streak);}
+ const winners=ordered.filter(r=>r.firstChoiceWinner).length,exactas=ordered.filter(r=>r.exactaHit).length;
+ return {...m,winners,winRate:m.races?100*winners/m.races:null,exactas,exactaRate:m.races?100*exactas/m.races:null,net:m.returned-m.stake,roi:m.stake?100*(m.returned/m.stake-1):null,maximumDrawdown:drawdown,longestLosingStreak:longest,chronology:'Approximate: date, track, race number'};
+ }),equalSpend:sample.models.every(m=>Math.abs(m.stake-sample.models[0].stake)<0.000001)};
+}
