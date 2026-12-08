@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {settleCustomWagers} from './historical-wager-simulator.js';
+import {settleCustomWagers,primePowerHybrid} from './historical-wager-simulator.js';
 import {evaluateHistoricalRace} from './historical-results.js';
 const field=[{n:'1',name:'Alpha'},{n:'2',name:'Beta'},{n:'3',name:'Gamma'}];
 const model={id:'brisResearch',model_id:'v1',available:true,decision:'RATEABLE',rankings:field};
@@ -24,4 +24,17 @@ test('missing payouts and ranks exclude rather than lose; invalid amounts reject
  assert.equal(x.included,false);assert.equal(x.stake,0);assert.equal(x.returned,0);
  }
  for(const win of [-1,NaN,0.001,0])assert.throws(()=>settleCustomWagers(r,o,model,{win}));
+});
+
+test('hybrid excludes anchor and existing companion, missing PP is unavailable',()=>{
+ const pp={...model,id:'primePower',decision:'REFERENCE',rankings:[field[0],field[1],field[2]]};
+ const race={...r,models:[model,pp]};
+ const c={win:2,exacta:1};
+ const hybrid=primePowerHybrid(race,model,c);
+ assert.equal(hybrid.available,true);
+ assert.deepEqual(hybrid.config.tickets,[[1,2],[1,3]]);
+ assert.equal(settleCustomWagers(race,o,model,hybrid.config).returned,20);
+ assert.deepEqual(primePowerHybrid(race,model,c,{includeSecond:false}).config.tickets,[[1,2]]);
+ assert.equal(primePowerHybrid(r,model,c).available,false);
+ assert.equal(primePowerHybrid({...race,models:[model,{...pp,available:false}]},model,c).available,false);
 });
