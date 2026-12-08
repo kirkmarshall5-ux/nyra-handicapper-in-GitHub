@@ -2,6 +2,7 @@
 import {importHistoricalSnapshot,evaluateHistoricalRace} from './historical-results.js?v=20261207-adaptive';
 const canonical=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const key=(...v)=>JSON.stringify(v);
+const timingRank=t=>Number.isFinite(Date.parse(t?.utc))?(t.verified===true?2:t.inferred===true?1:0):0;
 // Normalize only explicitly recognized distance units; preserve unknown notation.
 export function distanceIdentity(value){
  const raw=String(value??'').trim().toUpperCase();
@@ -53,19 +54,23 @@ export function settleEvidence(existing,incoming=[],strategy='WIN_EXACTA'){
  for(const card of evidence.records)for(const race of card.snapshot.races){
   const k=key(card.snapshot.track,card.snapshot.date,Number(race.race.number));
   if(blocked.has(k))continue;
-  if(!races.has(k))races.set(k,{race,models:new Map(),official:null});
+  if(!races.has(k))races.set(k,{race,models:new Map(),official:null,inferredTimes:new Set()});
   const entry=races.get(k);
   for(const m of race.models)if(m.available&&m.model_id&&m.rankings.length){
    const mk=key(m.id,m.model_id);
    if(!entry.models.has(mk))entry.models.set(mk,{model:m,race});
   }
   const o=card.officials[race.race.number];
-  if(o?.verified&&(!entry.official||(!entry.official.actualPostTime?.verified&&o.actualPostTime?.verified)))entry.official=o;
+  if(o?.verified){
+   const rank=timingRank(o.actualPostTime);
+   if(rank===1)entry.inferredTimes.add(new Date(o.actualPostTime.utc).toISOString());
+   if(!entry.official||rank>timingRank(entry.official.actualPostTime))entry.official=o;
+  }
  }
  for(const [k,entry] of races){
   if(!entry.official){issues.push({race:k,reason:'Verified official result unavailable'});continue;}
   for(const {model:m,race} of entry.models.values()){
-   try{rows.push(...evaluateHistoricalRace({...race,models:[m]},distanceIdentity(entry.official.distance)===distanceIdentity(race.race.distance)?{...entry.official,distance:race.race.distance}:entry.official,strategy).map(row=>({...row,actualPostTime:entry.official.actualPostTime??null})));}
+   try{rows.push(...evaluateHistoricalRace({...race,models:[m]},distanceIdentity(entry.official.distance)===distanceIdentity(race.race.distance)?{...entry.official,distance:race.race.distance}:entry.official,strategy).map(row=>({...row,actualPostTime:timingRank(entry.official.actualPostTime)===1&&entry.inferredTimes.size>1?{verified:false,inferred:false,reason:'Conflicting inferred times'}:entry.official.actualPostTime??null})));}
    catch(e){issues.push({race:k,model:m.id,version:m.model_id,reason:e.message});}
   }
  }
