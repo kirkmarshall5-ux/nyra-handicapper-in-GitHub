@@ -122,3 +122,15 @@ test('contradictory verified actual times quarantine rather than overwrite',()=>
  b.officials[1].actualPostTime={verified:true,utc:'2026-11-01T19:00:00Z'};
  const z=settleEvidence([a,b]);assert.equal(z.quarantinedRaces,1);assert.equal(z.rows.length,0);assert.equal(z.conflicts[0].type,'ACTUAL_POST_TIME');
 });
+
+test('provider-specific mandatory PASS context is independent of import order',()=>{
+ const a=verified(),b=verified('drfV44c');
+ b.snapshot.races[0].race.unsupported=true;
+ for(const records of [[a,b],[b,a]]){
+  const z=settleEvidence(records);
+  assert.equal(z.conflicts.length,0);
+  assert.equal(z.rows.length,2);
+  assert.equal(z.rows.find(r=>r.model==='brisResearch').included,true);
+  assert.equal(z.rows.find(r=>r.model==='drfV44c').included,false);
+ }
+});
