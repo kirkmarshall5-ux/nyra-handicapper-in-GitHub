@@ -28,7 +28,11 @@ try{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(base+'historical-comparison.html');
  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Archive empty'));
- await page.evaluate(async backup=>{await (await import('/historical-evidence-storage.js')).importEvidenceData(backup);},backup);
+ const comparisonBackup=structuredClone(backup);
+ const c=comparisonBackup.records[0],r=c.snapshot.races[0];
+ r.models=['brisResearch','primePower'].map(id=>({id,model_id:'test-v1',available:true,decision:'RATEABLE',rankings:structuredClone(r.field)}));
+ c.officials[1]={track:r.race.track,date:r.race.date,race:1,surface:r.race.surface,distance:r.race.distance,field:structuredClone(r.field),finish:['1','2'],win2:8,place2:{1:4,2:3},exactaPay:12,exactaBase:1,verified:true,sourceRef:'browser-fixture.pdf'};
+ await page.evaluate(async backup=>{await (await import('/historical-evidence-storage.js')).importEvidenceData(backup);},comparisonBackup);
  await page.locator('#reload').click();
  await page.waitForFunction(()=>document.querySelector('#results').rows.length>1);
  const expected=await page.evaluate(async()=>{
@@ -37,12 +41,13 @@ try{
  const s=(await import('/historical-comparison.js')).historicalComparison(records,models);
  return s.models.map(m=>m.roi===null?'—':m.roi.toFixed(2)+'%');
  });
+ assert.deepEqual(expected,['300.00%','300.00%']);
  assert.deepEqual(await page.locator('#results tr').filter({has:page.getByRole('rowheader',{name:'ROI',exact:true})}).locator('td').allTextContents(),expected);
  await page.locator('#mode').selectOption('ALL');await page.locator('#strategy').selectOption('WIN_PLACE');await page.locator('#compare').click();
  assert.match(await page.locator('#coverage').innerText(),/matching races/);
  await page.locator('#from').fill('2099-01-01');await page.locator('#compare').click();
  assert.match(await page.locator('#coverage').innerText(),/^0 matching races/);
- assert.deepEqual(await page.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData()),backup);
+ assert.deepEqual(await page.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData()),comparisonBackup);
  assert.deepEqual(errors,[]);await comparison.close();
  console.log('PASS: comparison controls, ROI display, empty filter and archive immutability at tablet viewport');
  const realistic=await q.evaluate(async()=>{
