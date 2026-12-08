@@ -64,3 +64,13 @@ test('an explicit disqualification reorders the official field before payout rec
 });
 
 test('automatic chart intake permits missing unused payouts but selected strategy still requires them',()=>{const noPlace=parseEquibaseResults(chart({place:false}));assert.deepEqual(noPlace.pending,[]);assert.deepEqual(matchEquibaseResults(snapshot,noPlace,'WIN_EXACTA').pending,[]);const saved=matchEquibaseResults(snapshot,noPlace,'WIN_PLACE');assert.deepEqual(saved.pending,[]);assert.equal(evaluateHistoricalCard(snapshot,saved.officials,'WIN_PLACE').pending.length,1);assert.deepEqual(evaluateHistoricalCard(snapshot,saved.officials,'WIN_EXACTA').pending,[]);const pages=chart();pages[0].items=pages[0].items.filter(i=>!['$2.00 Exacta','1-2','30.00'].includes(i.str));const noExacta=parseEquibaseResults(pages);assert.deepEqual(noExacta.pending,[]);assert.deepEqual(matchEquibaseResults(snapshot,noExacta,'WIN_PLACE').pending,[]);const saved2=matchEquibaseResults(snapshot,noExacta,'WIN_EXACTA');assert.deepEqual(saved2.pending,[]);assert.equal(evaluateHistoricalCard(snapshot,saved2.officials,'WIN_EXACTA').pending.length,1);assert.deepEqual(evaluateHistoricalCard(snapshot,saved2.officials,'WIN_PLACE').pending,[]);});
+
+test('chart importer retains explicit, ambiguous and missing off times without affecting payouts',()=>{
+ for(const [extra,verified,utc] of [['Off at: 5:57 PM Start: Good',true,'2024-08-31T21:57:00.000Z'],['Off at: 5:57 Start: Good',false,undefined],['',false,undefined]]){
+  const p=parseEquibaseResults(chart({track:'Turfway Park',extra}),{sourceRef:'timing.pdf'});
+  assert.deepEqual(p.pending,[]);
+  const o=p.races[0];assert.equal(o.actualPostTime.verified,verified);assert.equal(o.actualPostTime.utc,utc);
+  assert.equal(o.actualPostTime.sourceRef,'timing.pdf');assert.equal(o.win2,8);assert.equal(o.exactaPay,30);
+  if(extra&&!verified)assert.equal(o.actualPostTime.raw,'5:57');
+ }
+});
