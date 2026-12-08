@@ -18,3 +18,11 @@ assert.deepEqual(again.rows,original.rows);
 assert.equal(again.records.length,e.records.length);
 const included=original.rows.filter(r=>r.included);
 console.log(JSON.stringify({inventory:evidenceInventory(e.records),settledModelRows:included.length,stake:included.reduce((s,r)=>s+r.stake,0),returned:included.reduce((s,r)=>s+r.returned,0),quarantinedRaces:original.quarantinedRaces,issues:original.issues,conflicts:e.conflicts},null,2));
+
+for(const strategy of ['WIN_EXACTA','WIN_PLACE_EXACTA','WIN_PLACE']){
+ const forward=settleEvidence(cards,[],strategy),reverse=settleEvidence([...cards].reverse(),[],strategy);
+ const project=z=>z.rows.map(r=>({key:JSON.stringify([r.track,r.date,Number(r.race),r.model,r.modelVersion]),included:r.included,stake:r.stake,returned:r.returned,wagers:r.wagers,firstChoiceWinner:r.firstChoiceWinner})).sort((a,b)=>a.key.localeCompare(b.key));
+ assert.deepEqual(project(forward),project(reverse),'Import order changes settlement: '+strategy);
+ const rows=project(forward);assert.equal(new Set(rows.map(r=>r.key)).size,rows.length);
+ console.log(JSON.stringify({strategy,included:rows.filter(r=>r.included).length,excluded:rows.filter(r=>!r.included).length,stake:rows.reduce((s,r)=>s+r.stake,0),returned:rows.reduce((s,r)=>s+r.returned,0),quarantined:forward.quarantinedRaces,issues:forward.issues.length}));
+}
