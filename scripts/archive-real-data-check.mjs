@@ -1,0 +1,20 @@
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import {mergeEvidence,settleEvidence,exportEvidence,restoreEvidence} from '../historical-archive-evidence.js';
+import {evidenceInventory} from '../historical-evidence-inventory.js';
+const paths=process.argv.slice(2);
+if(!paths.length)throw Error('Supply historical batch JSON files locally');
+const cards=[];
+for(const path of paths){
+ const b=JSON.parse(await readFile(path,'utf8'));
+ const rows=b.cards??b.records??(b.snapshot?[b]:null);
+ if(!Array.isArray(rows))throw Error('Unsupported batch: '+path);
+ cards.push(...rows);
+}
+const e=mergeEvidence([],cards),backup=JSON.parse(JSON.stringify(exportEvidence(e.records))),restored=restoreEvidence([],backup);
+assert.deepEqual(restored,e);
+const original=settleEvidence(e.records),again=settleEvidence(restored.records,cards);
+assert.deepEqual(again.rows,original.rows);
+assert.equal(again.records.length,e.records.length);
+const included=original.rows.filter(r=>r.included);
+console.log(JSON.stringify({inventory:evidenceInventory(e.records),settledModelRows:included.length,stake:included.reduce((s,r)=>s+r.stake,0),returned:included.reduce((s,r)=>s+r.returned,0),quarantinedRaces:original.quarantinedRaces,issues:original.issues,conflicts:e.conflicts},null,2));
