@@ -55,34 +55,20 @@ try{
  for(const amount of [1,2,5]){
   for(const id of ['win','place','exacta'])await page.locator('#'+id).fill(String(amount));
   await page.locator('#compare').click();
-  assert.deepEqual(await metric('Stake'),Array(2).fill('
- console.log('PASS: comparison controls, ROI display, empty filter and archive immutability at tablet viewport');
- const realistic=await q.evaluate(async()=>{
- const m=await import('/historical-evidence-storage.js');
- const cards=Array.from({length:250},(_,i)=>{
- const date=new Date(Date.UTC(2021,0,1+i)).toISOString().slice(0,10);
- const field=Array.from({length:12},(_,j)=>({n:String(j+1),name:'Horse '+(j+1)}));
- const races=Array.from({length:9},(_,j)=>({race:{track:'Capacity Test',date,number:j+1,surface:'Dirt',distance:'6F'},field,models:['brisResearch','brisContender','drfV44c','primePower','morningLine'].map(id=>({id,model_id:'test-v1',available:true,decision:'RATEABLE',rankings:field.map((h,k)=>({...h,rank:k+1,score:100-k}))}))}));
- return {snapshot:{schema:'nyra-historical-results-v1',kind:'RETROSPECTIVE',track:'Capacity Test',date,capturedAt:date+'T23:00:00Z',races},officials:{}};
- });
- await m.appendEvidence(cards);const b=await m.downloadEvidenceData();return {count:b.records.length,bytes:new TextEncoder().encode(JSON.stringify(b)).length};
- });
- assert.equal(realistic.count,251);await q.reload();await q.waitForFunction(()=>document.querySelector('#inventory').children.length>0);
- const count=await q.evaluate(async()=> (await (await import('/historical-evidence-storage.js')).readEvidence()).length);assert.equal(count,251);
- console.log('PASS: realistic full-field browser storage',realistic);
- console.log('PASS: migration, reload, actual download, clean restore, duplicate import, malformed import, restored record equality');
-}finally{await browser.close();}
-+(4*amount).toFixed(2)));
+  assert.deepEqual(await metric('Stake'),Array(2).fill(String.fromCharCode(36)+(4*amount).toFixed(2)));
   assert.deepEqual(await metric('ROI'),['350.00%','350.00%']);
  }
+ assert.deepEqual(await metric('Normalized return'),Array(2).fill(String.fromCharCode(36)+'450.00'));
+ await page.locator('#saveName').fill('Test strategy');await page.locator('#saveStrategy').click();
  await page.locator('#strategy').selectOption('none');await page.locator('#compare').click();
- assert.deepEqual(await metric('Stake'),['$10.00','$10.00']);
+ assert.deepEqual(await metric('Stake'),Array(2).fill(String.fromCharCode(36)+'10.00'));
+ await page.locator('#restoreStrategy').click();assert.equal(await page.locator('#strategy').inputValue(),'box');
  await page.locator('#win').fill('-1');await page.locator('#compare').click();
  assert.match(await page.locator('#coverage').innerText(),/valid nonnegative/);
  await page.locator('#win').fill('2');await page.locator('#from').fill('2099-01-01');await page.locator('#compare').click();
  assert.match(await page.locator('#coverage').innerText(),/^0 matching races/);
  assert.deepEqual(await page.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData()),comparisonBackup);
- console.log('PASS: simulator stake scaling, win/place controls, invalid amounts, empty filter and archive immutability');
+ console.log('PASS: simulator scaling, saved strategies, normalized returns and archive immutability');
  assert.deepEqual(errors,[]);await comparison.close();
  console.log('PASS: comparison controls, ROI display, empty filter and archive immutability at tablet viewport');
  const realistic=await q.evaluate(async()=>{
