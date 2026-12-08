@@ -26,7 +26,7 @@ export function mergeEvidence(existing,incoming){
    else fields.set(k,field);
    for(const m of race.models){
     if(!m.available||!m.model_id||!m.rankings.length)continue;
-    const mk=key(k,m.id,m.model_id),v=canonical(m.rankings);
+    const mk=key(k,m.id,m.model_id),v=canonical({rankings:m.rankings,decision:m.decision,unrated:m.unrated??[],coverage:m.coverage??null,mandatoryPass:race.race.unsupported===true||race.race.conditions?.unsupported===true});
     if(models.has(mk)&&models.get(mk)!==v)conflicts.push({race:k,type:'MODEL_RANKINGS',model:m.id,version:m.model_id});
     else models.set(mk,v);
    }
