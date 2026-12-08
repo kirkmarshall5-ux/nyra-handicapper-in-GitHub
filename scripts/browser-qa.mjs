@@ -769,6 +769,25 @@ for(const profile of profiles){
   assert.equal(await select.inputValue(),'custom');await select.selectOption('all');
   assert.ok(await page.locator('#raceDayDashboard .model-angle').count()>0);
  });
+ await check('D-historical-win-leader',async()=>{
+  const result=await page.evaluate(async()=>{
+   const m=await import('./historical-archive.js'),source=(await m.readArchive()).filter(c=>c.snapshot.track==='QA Archive');
+   const field=source[0].snapshot.races[0].field;
+   const models=['brisResearch','brisContender'].map(id=>({id,label:id,model_id:'qa-v1',available:true,decision:'RATEABLE',rankings:field.map((h,k)=>({...h,rank:k+1}))}));
+   const cards=source.slice(0,12).map(c=>({...c,snapshot:{...c.snapshot,races:c.snapshot.races.map(r=>({...r,models:models.map(x=>({...x,rankings:x.id==='brisResearch'?[...x.rankings].reverse().map((h,k)=>({...h,rank:k+1})):x.rankings}))}))},officials:Object.fromEntries(Object.entries(c.officials).map(([k,v])=>[k,{...v,surface:'Synthetic'}]))}));
+   const d={race:{track:'QA Archive',date:'2025-05-01',surface:'Synth',distance_furlongs:6},models,field,demonstration:false};
+   const render=(data,override={})=>{const target=document.createElement('div');target.innerHTML='<div class="dashboard-readiness">'+models.map(x=>'<div><b>'+x.label+'</b></div>').join('')+'</div><section aria-label="PP60-D15 wagering strategy">Existing wager</section>';window.qaRenderHistoricalPerformance(target,{...d,...override},data,{mode:'all'});const p=target.querySelector('[aria-label="Historical Win Leader"]');return {text:p.textContent,existing:target.querySelector('[aria-label="PP60-D15 wagering strategy"]').textContent};};
+   return {full:render(cards),small:render(cards.slice(0,2)),empty:render([]),fts:render(cards,{has_fts:true}),incomplete:render(cards,{field:[...field,{n:'3',name:'Gamma'}]})};
+  });
+  assert.match(result.full.text,/brisContender — #1/);
+  assert.match(result.full.text,/12 qualifying racing days/);
+  assert.doesNotMatch(result.full.text,/small sample/);
+  assert.match(result.small.text,/small sample/);
+  assert.match(result.empty.text,/No qualifying historical results/);
+  assert.match(result.fts.text,/not eligible/);
+  assert.match(result.incomplete.text,/No qualifying historical results/);
+  assert.equal(result.full.existing,'Existing wager');
+ });
  await check('D30-DRF-Late150-displayed-order',async()=>{
   const saved=await page.evaluate(async()=>{const m=await import('./dual-pp-cards.js');return {cards:await m.readProviderCards(),session:await m.readProviderSession()};});
   try{
