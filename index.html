@@ -49,7 +49,7 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 /* Dashboard styles stay scoped so existing model panels retain their layout. */
 #raceDayDashboard{min-width:0;border-top:3px solid var(--gold)}
 .dashboard-heading{display:flex;justify-content:space-between;gap:12px;align-items:center}.dashboard-heading .sectiontitle{margin:5px 0 14px}
-.dashboard-readiness{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.dashboard-readiness>div{border-left:2px solid var(--line);padding-left:10px;font-size:12px}.dashboard-readiness span{display:block;color:var(--muted);margin-top:5px;line-height:1.5}
+.dashboard-readiness{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.dashboard-readiness>div{border:1px solid #fff;border-radius:8px;padding:8px 10px;font-size:12px}.dashboard-readiness span{display:block;color:var(--muted);margin-top:5px;line-height:1.5}
 .dashboard-scroll{overflow-x:auto}.dashboard-table{min-width:680px;table-layout:fixed}.dashboard-table th{position:static;background:transparent;text-transform:none;letter-spacing:0;white-space:normal}.dashboard-table th:first-child{width:36%}.dashboard-table th:not(:first-child),.dashboard-table td{text-align:center;font-variant-numeric:tabular-nums}.dashboard-table tbody th{font-size:13px;color:var(--text);overflow-wrap:anywhere}
 .dashboard-more,.dashboard-paper{margin-top:14px;font-size:12px}.dashboard-more summary,.dashboard-paper summary{cursor:pointer;padding:5px 0}.dashboard-paper{border-top:1px solid var(--line);padding-top:10px}.dashboard-plan-controls{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0}.dashboard-plan-controls select{width:auto;max-width:100%}.dashboard-tickets{max-width:520px}.dashboard-tickets>div{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--line)}.dashboard-footer{margin-bottom:0;line-height:1.6}
 @media(max-width:600px){.dashboard-readiness{grid-template-columns:1fr}.dashboard-heading{align-items:flex-start}.dashboard-heading .badge{white-space:nowrap}.dashboard-heading .sectiontitle{font-size:17px}.dashboard-table th:first-child{width:32%}}
@@ -79,10 +79,10 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 .dashboard-table thead .model-rr{border-top:1px solid rgba(240,194,83,.45);color:var(--gold);font-weight:800;font-size:12px}
 .dashboard-table tbody td.model-rr{font-size:15px;font-weight:750;color:#f3dfaa}
 .dashboard-table tbody tr:last-child td.model-rr{border-bottom:1px solid rgba(240,194,83,.45)}
-.dashboard-readiness>.model-rr-summary{border:1px solid rgba(240,194,83,.4);border-radius:8px;background:rgba(240,194,83,.04);padding:8px 10px}
+.dashboard-readiness>.model-rr-summary{border:3px solid var(--gold);border-radius:8px;background:rgba(240,194,83,.04);padding:8px 10px}
 .dashboard-readiness>.model-rr-summary>b{color:#f3dfaa}
 .fts-research-cell{display:grid;gap:3px;min-width:205px;white-space:normal;text-align:left;font-size:12px}.fts-research-cell b{font-size:13px}
-.historical-performance{border-top:1px solid var(--line);margin-top:6px;padding-top:5px;display:grid;gap:2px}.historical-performance small{font-size:11px;line-height:1.3;overflow-wrap:anywhere}.history-group{display:grid;gap:2px}.history-period{color:#b8d8fa}.history-race{color:#f3e6c9}.history-race .history-group-title{color:#f5cb72;font-weight:800}.dashboard-readiness .history-group small>span{display:inline;color:inherit;margin:0;line-height:inherit}.history-leader{font-weight:800;text-decoration:underline;text-underline-offset:2px}
+.dashboard-readiness .archive-win-rate{float:right;margin:0 0 4px 8px;color:var(--text);font-size:13px;font-weight:800;line-height:1.2}.dashboard-readiness .archive-win-rate small{display:block;text-align:right;font-size:11px;font-weight:600;margin-top:3px}.historical-performance{clear:both;border-top:1px solid var(--line);margin-top:6px;padding-top:5px;display:grid;gap:2px}.historical-performance small{font-size:11px;line-height:1.3;overflow-wrap:anywhere}.history-group{display:grid;gap:2px}.history-period{color:#b8d8fa}.history-race{color:#f3e6c9}.history-race .history-group-title{color:#f5cb72;font-weight:800}.dashboard-readiness .history-group small>span{display:inline;color:inherit;margin:0;line-height:inherit}.history-leader{font-weight:800;text-decoration:underline;text-underline-offset:2px}
 .model-angle{display:inline!important;font-size:10px;font-weight:400;font-style:italic;margin-left:6px;color:var(--muted);white-space:normal}
 </style>
 </head>
@@ -459,13 +459,15 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
   if(!box)continue;
   const displayNames={brisResearch:'Brisnet RR',brisContender:'Contender',brisTapeta:'RR-Tapeta'};
   const angles={brisResearch:'Recent Speed & Finish',brisAdaptive:'Surface & Distance Adaptation',brisContender:'Overall Contender Strength',brisTapeta:'Synthetic Pace & Finish',brisTapetaNative:'Synthetic Form & Suitability',drfV44c:'Independent Speed & Form',primePower:'Overall Ability Rating',morningLine:'Expected Betting Support'};
+  const overall=historicalArchiveError?null:archivePerformance(archiveCards,{model:m.id,version:m.model_id}).all.win;
+  const rateBadge=document.createElement('span');rateBadge.className='archive-win-rate';rateBadge.textContent=overall?.races?overall.rate.toFixed(1)+'%':'—';rateBadge.title=overall?.races?'Entire archive · '+overall.hits+'/'+overall.races+' wins · current model version · includes dates after selected race; display only':'No qualifying archive-wide history';rateBadge.setAttribute('aria-label','Entire archive win rate '+rateBadge.textContent);const roiBadge=document.createElement('small');roiBadge.textContent=overall?.races?'ROI '+(overall.roi>0?'+':'')+overall.roi.toFixed(1)+'%':'ROI —';roiBadge.style.color=overall?.races?(overall.roi>0?'var(--good)':overall.roi<0?'var(--bad)':'var(--muted)'):'var(--muted)';rateBadge.append(roiBadge);box.prepend(rateBadge);
   const heading=box.querySelector('b');
   if(heading&&angles[m.id]){heading.textContent=displayNames[m.id]||m.label;const angle=document.createElement('small');angle.className='model-angle';angle.textContent=angles[m.id];heading.append(angle);}
   const section=add(box,'div','');section.className='historical-performance';
   if(historicalArchiveError||periodError||!cutoff||!track||d.demonstration){add(section,'small',historicalArchiveError||periodError||'No history');continue;}
   const p=archivePerformance(archiveCards,{track,model:m.id,version:m.model_id,surface:d.race.surface,distance,from,to});
   if(['brisResearch','brisAdaptive','brisContender','brisTapeta','brisTapetaNative','drfV44c','primePower','morningLine'].includes(m.id)&&m.available&&m.rankings?.length===d.field?.length&&new Set(m.rankings.map(h=>String(h.n))).size===d.field.length&&m.rankings.every(h=>d.field.some(f=>String(f.n)===String(h.n)))&&p.matched.win.races)winCandidates.push({m,stats:p.matched});
-  for(const [scope,label,stats] of [['period',track+' · Selected period',p.all],['race',d.race.surface+' · '+(distanceBand(distance)||'unknown distance'),p.matched]]){
+  for(const [scope,label,stats] of [['period',track+' · Selected period',p.all],['race',d.race.surface+' · '+(distanceBand(distance)==='short'?'sprint':distanceBand(distance)||'unknown distance'),p.matched]]){
    const group=add(section,'div','');group.className='history-group history-'+scope;
    const title=add(group,'small',label+(stats.win.races>0&&stats.win.races<20?' · small sample':''));title.className='history-group-title';
    for(const [kind,name,v] of [['win','Win',stats.win],['exacta','Exacta',stats.exacta]]){
@@ -487,7 +489,7 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
   wager.before(pair);pair.append(wager);
   const panel=add(pair,'section','');panel.className='note';panel.style.marginTop='12px';panel.setAttribute('aria-label','Historical Win Leader');
   add(panel,'h3','Historical Win Leader').className='sectiontitle';
-  add(panel,'p',track+' · '+d.race.surface+' · '+(distanceBand(distance)||'unknown distance')).className='tiny muted';
+  add(panel,'p',track+' · '+d.race.surface+' · '+(distanceBand(distance)==='short'?'sprint':distanceBand(distance)||'unknown distance')).className='tiny muted';
   const eligible=!d.demonstration&&!d.race.cancelled&&!d.has_fts&&!/steeple/i.test(d.race.surface||'')&&!['MISMATCH','UNVERIFIED_ROSTER'].includes(d.starter_audit?.status);
   winCandidates.sort((a,b)=>b.stats.win.rate-a.stats.win.rate||b.stats.win.roi-a.stats.win.roi||b.stats.days-a.stats.days||a.m.id.localeCompare(b.m.id));
   const best=winCandidates[0];
