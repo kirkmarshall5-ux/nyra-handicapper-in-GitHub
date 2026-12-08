@@ -24,3 +24,11 @@ test('filter and strategy changes do not mutate original evidence',()=>{
  for(const strategy of ['WIN_EXACTA','WIN_PLACE_EXACTA','WIN_PLACE'])historicalComparison(cards,models,{strategy});
  assert.deepEqual(cards,before);
 });
+
+test('every filtered race is accounted for in each selected model',()=>{
+ for(const mode of ['COMMON','ALL']){
+ const s=historicalComparison(cards,models,{mode});
+ for(const m of s.models)assert.equal(m.races+m.excluded.length,s.matchingRaces);
+ assert.ok(s.models.every(m=>m.excluded.some(e=>e.race[1]==='2026-11-04')));
+ }
+});
