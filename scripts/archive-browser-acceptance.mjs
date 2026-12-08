@@ -23,5 +23,18 @@ try{
  await upload(Buffer.from('{broken'));assert.match(await q.locator('#status').innerText(),/Error:/);assert.equal(await q.locator('#inventory').innerText(),before);
  await q.reload();await q.waitForFunction(()=>document.querySelector('#inventory').children.length>0);assert.equal(await q.locator('#inventory').innerText(),before);
  const restored=await q.evaluate(async()=>{const m=await import('/historical-evidence-storage.js');return m.downloadEvidenceData();});assert.deepEqual(restored,backup);
+ const realistic=await q.evaluate(async()=>{
+ const m=await import('/historical-evidence-storage.js');
+ const cards=Array.from({length:250},(_,i)=>{
+ const date=new Date(Date.UTC(2021,0,1+i)).toISOString().slice(0,10);
+ const field=Array.from({length:12},(_,j)=>({n:String(j+1),name:'Horse '+(j+1)}));
+ const races=Array.from({length:9},(_,j)=>({race:{track:'Capacity Test',date,number:j+1,surface:'Dirt',distance:'6F'},field,models:['brisResearch','brisContender','drfV44c','primePower','morningLine'].map(id=>({id,model_id:'test-v1',available:true,decision:'RATEABLE',rankings:field.map((h,k)=>({...h,rank:k+1,score:100-k}))}))}));
+ return {snapshot:{schema:'nyra-historical-results-v1',kind:'RETROSPECTIVE',track:'Capacity Test',date,capturedAt:date+'T23:00:00Z',races},officials:{}};
+ });
+ await m.appendEvidence(cards);const b=await m.downloadEvidenceData();return {count:b.records.length,bytes:new TextEncoder().encode(JSON.stringify(b)).length};
+ });
+ assert.equal(realistic.count,251);await q.reload();await q.waitForFunction(()=>document.querySelector('#inventory').children.length>0);
+ const count=await q.evaluate(async()=> (await (await import('/historical-evidence-storage.js')).readEvidence()).length);assert.equal(count,251);
+ console.log('PASS: realistic full-field browser storage',realistic);
  console.log('PASS: migration, reload, actual download, clean restore, duplicate import, malformed import, restored record equality');
 }finally{await browser.close();}
