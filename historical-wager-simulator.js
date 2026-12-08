@@ -1,7 +1,7 @@
 import {verifyOfficial} from './historical-results.js';
 import {paperEligibility} from './paper-results.js';
 const cents=x=>Math.round(x*100)/100;
-const program=h=>String(h?.n??'').trim();
+const program=h=>String(h?.n??h?.program??'').trim();
 export function settleCustomWagers(r,official,model,config){
  const {win=0,place=0,exacta=0,tickets=[]}=config;
  for(const x of [win,place,exacta])if(!Number.isFinite(x)||x<0||cents(x)!==x)throw Error('Invalid wager amount');
@@ -24,4 +24,14 @@ export function settleCustomWagers(r,official,model,config){
  for(const [a,b] of pairs.values())add('exacta',exacta,a===winner&&b===second,official.exactaPay*exacta/official.exactaBase,[a,b]);
  const stake=cents(wagers.reduce((s,w)=>s+w.cost,0)),returned=cents(wagers.reduce((s,w)=>s+w.returned,0));
  return {included:true,stake,returned,net:cents(returned-stake),roi:100*(returned/stake-1),firstChoiceWinner:first===winner,exactaHit:wagers.some(w=>w.type==='exacta'&&w.hit),wagers,theoreticalScaling:true};
+}
+
+export function primePowerHybrid(r,model,config,{includeSecond=true}={}){
+ const pp=r.models.find(m=>m.id==='primePower');
+ if(!pp||!paperEligibility(pp,r.field,r.race).included)return {available:false,reason:'Complete Prime Power reference unavailable'};
+ const ranks=model.rankings.map(program),excluded=new Set(ranks.slice(0,includeSecond?2:1));
+ const extra=pp.rankings.find(h=>!excluded.has(program(h)));
+ const rank=extra?ranks.indexOf(program(extra))+1:0;
+ if(!rank)return {available:false,reason:'Distinct Prime Power companion unavailable'};
+ return {available:true,config:{...config,tickets:[...(includeSecond?[[1,2]]:[]),[1,rank]]}};
 }
