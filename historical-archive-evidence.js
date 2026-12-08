@@ -49,7 +49,7 @@ export function mergeEvidence(existing,incoming){
 }
 
  // Conservative research projection: quarantine any disputed race, settle each model/version once.
-export function settleEvidence(existing,incoming=[],strategy='WIN_EXACTA'){
+export function settleEvidence(existing,incoming=[],strategy='WIN_EXACTA',customSettlement=null){
  const evidence=mergeEvidence(existing,incoming),blocked=new Set(evidence.conflicts.map(c=>c.race)),races=new Map(),rows=[],issues=[];
  for(const card of evidence.records)for(const race of card.snapshot.races){
   const k=key(card.snapshot.track,card.snapshot.date,Number(race.race.number));
@@ -70,7 +70,9 @@ export function settleEvidence(existing,incoming=[],strategy='WIN_EXACTA'){
  for(const [k,entry] of races){
   if(!entry.official){issues.push({race:k,reason:'Verified official result unavailable'});continue;}
   for(const {model:m,race} of entry.models.values()){
-   try{rows.push(...evaluateHistoricalRace({...race,models:[m]},distanceIdentity(entry.official.distance)===distanceIdentity(race.race.distance)?{...entry.official,distance:race.race.distance}:entry.official,strategy).map(row=>({...row,actualPostTime:timingRank(entry.official.actualPostTime)===1&&entry.inferredTimes.size>1?{verified:false,inferred:false,reason:'Conflicting inferred times'}:entry.official.actualPostTime??null})));}
+   try{const official=distanceIdentity(entry.official.distance)===distanceIdentity(race.race.distance)?{...entry.official,distance:race.race.distance}:entry.official;
+   const settled=customSettlement?[{track:race.race.track,date:race.race.date,race:Number(race.race.number),model:m.id,modelVersion:m.model_id,...customSettlement(race,official,m)}]:evaluateHistoricalRace({...race,models:[m]},official,strategy);
+   rows.push(...settled.map(row=>({...row,actualPostTime:timingRank(entry.official.actualPostTime)===1&&entry.inferredTimes.size>1?{verified:false,inferred:false,reason:'Conflicting inferred times'}:entry.official.actualPostTime??null})));}
    catch(e){issues.push({race:k,model:m.id,version:m.model_id,reason:e.message});}
   }
  }
