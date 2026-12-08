@@ -1,8 +1,8 @@
 import {settleEvidence,distanceIdentity} from './historical-archive-evidence.js';
 import {compareHistoricalSamples} from './historical-sample-metrics.js';
 const key=(track,date,race)=>JSON.stringify([track,date,Number(race)]);
-export function historicalComparison(records,models,{mode='COMMON',strategy='WIN_PLACE_EXACTA',track='',surface='',distance='',from='',to=''}={}){
- const settled=settleEvidence(records,[],strategy);
+export function historicalComparison(records,models,{mode='COMMON',strategy='WIN_PLACE_EXACTA',track='',surface='',distance='',from='',to='',customSettlement=null}={}){
+ const settled=settleEvidence(records,[],strategy,customSettlement);
  const matching=new Set();
  for(const c of settled.records)for(const r of c.snapshot.races){
  const x=r.race;
