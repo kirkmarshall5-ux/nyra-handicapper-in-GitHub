@@ -14,7 +14,7 @@ export function distanceBand(value){
  const m=String(value??'').trim().match(/^(\d+(?:\.\d+)?)\s*(?:F|furlongs?)?$/i),n=m?Number(m[1]):NaN;
  return !Number.isFinite(n)||n<=0?null:n<=6?'short':n<8?'extended':'route';
 }
-const surface=v=>({synthetic:'tapeta','all weather':'tapeta','all-weather':'tapeta',tapeta:'tapeta',dirt:'dirt',turf:'turf','inner turf':'turf'})[String(v??'').trim().toLowerCase()]||null;
+const surface=v=>({synth:'tapeta',synthetic:'tapeta','all weather':'tapeta','all-weather':'tapeta',tapeta:'tapeta',dirt:'dirt',turf:'turf','inner turf':'turf'})[String(v??'').trim().toLowerCase()]||null;
 export function archivePerformance(cards,{track,model,version,surface:targetSurface,distance,from='',to='9999-12-31'}){
  const all=[],matched=[],issues=[];
  if(!version)return {all:metrics(all),matched:metrics(matched),issues};
@@ -34,7 +34,7 @@ export function archivePerformance(cards,{track,model,version,surface:targetSurf
 }
 function metrics(rows){
  const stat=type=>{const w=rows.flatMap(r=>r.wagers.filter(x=>x.type===type)),hits=w.filter(x=>x.hit).length,stake=w.reduce((a,x)=>a+x.cost,0),returned=w.reduce((a,x)=>a+x.returned,0);return {races:w.length,hits,rate:w.length?100*hits/w.length:null,roi:stake?100*(returned/stake-1):null,stake,returned};};
- const win=stat('win'),exacta=stat('exacta12');return {win,exacta,conversion:win.hits?100*exacta.hits/win.hits:null};
+ const win=stat('win'),exacta=stat('exacta12');return {win,exacta,days:new Set(rows.map(r=>r.date)).size,conversion:win.hits?100*exacta.hits/win.hits:null};
 }
 function db(){return new Promise((resolve,reject)=>{const q=indexedDB.open('nyra-historical-archive-v1',1);q.onupgradeneeded=()=>q.result.createObjectStore('archive');q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});}
 export async function readArchive(){const d=await db();try{return await new Promise((resolve,reject)=>{const q=d.transaction('archive').objectStore('archive').get('cards');q.onsuccess=()=>resolve(q.result||[]);q.onerror=()=>reject(q.error);});}finally{d.close();}}
