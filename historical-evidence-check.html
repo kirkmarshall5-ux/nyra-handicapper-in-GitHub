@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><title>Archive storage acceptance (test only)</title><button id="run">Run on empty disposable database</button><button id="verify">Verify persisted records after reload</button><pre id="out"></pre><script type="module">
+import {checkEvidenceStorage} from './historical-evidence-browser-check.js';
+import {readEvidence} from './historical-evidence-storage.js';
+import {readArchive} from './historical-archive.js';
+const out=document.getElementById('out');
+document.getElementById('run').onclick=async()=>{try{const result=await checkEvidenceStorage();sessionStorage.setItem('evidence-test-backup',JSON.stringify(result.backup.records));out.textContent='PASS: initial storage checks. Reload and verify.';}catch(e){out.textContent='FAIL: '+e.message;}};
+document.getElementById('verify').onclick=async()=>{try{if(!['localhost','127.0.0.1'].includes(location.hostname))throw Error('Local test origin required');const expected=sessionStorage.getItem('evidence-test-backup');if(!expected||JSON.stringify(await readEvidence())!==expected||JSON.stringify(await readArchive())!==expected)throw Error('Persisted records differ or no test baseline');out.textContent='PASS: persisted evidence and legacy records match';}catch(e){out.textContent='FAIL: '+e.message;}};
+</script>
