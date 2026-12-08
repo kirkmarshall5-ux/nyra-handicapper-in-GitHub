@@ -72,3 +72,17 @@ for(const count of [250,500,1000])test('archive capacity and backup round trip: 
  assert.equal(settled.rows.reduce((s,r)=>s+r.stake,0),count*9*4);
  assert.equal(settled.rows.reduce((s,r)=>s+r.returned,0),count*9*20);
 });
+
+test('legacy archive migration preserves records and settlement without mutating source',()=>{
+ const legacy=[verified(),verified('drfV44c')],before=structuredClone(legacy);
+ const migrated=restoreEvidence([],exportEvidence(legacy));
+ assert.deepEqual(migrated.records,legacy);
+ assert.deepEqual(legacy,before);
+ assert.deepEqual(settleEvidence(migrated.records).rows,settleEvidence(legacy).rows);
+ assert.deepEqual(restoreEvidence(migrated.records,exportEvidence(legacy)),migrated);
+});
+test('legacy archive with invalid record fails without partial mutation',()=>{
+ const legacy=[verified(),{}],before=structuredClone(legacy);
+ assert.throws(()=>exportEvidence(legacy));
+ assert.deepEqual(legacy,before);
+});
