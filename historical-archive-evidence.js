@@ -2,6 +2,16 @@
 import {importHistoricalSnapshot,evaluateHistoricalRace} from './historical-results.js?v=20261207-adaptive';
 const canonical=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const key=(...v)=>JSON.stringify(v);
+// Normalize only explicitly recognized distance units; preserve unknown notation.
+export function distanceIdentity(value){
+ const raw=String(value??'').trim().toUpperCase();
+ const m=raw.match(/^(\d+(?:\.\d+)?)(?:\s+(\d+)\/(\d+))?\s*(M|F)$/);
+ if(!m)return 'raw:'+raw;
+ const denominator=m[3]?Number(m[3]):1;
+ if(!denominator)return 'raw:'+raw;
+ const n=(Number(m[1])+Number(m[2]||0)/denominator)*(m[4]==='M'?8:1);
+ return n>0&&Number.isFinite(n)?'f:'+n:'raw:'+raw;
+}
 export function mergeEvidence(existing,incoming){
  const records=[],seen=new Set(),models=new Map(),officials=new Map(),fields=new Map(),conflicts=[];
  for(const raw of [...existing,...incoming]){
@@ -11,7 +21,7 @@ export function mergeEvidence(existing,incoming){
   seen.add(fingerprint);records.push(card);
   for(const race of card.snapshot.races){
    const k=key(card.snapshot.track,card.snapshot.date,Number(race.race.number));
-   const field=canonical({field:[...race.field].sort((a,b)=>String(a.n).localeCompare(String(b.n))),surface:race.race.surface,distance:race.race.distance,cancelled:!!race.cancelled});
+   const field=canonical({field:[...race.field].sort((a,b)=>String(a.n).localeCompare(String(b.n))),surface:race.race.surface,distance:distanceIdentity(race.race.distance),cancelled:!!race.cancelled});
    if(fields.has(k)&&fields.get(k)!==field)conflicts.push({race:k,type:'FIELD_OR_CONDITIONS'});
    else fields.set(k,field);
    for(const m of race.models){
@@ -22,7 +32,7 @@ export function mergeEvidence(existing,incoming){
    }
    const o=card.officials[race.race.number];
    if(o){
-    const v=canonical({finish:o.finish,field:o.field,surface:o.surface,distance:o.distance,win2:o.win2,place2:o.place2,exactaPay:o.exactaPay,exactaBase:o.exactaBase,nonstandard:o.nonstandard});
+    const v=canonical({finish:o.finish,field:o.field,surface:o.surface,distance:distanceIdentity(o.distance),win2:o.win2,place2:o.place2,exactaPay:o.exactaPay,exactaBase:o.exactaBase,nonstandard:o.nonstandard});
     if(officials.has(k)&&officials.get(k)!==v)conflicts.push({race:k,type:'OFFICIAL_RESULT'});
     else officials.set(k,v);
    }
@@ -49,7 +59,7 @@ export function settleEvidence(existing,incoming=[],strategy='WIN_EXACTA'){
  for(const [k,entry] of races){
   if(!entry.official){issues.push({race:k,reason:'Verified official result unavailable'});continue;}
   for(const m of entry.models.values()){
-   try{rows.push(...evaluateHistoricalRace({...entry.race,models:[m]},entry.official,strategy));}
+   try{rows.push(...evaluateHistoricalRace({...entry.race,models:[m]},distanceIdentity(entry.official.distance)===distanceIdentity(entry.race.race.distance)?{...entry.official,distance:entry.race.race.distance}:entry.official,strategy));}
    catch(e){issues.push({race:k,model:m.id,version:m.model_id,reason:e.message});}
   }
  }
