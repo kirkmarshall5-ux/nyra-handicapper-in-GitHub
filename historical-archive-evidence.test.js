@@ -52,3 +52,23 @@ test('invalid backup cannot mutate existing records',()=>{
  assert.throws(()=>restoreEvidence([a],{schema:'wrong',records:[]}));
  assert.deepEqual(a,before);
 });
+
+for(const count of [250,500,1000])test('archive capacity and backup round trip: '+count+' cards',()=>{
+ const cards=Array.from({length:count},(_,i)=>{
+  const c=verified(),date=new Date(Date.UTC(2020,0,1+i)).toISOString().slice(0,10);
+  c.snapshot.date=date;c.snapshot.capturedAt=date+'T23:00:00Z';
+  const base=c.snapshot.races[0],official=c.officials[1];
+  c.snapshot.races=Array.from({length:9},(_,j)=>({...structuredClone(base),race:{...base.race,date,number:j+1}}));
+  c.officials=Object.fromEntries(c.snapshot.races.map(r=>[r.race.number,{...structuredClone(official),date,race:r.race.number}]));
+  return c;
+ });
+ const merged=mergeEvidence([],cards);
+ assert.equal(merged.records.length,count);assert.equal(merged.uniqueRaces,count*9);
+ const restored=restoreEvidence([],JSON.parse(JSON.stringify(exportEvidence(merged.records))));
+ assert.deepEqual(restored,merged);
+ const settled=settleEvidence(restored.records,cards);
+ assert.equal(settled.rows.length,count*9);assert.equal(settled.conflicts.length,0);
+ assert.ok(settled.rows.every(r=>r.included));
+ assert.equal(settled.rows.reduce((s,r)=>s+r.stake,0),count*9*4);
+ assert.equal(settled.rows.reduce((s,r)=>s+r.returned,0),count*9*20);
+});
