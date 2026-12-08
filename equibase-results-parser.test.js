@@ -74,3 +74,20 @@ test('chart importer retains explicit, ambiguous and missing off times without a
   if(extra&&!verified)assert.equal(o.actualPostTime.raw,'5:57');
  }
 });
+
+test('matched schedule enriches ambiguous chart without changing settlement',()=>{
+ const snap=structuredClone(snapshot);snap.track='Turfway Park';
+ const parsed=parseEquibaseResults(chart({track:snap.track,extra:'Off at: 5:57 Start: Good'}),{sourceRef:'chart.pdf'});
+ const schedule={track:snap.track,race:1,date:snap.date,zone:'America/New_York',raw:'5:55 PM',sourceRef:'schedule.pdf',matchedRace:true};
+ const plain=matchEquibaseResults(snap,parsed,'WIN_EXACTA');
+ const enriched=matchEquibaseResults(snap,parsed,'WIN_EXACTA',{1:schedule});
+ assert.deepEqual(enriched.pending,[]);
+ const t=enriched.officials[1].actualPostTime;
+ assert.equal(t.inferred,true);assert.equal(t.verified,false);assert.equal(t.utc,'2024-08-31T21:57:00.000Z');assert.equal(t.raw,'5:57');assert.equal(t.scheduleSourceRef,'schedule.pdf');
+ assert.deepEqual(evaluateHistoricalCard(snap,plain.officials,'WIN_EXACTA').summary,evaluateHistoricalCard(snap,enriched.officials,'WIN_EXACTA').summary);
+ assert.equal(parsed.races[0].actualPostTime.inferred,undefined);
+ for(const bad of [{track:'Other'},{race:2},{date:'2024-09-01'},{zone:'America/Los_Angeles'},{matchedRace:false},{raw:'5:55'}]){
+ const o=matchEquibaseResults(snap,parsed,'WIN_EXACTA',{1:{...schedule,...bad}}).officials[1];
+ assert.equal(o.actualPostTime.inferred,undefined);
+ }
+});
