@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mergeEvidence} from './historical-archive-evidence.js';
+const card=(id='brisResearch',version='v1')=>({snapshot:{schema:'nyra-historical-results-v1',kind:'RETROSPECTIVE',track:'Belmont',date:'2026-11-01',capturedAt:'2026-11-02T00:00:00Z',races:[{race:{track:'Belmont',date:'2026-11-01',number:1,surface:'Dirt',distance:'6F'},field:[{n:'1',name:'Alpha'},{n:'2',name:'Beta'}],models:[{id,model_id:version,available:true,rankings:[{n:'1',name:'Alpha'},{n:'2',name:'Beta'}]}]}]},officials:{1:{finish:['1','2'],win2:8}}});
+test('identical reimport is idempotent',()=>{const a=card();const x=mergeEvidence([a],[a]);assert.equal(x.records.length,1);assert.equal(x.uniqueRaces,1);assert.equal(x.conflicts.length,0);});
+test('complementary providers in either order',()=>{const a=card(),b=card('drfV44c');for(const [x,y] of [[a,b],[b,a]]){const z=mergeEvidence([x],[y]);assert.equal(z.records.length,2);assert.equal(z.uniqueRaces,1);assert.equal(z.uniqueModelVersions,2);assert.deepEqual(z.conflicts,[]);}});
+test('versions retained independently',()=>{const z=mergeEvidence([card()],[card('brisResearch','v2')]);assert.equal(z.uniqueModelVersions,2);assert.equal(z.conflicts.length,0);});
+test('same version ranking conflict preserves originals',()=>{const a=card(),b=card();b.snapshot.races[0].models[0].rankings.reverse();const z=mergeEvidence([a],[b]);assert.equal(z.records.length,2);assert.equal(z.conflicts[0].type,'MODEL_RANKINGS');assert.deepEqual(z.records[0],a);});
+test('official disagreement flagged',()=>{const a=card(),b=card();b.officials[1].win2=12;assert.equal(mergeEvidence([a],[b]).conflicts[0].type,'OFFICIAL_RESULT');});
+test('field conflict flagged',()=>{const a=card(),b=card();b.snapshot.races[0].race.surface='Turf';assert.equal(mergeEvidence([a],[b]).conflicts[0].type,'FIELD_OR_CONDITIONS');});
+test('unavailable placeholder cannot replace rankings',()=>{const a=card(),b=card();b.snapshot.races[0].models[0].available=false;b.snapshot.races[0].models[0].rankings=[];const z=mergeEvidence([a],[b]);assert.equal(z.uniqueModelVersions,1);assert.deepEqual(z.conflicts,[]);assert.deepEqual(z.records[0],a);});
+test('JSON round trip preserves evidence',()=>{const z=mergeEvidence([card()],[card('drfV44c')]);assert.deepEqual(mergeEvidence([],JSON.parse(JSON.stringify(z.records))),z);});
+test('invalid import leaves inputs unchanged',()=>{const a=card(),before=structuredClone(a);assert.throws(()=>mergeEvidence([a],[{}]));assert.deepEqual(a,before);});
