@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mergeEvidence,settleEvidence,exportEvidence,restoreEvidence} from './historical-archive-evidence.js';
+import {mergeEvidence,settleEvidence,exportEvidence,restoreEvidence,distanceIdentity} from './historical-archive-evidence.js';
 const card=(id='brisResearch',version='v1')=>({snapshot:{schema:'nyra-historical-results-v1',kind:'RETROSPECTIVE',track:'Belmont',date:'2026-11-01',capturedAt:'2026-11-02T00:00:00Z',races:[{race:{track:'Belmont',date:'2026-11-01',number:1,surface:'Dirt',distance:'6F'},field:[{n:'1',name:'Alpha'},{n:'2',name:'Beta'}],models:[{id,model_id:version,available:true,rankings:[{n:'1',name:'Alpha'},{n:'2',name:'Beta'}]}]}]},officials:{1:{finish:['1','2'],win2:8}}});
 test('identical reimport is idempotent',()=>{const a=card();const x=mergeEvidence([a],[a]);assert.equal(x.records.length,1);assert.equal(x.uniqueRaces,1);assert.equal(x.conflicts.length,0);});
 test('complementary providers in either order',()=>{const a=card(),b=card('drfV44c');for(const [x,y] of [[a,b],[b,a]]){const z=mergeEvidence([x],[y]);assert.equal(z.records.length,2);assert.equal(z.uniqueRaces,1);assert.equal(z.uniqueModelVersions,2);assert.deepEqual(z.conflicts,[]);}});
@@ -85,4 +85,23 @@ test('legacy archive with invalid record fails without partial mutation',()=>{
  const legacy=[verified(),{}],before=structuredClone(legacy);
  assert.throws(()=>exportEvidence(legacy));
  assert.deepEqual(legacy,before);
+});
+
+test('equivalent provider distance notation merges and settles without modifying originals',()=>{
+ for(const [a,b] of [['1M','8F'],['1 1/16M','8.5F'],['1 1/8M','9F'],['5 1/2F','5.5F'],['6 1/2F','6.5F'],['7 1/2F','7.5F'],['1 1/2M','12F'],['2M','16F']]){
+  assert.equal(distanceIdentity(a),distanceIdentity(b));
+  const x=verified(),y=verified('drfV44c');
+  x.snapshot.races[0].race.distance=a;x.officials[1].distance=a;
+  y.snapshot.races[0].race.distance=b;y.officials[1].distance=b;
+  for(const records of [[x,y],[y,x]]){
+   const z=settleEvidence(records);assert.equal(z.conflicts.length,0);assert.equal(z.rows.length,2);assert.ok(z.rows.every(r=>r.included));assert.deepEqual(z.records,records);
+  }
+  x.officials={};assert.equal(settleEvidence([x,y]).rows.filter(r=>r.included).length,2);
+ }
+});
+test('genuine distance differences remain quarantined',()=>{
+ const x=verified(),y=verified('drfV44c');x.snapshot.races[0].race.distance='1M';y.snapshot.races[0].race.distance='8.5F';
+ assert.equal(settleEvidence([x,y]).quarantinedRaces,1);
+ assert.notEqual(distanceIdentity('1 1/16M'),distanceIdentity('1 1/8M'));
+ assert.notEqual(distanceIdentity('unknown'),distanceIdentity('8F'));
 });
