@@ -39,3 +39,10 @@ Separate configurable strategy definitions from historical evidence and settleme
 - Store offset-aware timestamp and UTC equivalent separately from scheduled post time and capture time. Reject ambiguous DST, missing AM/PM, conflicting chart timestamps and unknown timezone rather than guessing.
 - Existing records without verified actual post time remain eligible for ordinary ROI; label chronological risk metrics approximate when any selected race lacks verified timing. Simultaneous timestamps require explicit tie handling.
 - Test actual chart formats, cross-track timezone conversion, DST, missing/ambiguous time, conflicts and legacy backup restoration. Preserve original evidence and do not change live models.
+
+## Confidence research protocol
+- Keep flat stakes as the control. Test each pre-race signal separately before combinations: RR score gap >= 0.20, RR/Contender first-choice agreement, PP and morning-line first-choice agreement, and synthetic-only RR-Tapeta/Tapeta-Native agreement. Do not assume these signals are independent or calibrated probabilities.
+- Separate winner prediction from wager profitability. Morning line is not a live price; final odds/payouts may settle historical returns but must not select or size a retrospective wager as if known before betting.
+- Missing scores or model references are unknown, not disagreement. Compare on common eligible races with available signal evidence; report unknown coverage separately.
+- Research flat stakes versus confidence tiers using equal total theoretical spend on identical races, preserving original stakes and showing normalization, drawdown, longest losing streak, sample sizes and ROI. No automatic live stake recommendations.
+- Freeze thresholds before evaluating later untouched cards; report track/surface splits and uncertainty. Do not promote a confidence rule based solely on in-sample ROI.
