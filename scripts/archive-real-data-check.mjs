@@ -26,3 +26,11 @@ for(const strategy of ['WIN_EXACTA','WIN_PLACE_EXACTA','WIN_PLACE']){
  const rows=project(forward);assert.equal(new Set(rows.map(r=>r.key)).size,rows.length);
  console.log(JSON.stringify({strategy,included:rows.filter(r=>r.included).length,excluded:rows.filter(r=>!r.included).length,stake:rows.reduce((s,r)=>s+r.stake,0),returned:rows.reduce((s,r)=>s+r.returned,0),quarantined:forward.quarantinedRaces,issues:forward.issues.length}));
 }
+
+const {compareHistoricalSamples}=await import('../historical-sample-metrics.js');
+const settled=settleEvidence(cards,[],'WIN_PLACE_EXACTA');
+const models=[...new Map(settled.rows.filter(r=>r.modelVersion).map(r=>[JSON.stringify([r.model,r.modelVersion]),{model:r.model,modelVersion:r.modelVersion}])).values()];
+for(const rr of models.filter(m=>m.model==='brisResearch'))for(const ml of models.filter(m=>m.model==='morningLine')){
+ const sample=compareHistoricalSamples(settled.rows,[rr,ml]);
+ console.log(JSON.stringify({comparison:'RR versus Morning Line',commonRaces:sample.commonRaceKeys.length,equalSpend:sample.equalSpend,models:sample.models.map(({rows,excluded,...m})=>({...m,excludedCount:excluded.length}))}));
+}
