@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Historical Model Comparison</title>
+<style>body{font:16px system-ui;background:#101820;color:#eee;margin:24px}main{max-width:1200px;margin:auto}fieldset{border:1px solid #52616b;margin:16px 0;padding:16px}label{display:inline-flex;flex-direction:column;gap:6px;margin:8px}select,input,button{font:inherit;padding:9px;background:#202c36;color:#fff;border:1px solid #788692;border-radius:5px}#models label{display:inline-flex;flex-direction:row}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{padding:10px;text-align:right;border-bottom:1px solid #52616b}td:first-child,th:first-child{text-align:left}.scroll{overflow:auto}#status{color:#e6c56b}small{color:#b9c5cf}</style>
+<main><h1>Historical Model Comparison</h1><p>Read-only research archive. Common eligible races are the default. No live model changes.</p>
+<p id="status" role="status">Loading archive…</p><button id="reload">Reload archive</button>
+<fieldset><legend>Model versions</legend><div id="models"></div></fieldset>
+<fieldset><legend>Comparison controls</legend>
+<label>Sample<select id="mode"><option value="COMMON">Common eligible races</option><option value="ALL">All eligible races</option></select></label>
+<label>Wager<select id="strategy"><option value="WIN_PLACE_EXACTA">$2 win/place + $1 exacta box</option><option value="WIN_EXACTA">$2 win + $1 exacta box</option><option value="WIN_PLACE">$2 win/place</option></select></label>
+<label>Track<select id="track"></select></label><label>Surface<select id="surface"></select></label><label>Distance<select id="distance"></select></label>
+<label>From<input id="from" type="date"></label><label>Through<input id="to" type="date"></label><button id="compare">Compare</button></fieldset>
+<p id="coverage"></p><div class="scroll"><table id="results"></table></div><p><small>Risk calculations use verified or inferred actual times where available; otherwise race order is approximate. Equal spend refers to actual total stake, not normalized stakes.</small></p>
+<details><summary>Evidence issues and conflicts</summary><pre id="issues" style="white-space:pre-wrap"></pre></details></main>
+<script type="module">
+import {readEvidence} from './historical-evidence-storage.js';
+import {historicalComparison} from './historical-comparison.js';
+const $=id=>document.getElementById(id);let records=[];
+const cell=(row,tag,value)=>{const e=document.createElement(tag);e.textContent=value;row.append(e);};
+function options(id,values){const el=$(id);el.replaceChildren(new Option('All',''));for(const v of [...values].sort())el.add(new Option(v,v));}
+async function load(){try{records=await readEvidence();const models=new Map(),tracks=new Set(),surfaces=new Set(),distances=new Set();for(const c of records)for(const r of c.snapshot.races){tracks.add(r.race.track);surfaces.add(r.race.surface);distances.add(r.race.distance);for(const m of r.models)if(m.available&&m.model_id&&m.rankings.length)models.set(JSON.stringify([m.id,m.model_id]),{model:m.id,modelVersion:m.model_id,label:m.label||m.id});}
+$('models').replaceChildren();for(const [k,m] of models){const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.value=k;input.checked=m.model==='brisResearch'||m.model==='primePower';label.append(input,document.createTextNode(m.label+' — '+m.modelVersion));$('models').append(label);}
+if(!$('models').querySelector(':checked')&&$('models').querySelector('input'))$('models').querySelector('input').checked=true;
+options('track',tracks);options('surface',surfaces);options('distance',distances);$('status').textContent=records.length?records.length+' archive evidence records loaded.':'Archive empty. Copy or import records using Historical Database Management first.';render();}catch(e){$('status').textContent=e.message;}}
+const money=v=>Number.isFinite(v)?'$'+v.toFixed(2):'—',pct=v=>Number.isFinite(v)?v.toFixed(2)+'%':'—';
+function render(){try{$('results').replaceChildren();$('coverage').textContent='';$('issues').textContent='';const models=[...$('models').querySelectorAll(':checked')].map(e=>{const [model,modelVersion]=JSON.parse(e.value);return {model,modelVersion};});if(!models.length)return;
+const filters=Object.fromEntries(['mode','strategy','track','surface','distance','from','to'].map(k=>[k,$(k).value]));if(filters.from&&filters.to&&filters.from>filters.to)throw Error('Start date must precede end date.');
+const s=historicalComparison(records,models,filters);$('coverage').textContent=s.matchingRaces+' matching races · '+s.commonRaceKeys.length+' common eligible · '+s.unsettledRaces+' without settlement · '+(s.equalSpend?'Equal spend':'Unequal spend');
+const table=$('results'),head=table.insertRow();cell(head,'th','Metric');for(const m of s.models)cell(head,'th',m.model+' / '+m.modelVersion);
+for(const [label,get] of [['Eligible races',m=>m.races],['#1 win %',m=>pct(m.winRate)],['Ordered top two %',m=>pct(m.races?100*m.rows.filter(r=>r.orderedTopTwo).length/m.races:null)],['Exacta wager hit %',m=>pct(m.exactaRate)],['Stake',m=>money(m.stake)],['Return',m=>money(m.returned)],['Net',m=>money(m.net)],['ROI',m=>pct(m.roi)],['Maximum drawdown',m=>m.races?money(m.maximumDrawdown):'—'],['Longest losing streak',m=>m.races?m.longestLosingStreak:'—'],['Chronology',m=>m.chronology],['Excluded model rows',m=>m.excluded.length]]){const row=table.insertRow();cell(row,'th',label);for(const m of s.models)cell(row,'td',get(m));}
+$('issues').textContent=JSON.stringify({issues:s.issues,conflicts:s.conflicts},null,2);
+}catch(e){$('coverage').textContent=e.message;}}
+$('reload').onclick=load;$('compare').onclick=render;load();
+</script></html>
