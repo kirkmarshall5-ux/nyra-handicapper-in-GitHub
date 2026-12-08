@@ -1,0 +1,40 @@
+import {readArchive} from './historical-archive.js';
+import {mergeEvidence,exportEvidence,restoreEvidence} from './historical-archive-evidence.js';
+const DB='nyra-historical-evidence-v1';
+function open(){
+ return new Promise((resolve,reject)=>{
+  const q=indexedDB.open(DB,1);
+  q.onupgradeneeded=()=>q.result.createObjectStore('evidence');
+  q.onsuccess=()=>resolve(q.result);
+  q.onerror=()=>reject(q.error);
+  q.onblocked=()=>reject(Error('Evidence database blocked'));
+ });
+}
+export async function readEvidence(){
+ const d=await open();
+ try{return await new Promise((resolve,reject)=>{
+  const q=d.transaction('evidence').objectStore('evidence').get('records');
+  q.onsuccess=()=>resolve(q.result||[]);q.onerror=()=>reject(q.error);
+ });}finally{d.close();}
+}
+export async function appendEvidence(incoming){
+ const d=await open();
+ try{return await new Promise((resolve,reject)=>{
+  const t=d.transaction('evidence','readwrite'),s=t.objectStore('evidence'),q=s.get('records');
+  let result,error;
+  q.onsuccess=()=>{try{result=mergeEvidence(q.result||[],incoming);s.put(result.records,'records');}catch(e){error=e;t.abort();}};
+  t.oncomplete=()=>resolve(result);
+  t.onabort=()=>reject(error||t.error||Error('Evidence transaction aborted'));
+  t.onerror=()=>reject(t.error||Error('Evidence transaction failed'));
+ });}finally{d.close();}
+}
+export async function migrateLegacyEvidence(){
+ // Read only: never delete or modify the legacy database.
+ const legacy=await readArchive();
+ return appendEvidence(legacy);
+}
+export async function downloadEvidenceData(){return exportEvidence(await readEvidence());}
+export async function importEvidenceData(backup){
+ const validated=restoreEvidence([],backup);
+ return appendEvidence(validated.records);
+}
