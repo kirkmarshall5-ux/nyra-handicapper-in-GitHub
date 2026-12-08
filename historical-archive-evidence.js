@@ -13,7 +13,7 @@ export function distanceIdentity(value){
  return n>0&&Number.isFinite(n)?'f:'+n:'raw:'+raw;
 }
 export function mergeEvidence(existing,incoming){
- const records=[],seen=new Set(),models=new Map(),officials=new Map(),fields=new Map(),conflicts=[];
+ const records=[],seen=new Set(),models=new Map(),officials=new Map(),fields=new Map(),times=new Map(),conflicts=[];
  for(const raw of [...existing,...incoming]){
   const card={snapshot:importHistoricalSnapshot(raw.snapshot),officials:structuredClone(raw.officials||{})};
   const fingerprint=canonical(card);
@@ -32,7 +32,13 @@ export function mergeEvidence(existing,incoming){
    }
    const o=card.officials[race.race.number];
    if(o){
-    const v=canonical({finish:o.finish,field:o.field,surface:o.surface,distance:distanceIdentity(o.distance),win2:o.win2,place2:o.place2,exactaPay:o.exactaPay,exactaBase:o.exactaBase,nonstandard:o.nonstandard,actualPostTime:o.actualPostTime?.verified?o.actualPostTime.utc:undefined});
+    const t=o.actualPostTime;
+    if(o.verified&&t?.verified&&Number.isFinite(Date.parse(t.utc))){
+     const utc=new Date(t.utc).toISOString();
+     if(times.has(k)&&times.get(k)!==utc)conflicts.push({race:k,type:'ACTUAL_POST_TIME'});
+     else times.set(k,utc);
+    }
+    const v=canonical({finish:o.finish,field:o.field,surface:o.surface,distance:distanceIdentity(o.distance),win2:o.win2,place2:o.place2,exactaPay:o.exactaPay,exactaBase:o.exactaBase,nonstandard:o.nonstandard});
     if(officials.has(k)&&officials.get(k)!==v)conflicts.push({race:k,type:'OFFICIAL_RESULT'});
     else officials.set(k,v);
    }
@@ -54,7 +60,7 @@ export function settleEvidence(existing,incoming=[],strategy='WIN_EXACTA'){
    if(!entry.models.has(mk))entry.models.set(mk,m);
   }
   const o=card.officials[race.race.number];
-  if(o?.verified&&!entry.official)entry.official=o;
+  if(o?.verified&&(!entry.official||(!entry.official.actualPostTime?.verified&&o.actualPostTime?.verified)))entry.official=o;
  }
  for(const [k,entry] of races){
   if(!entry.official){issues.push({race:k,reason:'Verified official result unavailable'});continue;}
