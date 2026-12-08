@@ -76,7 +76,7 @@ test('chart importer retains explicit, ambiguous and missing off times without a
 });
 
 test('matched schedule enriches ambiguous chart without changing settlement',()=>{
- const snap=structuredClone(snapshot);snap.track='Turfway Park';
+ const snap=structuredClone(snapshot);snap.track='Turfway Park';snap.races[0].race.track=snap.track;
  const parsed=parseEquibaseResults(chart({track:snap.track,extra:'Off at: 5:57 Start: Good'}),{sourceRef:'chart.pdf'});
  const schedule={track:snap.track,race:1,date:snap.date,zone:'America/New_York',raw:'5:55 PM',sourceRef:'schedule.pdf',matchedRace:true};
  const plain=matchEquibaseResults(snap,parsed,'WIN_EXACTA');
