@@ -55,3 +55,12 @@ export function settleEvidence(existing,incoming=[],strategy='WIN_EXACTA'){
  }
  return {...evidence,rows,issues,quarantinedRaces:blocked.size};
 }
+
+export function exportEvidence(records){
+ const validated=mergeEvidence([],records);
+ return {schema:'nyra-historical-archive-evidence-v1',records:validated.records};
+}
+export function restoreEvidence(existing,backup){
+ if(backup?.schema!=='nyra-historical-archive-evidence-v1'||!Array.isArray(backup.records))throw Error('Invalid historical archive backup');
+ return mergeEvidence(existing,backup.records);
+}
