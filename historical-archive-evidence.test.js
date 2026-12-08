@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mergeEvidence,settleEvidence} from './historical-archive-evidence.js';
+import {mergeEvidence,settleEvidence,exportEvidence,restoreEvidence} from './historical-archive-evidence.js';
 const card=(id='brisResearch',version='v1')=>({snapshot:{schema:'nyra-historical-results-v1',kind:'RETROSPECTIVE',track:'Belmont',date:'2026-11-01',capturedAt:'2026-11-02T00:00:00Z',races:[{race:{track:'Belmont',date:'2026-11-01',number:1,surface:'Dirt',distance:'6F'},field:[{n:'1',name:'Alpha'},{n:'2',name:'Beta'}],models:[{id,model_id:version,available:true,rankings:[{n:'1',name:'Alpha'},{n:'2',name:'Beta'}]}]}]},officials:{1:{finish:['1','2'],win2:8}}});
 test('identical reimport is idempotent',()=>{const a=card();const x=mergeEvidence([a],[a]);assert.equal(x.records.length,1);assert.equal(x.uniqueRaces,1);assert.equal(x.conflicts.length,0);});
 test('complementary providers in either order',()=>{const a=card(),b=card('drfV44c');for(const [x,y] of [[a,b],[b,a]]){const z=mergeEvidence([x],[y]);assert.equal(z.records.length,2);assert.equal(z.uniqueRaces,1);assert.equal(z.uniqueModelVersions,2);assert.deepEqual(z.conflicts,[]);}});
@@ -38,4 +38,17 @@ test('missing verified result cannot settle',()=>{
 test('complementary record supplies missing chart',()=>{
  const a=verified(),b=verified('drfV44c');a.officials={};
  const z=settleEvidence([a],[b]);assert.equal(z.rows.length,2);assert.ok(z.rows.every(x=>x.included));
+});
+
+test('full archive export and restore preserves versions and conflicts',()=>{
+ const a=verified(),b=verified('drfV44c'),c=verified('brisResearch','v2'),d=verified();d.officials[1].win2=10;
+ const original=mergeEvidence([],[a,b,c,d]);
+ const backup=JSON.parse(JSON.stringify(exportEvidence(original.records)));
+ assert.deepEqual(restoreEvidence([],backup),original);
+ assert.deepEqual(restoreEvidence(original.records,backup),original);
+});
+test('invalid backup cannot mutate existing records',()=>{
+ const a=verified(),before=structuredClone(a);
+ assert.throws(()=>restoreEvidence([a],{schema:'wrong',records:[]}));
+ assert.deepEqual(a,before);
 });
