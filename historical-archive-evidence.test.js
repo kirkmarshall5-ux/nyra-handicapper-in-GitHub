@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mergeEvidence} from './historical-archive-evidence.js';
+import {mergeEvidence,settleEvidence} from './historical-archive-evidence.js';
 const card=(id='brisResearch',version='v1')=>({snapshot:{schema:'nyra-historical-results-v1',kind:'RETROSPECTIVE',track:'Belmont',date:'2026-11-01',capturedAt:'2026-11-02T00:00:00Z',races:[{race:{track:'Belmont',date:'2026-11-01',number:1,surface:'Dirt',distance:'6F'},field:[{n:'1',name:'Alpha'},{n:'2',name:'Beta'}],models:[{id,model_id:version,available:true,rankings:[{n:'1',name:'Alpha'},{n:'2',name:'Beta'}]}]}]},officials:{1:{finish:['1','2'],win2:8}}});
 test('identical reimport is idempotent',()=>{const a=card();const x=mergeEvidence([a],[a]);assert.equal(x.records.length,1);assert.equal(x.uniqueRaces,1);assert.equal(x.conflicts.length,0);});
 test('complementary providers in either order',()=>{const a=card(),b=card('drfV44c');for(const [x,y] of [[a,b],[b,a]]){const z=mergeEvidence([x],[y]);assert.equal(z.records.length,2);assert.equal(z.uniqueRaces,1);assert.equal(z.uniqueModelVersions,2);assert.deepEqual(z.conflicts,[]);}});
@@ -11,3 +11,31 @@ test('field conflict flagged',()=>{const a=card(),b=card();b.snapshot.races[0].r
 test('unavailable placeholder cannot replace rankings',()=>{const a=card(),b=card();b.snapshot.races[0].models[0].available=false;b.snapshot.races[0].models[0].rankings=[];const z=mergeEvidence([a],[b]);assert.equal(z.uniqueModelVersions,1);assert.deepEqual(z.conflicts,[]);assert.deepEqual(z.records[0],a);});
 test('JSON round trip preserves evidence',()=>{const z=mergeEvidence([card()],[card('drfV44c')]);assert.deepEqual(mergeEvidence([],JSON.parse(JSON.stringify(z.records))),z);});
 test('invalid import leaves inputs unchanged',()=>{const a=card(),before=structuredClone(a);assert.throws(()=>mergeEvidence([a],[{}]));assert.deepEqual(a,before);});
+
+const verified=(id='brisResearch',version='v1')=>{
+ const c=card(id,version),race=c.snapshot.races[0];
+ race.models[0].decision='RATEABLE';
+ c.officials[1]={track:'Belmont',date:'2026-11-01',race:1,field:structuredClone(race.field),surface:'Dirt',distance:'6F',finish:['1','2'],win2:8,exactaPay:12,exactaBase:1,verified:true,sourceRef:'fixture.pdf'};
+ return c;
+};
+test('duplicate imports preserve exact stake return and win rate',()=>{
+ const a=verified(),b=structuredClone(a);b.snapshot.capturedAt='2026-11-03T00:00:00Z';
+ const x=settleEvidence([a]),y=settleEvidence([a],[a,b,b]);
+ assert.equal(x.rows.length,1);assert.equal(y.rows.length,1);assert.deepEqual(x.rows,y.rows);
+ assert.equal(y.rows[0].included,true);assert.equal(y.rows[0].stake,4);assert.equal(y.rows[0].returned,20);assert.equal(y.rows[0].firstChoiceWinner,true);
+});
+test('complementary providers and versions settle once each',()=>{
+ const a=verified(),b=verified('drfV44c'),c=verified('brisResearch','v2');
+ const z=settleEvidence([a,b],[c,a,b]);assert.equal(z.rows.length,3);assert.equal(z.uniqueRaces,1);assert.ok(z.rows.every(x=>x.included));
+});
+test('disputed official results quarantine whole race without loss',()=>{
+ const a=verified(),b=verified();b.officials[1].win2=10;
+ const z=settleEvidence([a],[b]);assert.equal(z.quarantinedRaces,1);assert.equal(z.rows.length,0);assert.equal(z.records.length,2);
+});
+test('missing verified result cannot settle',()=>{
+ const a=verified();a.officials={};const z=settleEvidence([a]);assert.equal(z.rows.length,0);assert.equal(z.issues.length,1);
+});
+test('complementary record supplies missing chart',()=>{
+ const a=verified(),b=verified('drfV44c');a.officials={};
+ const z=settleEvidence([a],[b]);assert.equal(z.rows.length,2);assert.ok(z.rows.every(x=>x.included));
+});
