@@ -25,3 +25,11 @@ Separate configurable strategy definitions from historical evidence and settleme
 6. Saved strategy round trip, reload and database backup/restore do not alter evidence.
 7. Actual historical batches and physical iPad/Dell acceptance before release.
 8. No public publishing or live model changes.
+
+## Mandatory comparison modes
+- Default direct model comparison: common eligible races, intersection across all explicitly selected model/version pairs, after identical track/date/surface/distance filters and official verification. Pairwise comparisons must label their own distinct sample.
+- Alternative: all eligible races per model/version, explicitly labeled unequal samples; show eligible count, excluded count and coverage.
+- Show common race count, date range, model-specific exclusions and excluded race identities/reasons. Never treat missing or PASS as losses.
+- For equal-spend comparison use the same common race set and identical expenditure or clearly labeled normalization; distinguish equal race coverage from equal spend.
+- Apply the selected sample consistently to winners, exacta hits, stake, returns, ROI, drawdown and losing streaks. No mixing model versions or duplicate Morning Line results.
+- Acceptance: unequal provider coverage, PASS, surface restrictions, three-way intersection, empty intersection, duplicate records, and differing wager costs; verify totals independently against the selected race keys.
