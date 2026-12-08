@@ -777,7 +777,9 @@ for(const profile of profiles){
    const cards=source.slice(0,12).map(c=>({...c,snapshot:{...c.snapshot,races:c.snapshot.races.map(r=>({...r,race:{...r.race,surface:'Synthetic'},models:models.map(x=>({...x,rankings:x.id==='brisResearch'?[...x.rankings].reverse().map((h,k)=>({...h,rank:k+1})):x.rankings}))}))},officials:Object.fromEntries(Object.entries(c.officials).map(([k,v])=>[k,{...v,surface:'Synthetic'}]))}));
    const d={race:{track:'QA Archive',date:'2025-05-01',surface:'Synth',distance_furlongs:6},models,field,demonstration:false};
    const render=(data,override={})=>{const target=document.createElement('div');target.innerHTML='<div class="dashboard-readiness">'+models.map(x=>'<div><b>'+x.label+'</b></div>').join('')+'</div><section aria-label="PP60-D15 wagering strategy">Existing wager</section>';window.qaRenderHistoricalPerformance(target,{...d,...override},data,{mode:'all'});const p=target.querySelector('[aria-label="Historical Win Leader"]');return {text:p.textContent,existing:target.querySelector('[aria-label="PP60-D15 wagering strategy"]').textContent};};
-   return {full:render(cards),small:render(cards.slice(0,2)),empty:render([]),fts:render(cards,{has_fts:true}),incomplete:render(cards,{field:[...field,{n:'3',name:'Gamma'}]})};
+   const tied=cards.map((c,i)=>({...c,snapshot:{...c.snapshot,races:c.snapshot.races.map(r=>({...r,models:models.filter(x=>x.id!=='brisResearch'||i===0).map(x=>({...x}))}))},officials:Object.fromEntries(Object.entries(c.officials).map(([k,v])=>[k,{...v,win2:i===0?10:1}]))}));
+   const negative=cards.map(c=>({...c,officials:Object.fromEntries(Object.entries(c.officials).map(([k,v])=>[k,{...v,win2:1}]))}));
+   return {full:render(cards),small:render(cards.slice(0,2)),empty:render([]),fts:render(cards,{has_fts:true}),incomplete:render(cards,{field:[...field,{n:'3',name:'Gamma'}]}),tie:render(tied),negative:render(negative),scratch:render(cards,{field:[field[0]]}),future:render(cards,{race:{...d.race,date:cards[0].snapshot.date}})};
   });
   assert.match(result.full.text,/brisContender — #1/);
   assert.match(result.full.text,/12 qualifying racing days/);
@@ -787,6 +789,10 @@ for(const profile of profiles){
   assert.match(result.fts.text,/not eligible/);
   assert.match(result.incomplete.text,/No qualifying historical results/);
   assert.equal(result.full.existing,'Existing wager');
+  assert.match(result.tie.text,/brisResearch — #1/);
+  assert.match(result.negative.text,/negative historical win ROI/);
+  assert.match(result.scratch.text,/No qualifying historical results/);
+  assert.match(result.future.text,/No qualifying historical results/);
  });
  await check('D30-DRF-Late150-displayed-order',async()=>{
   const saved=await page.evaluate(async()=>{const m=await import('./dual-pp-cards.js');return {cards:await m.readProviderCards(),session:await m.readProviderSession()};});
