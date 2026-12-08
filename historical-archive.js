@@ -19,7 +19,7 @@ export function archivePerformance(cards,{track,model,version,surface:targetSurf
  const all=[],matched=[],issues=[];
  if(!version)return {all:metrics(all),matched:metrics(matched),issues};
  for(const c of cards){
-  const s=c.snapshot;if(s.track!==track||s.date<from||s.date>to)continue;
+  const s=c.snapshot;if((track!=null&&s.track!==track)||s.date<from||s.date>to)continue;
   for(const r of s.races){
    const official=c.officials?.[r.race.number];if(!official)continue;
    try{
