@@ -13,3 +13,18 @@ test('equal race coverage does not imply equal spend',()=>{
 test('empty common sample reports unavailable rates',()=>{
  const s=compareHistoricalSamples([row('RR',1,8),row('ML',2,8)],models);assert.ok(s.models.every(m=>m.roi===null&&m.winRate===null));
 });
+
+test('verified cross-track chronology changes risk but not ROI',()=>{
+ const rows=[row('RR',1,0),row('RR',2,12),row('RR',3,0),row('RR',4,0)];
+ rows[1].track='Turfway Park';
+ for(const [i,h] of [18,17,19,20].entries())rows[i].actualPostTime={verified:true,utc:'2026-12-05T'+h+':00:00Z'};
+ const model=[models[0]];
+ const a=compareHistoricalSamples(rows,model).models[0];
+ assert.equal(a.chronology,'Verified actual post times');
+ assert.equal(a.maximumDrawdown,12);assert.equal(a.longestLosingStreak,3);
+ const fallback=structuredClone(rows);delete fallback[0].actualPostTime;
+ const b=compareHistoricalSamples(fallback,model).models[0];
+ assert.match(b.chronology,/Approximate/);assert.equal(b.roi,a.roi);assert.equal(b.returned,a.returned);
+ const tied=structuredClone(rows);tied[0].actualPostTime.utc=tied[1].actualPostTime.utc;
+ assert.match(compareHistoricalSamples(tied,model).models[0].chronology,/Approximate/);
+});
