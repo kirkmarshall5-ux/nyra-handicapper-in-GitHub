@@ -33,3 +33,9 @@ Separate configurable strategy definitions from historical evidence and settleme
 - For equal-spend comparison use the same common race set and identical expenditure or clearly labeled normalization; distinguish equal race coverage from equal spend.
 - Apply the selected sample consistently to winners, exacta hits, stake, returns, ROI, drawdown and losing streaks. No mixing model versions or duplicate Morning Line results.
 - Acceptance: unequal provider coverage, PASS, surface restrictions, three-way intersection, empty intersection, duplicate records, and differing wager costs; verify totals independently against the selected race keys.
+
+## Verified race chronology
+- Extract actual post time from the matching official Equibase chart, retain original text and source reference, and resolve local date/time using verified track IANA timezone and explicit chart timezone when available.
+- Store offset-aware timestamp and UTC equivalent separately from scheduled post time and capture time. Reject ambiguous DST, missing AM/PM, conflicting chart timestamps and unknown timezone rather than guessing.
+- Existing records without verified actual post time remain eligible for ordinary ROI; label chronological risk metrics approximate when any selected race lacks verified timing. Simultaneous timestamps require explicit tie handling.
+- Test actual chart formats, cross-track timezone conversion, DST, missing/ambiguous time, conflicts and legacy backup restoration. Preserve original evidence and do not change live models.
