@@ -46,3 +46,6 @@ Separate configurable strategy definitions from historical evidence and settleme
 - Missing scores or model references are unknown, not disagreement. Compare on common eligible races with available signal evidence; report unknown coverage separately.
 - Research flat stakes versus confidence tiers using equal total theoretical spend on identical races, preserving original stakes and showing normalization, drawdown, longest losing streak, sample sizes and ROI. No automatic live stake recommendations.
 - Freeze thresholds before evaluating later untouched cards; report track/surface splits and uncertainty. Do not promote a confidence rule based solely on in-sample ROI.
+
+## Release scope decision — December 7, 2026
+User prioritizes completion over additional research. Confidence-based wagering research and implementation are deferred to the post-release backlog; the confidence protocol above is retained for future work, not an initial release acceptance gate. Complete fixed and configurable wagers, Prime Power hybrid, locked PP60-D15, historical archive integration, actual-data validation and private deployment/acceptance first. Automatic schedule retrieval is not an initial release blocker; retain verified/inferred/approximate chronology labels and never invent missing timing. Live formulas remain locked.
