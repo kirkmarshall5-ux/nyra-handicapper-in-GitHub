@@ -105,3 +105,20 @@ test('genuine distance differences remain quarantined',()=>{
  assert.notEqual(distanceIdentity('1 1/16M'),distanceIdentity('1 1/8M'));
  assert.notEqual(distanceIdentity('unknown'),distanceIdentity('8F'));
 });
+
+test('verified timing enriches legacy evidence in either import order without changing settlement',()=>{
+ const a=verified(),b=structuredClone(a);
+ b.officials[1].actualPostTime={verified:true,utc:'2026-11-01T18:00:00.000Z',sourceRef:'fixture.pdf'};
+ for(const records of [[a,b],[b,a]]){
+  const z=settleEvidence(records);
+  assert.equal(z.conflicts.length,0);assert.equal(z.rows.length,1);
+  assert.equal(z.rows[0].returned,20);assert.equal(z.rows[0].actualPostTime.utc,b.officials[1].actualPostTime.utc);
+ }
+ assert.equal(a.officials[1].actualPostTime,undefined);
+});
+test('contradictory verified actual times quarantine rather than overwrite',()=>{
+ const a=verified(),b=structuredClone(a);
+ a.officials[1].actualPostTime={verified:true,utc:'2026-11-01T18:00:00Z'};
+ b.officials[1].actualPostTime={verified:true,utc:'2026-11-01T19:00:00Z'};
+ const z=settleEvidence([a,b]);assert.equal(z.quarantinedRaces,1);assert.equal(z.rows.length,0);assert.equal(z.conflicts[0].type,'ACTUAL_POST_TIME');
+});
