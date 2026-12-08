@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {settleCustomWagers} from './historical-wager-simulator.js';
+import {evaluateHistoricalRace} from './historical-results.js';
+const field=[{n:'1',name:'Alpha'},{n:'2',name:'Beta'},{n:'3',name:'Gamma'}];
+const model={id:'brisResearch',model_id:'v1',available:true,decision:'RATEABLE',rankings:field};
+const r={race:{track:'Belmont',date:'2026-11-01',number:1,surface:'Dirt',distance:'6F'},field,models:[model]};
+const o={track:'Belmont',date:'2026-11-01',race:1,surface:'Dirt',distance:'6F',field,finish:['1','2','3'],win2:8,place2:{1:4,2:3},exactaPay:12,exactaBase:1,verified:true,sourceRef:'fixture.pdf'};
+test('fixed strategies retain identical financial results',()=>{
+ for(const [id,c] of [['WIN_EXACTA',{win:2,exacta:1,tickets:[[1,2],[2,1]]}],['WIN_PLACE_EXACTA',{win:2,place:2,exacta:1,tickets:[[1,2],[2,1]]}],['WIN_PLACE',{win:2,place:2}]]){
+ const a=evaluateHistoricalRace(r,o,id)[0],b=settleCustomWagers(r,o,model,c);
+ for(const k of ['included','stake','returned','net','roi','firstChoiceWinner','exactaHit'])assert.equal(b[k],a[k],id+' '+k);
+ }
+});
+test('one two and five dollar scaling, ordered tickets and duplicates',()=>{
+ for(const n of [1,2,5]){
+ const x=settleCustomWagers(r,o,model,{win:n,place:n,exacta:n,tickets:[[1,2],[1,3],[1,2]]});
+ assert.equal(x.stake,4*n);assert.equal(x.returned,18*n);assert.equal(x.roi,350);assert.equal(x.wagers.length,4);
+ }
+ const x=settleCustomWagers(r,{...o,exactaBase:2},model,{exacta:5,tickets:[[1,2]]});assert.equal(x.returned,30);
+});
+test('missing payouts and ranks exclude rather than lose; invalid amounts reject',()=>{
+ for(const x of [settleCustomWagers(r,{...o,win2:undefined},model,{win:2}),settleCustomWagers(r,o,model,{exacta:1,tickets:[[1,4]]}),settleCustomWagers(r,o,{...model,available:false},{win:2})]){
+ assert.equal(x.included,false);assert.equal(x.stake,0);assert.equal(x.returned,0);
+ }
+ for(const win of [-1,NaN,0.001,0])assert.throws(()=>settleCustomWagers(r,o,model,{win}));
+});
