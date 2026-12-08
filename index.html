@@ -437,7 +437,7 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
  const cutoff=typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)?new Date(Date.parse(date+'T00:00:00Z')-86400000).toISOString().slice(0,10):null;
  const distance=d.race.distance_furlongs??decodeTodayDistance(race.conditions?.primaryDistanceLine||race.header||race.dist).furlongs;
  const add=(parent,tag,value)=>{const n=document.createElement(tag);n.textContent=value;parent.append(n);return n;};
- const leaderRows=[];
+ const leaderRows=[], winCandidates=[];
  const period=periodOverride||historicalPeriods.get(track)||{mode:'all',meet:'',from:'',to:''};
  const controls=document.createElement('div');controls.className='flex';controls.style.flexWrap='wrap';controls.style.gap='8px';host.before(controls);
  const select=add(controls,'select','');select.setAttribute('aria-label','Historical performance period');
@@ -464,6 +464,7 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
   const section=add(box,'div','');section.className='historical-performance';
   if(historicalArchiveError||periodError||!cutoff||!track||d.demonstration){add(section,'small',historicalArchiveError||periodError||'No history');continue;}
   const p=archivePerformance(archiveCards,{track,model:m.id,version:m.model_id,surface:d.race.surface,distance,from,to});
+  if(['brisResearch','brisAdaptive','brisContender','brisTapeta','brisTapetaNative','drfV44c','primePower','morningLine'].includes(m.id)&&m.available&&m.rankings?.length===d.field?.length&&new Set(m.rankings.map(h=>String(h.n))).size===d.field.length&&m.rankings.every(h=>d.field.some(f=>String(f.n)===String(h.n)))&&p.matched.win.races)winCandidates.push({m,stats:p.matched});
   for(const [scope,label,stats] of [['period',track+' · Selected period',p.all],['race',d.race.surface+' · '+(distanceBand(distance)||'unknown distance'),p.matched]]){
    const group=add(section,'div','');group.className='history-group history-'+scope;
    const title=add(group,'small',label+(stats.win.races>0&&stats.win.races<20?' · small sample':''));title.className='history-group-title';
@@ -480,6 +481,30 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
   const best=Math.max(...rows.map(x=>Number(x[metric].toFixed(1))));
   for(const x of rows)if(Number(x[metric].toFixed(1))===best){x[metric+'Node'].classList.add('history-leader');x[metric+'Node'].title='Highest '+kind+' '+metric+' in '+scope+' comparison';}
  }
+ const wager=target.querySelector('[aria-label="PP60-D15 wagering strategy"]');
+ if(wager){
+  const pair=document.createElement('div');pair.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;align-items:start';
+  wager.before(pair);pair.append(wager);
+  const panel=add(pair,'section','');panel.className='note';panel.style.marginTop='12px';panel.setAttribute('aria-label','Historical Win Leader');
+  add(panel,'h3','Historical Win Leader').className='sectiontitle';
+  add(panel,'p',track+' · '+d.race.surface+' · '+(distanceBand(distance)||'unknown distance')).className='tiny muted';
+  const eligible=!d.demonstration&&!d.race.cancelled&&!d.has_fts&&!/steeple/i.test(d.race.surface||'')&&!['MISMATCH','UNVERIFIED_ROSTER'].includes(d.starter_audit?.status);
+  winCandidates.sort((a,b)=>b.stats.win.rate-a.stats.win.rate||b.stats.win.roi-a.stats.win.roi||b.stats.days-a.stats.days||a.m.id.localeCompare(b.m.id));
+  const best=winCandidates[0];
+  if(!eligible||!best){add(panel,'p',!eligible?'Current field not eligible for paper wagering.':'No qualifying historical results.');}
+  else{
+   const {m,stats}=best,v=stats.win,n=String(m.rankings[0].n);
+   add(panel,'b',m.label+' — #'+n);
+   add(panel,'p',v.hits+'/'+v.races+' wins · '+v.rate.toFixed(1)+'% · Win ROI '+(v.roi>0?'+':'')+v.roi.toFixed(1)+'%');
+   add(panel,'p',stats.days+' qualifying racing days');
+   if(stats.days<10||v.races<20){const w=add(panel,'p','Warning: small sample — baseline 10 qualifying days and 20 races.');w.style.color='#f5cb72';}
+   if(v.roi<0){const w=add(panel,'p','Warning: negative historical win ROI.');w.style.color='#f5cb72';}
+   const tickets=add(panel,'div','');tickets.className='dashboard-tickets';
+   for(const [label,amount] of [['Win #'+n,'$2.00'],['Place #'+n,'$2.00'],['Total paper wager','$4.00']]){const line=add(tickets,'div','');add(line,'span',label);add(line,'b',amount);}
+   add(panel,'p','Experimental · model samples may differ · no automatic wagering.').className='tiny muted';
+  }
+ }
+
 }
 if(new URLSearchParams(location.search).get('qa')==='1')window.qaRenderHistoricalPerformance=renderHistoricalPerformance;
 function renderDashboard(){
