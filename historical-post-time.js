@@ -15,5 +15,7 @@ export function normalizeActualPostTime(date,raw,zone,sourceRef){
  if(p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute+':'+p.second===target)matches.push(t);
  }
  if(matches.length!==1)return unavailable('Nonexistent or ambiguous local time');
- return {verified:true,raw,zone,sourceRef,utc:new Date(matches[0]).toISOString(),local:target};
+ const offset=(base-matches[0])/60000,abs=Math.abs(offset);
+ const suffix=(offset<0?'-':'+')+String(Math.floor(abs/60)).padStart(2,'0')+':'+String(abs%60).padStart(2,'0');
+ return {verified:true,raw,zone,sourceRef,utc:new Date(matches[0]).toISOString(),local:target,localWithOffset:target+suffix};
 }
