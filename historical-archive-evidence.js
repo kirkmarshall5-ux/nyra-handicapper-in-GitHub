@@ -57,15 +57,15 @@ export function settleEvidence(existing,incoming=[],strategy='WIN_EXACTA'){
   const entry=races.get(k);
   for(const m of race.models)if(m.available&&m.model_id&&m.rankings.length){
    const mk=key(m.id,m.model_id);
-   if(!entry.models.has(mk))entry.models.set(mk,m);
+   if(!entry.models.has(mk))entry.models.set(mk,{model:m,race});
   }
   const o=card.officials[race.race.number];
   if(o?.verified&&(!entry.official||(!entry.official.actualPostTime?.verified&&o.actualPostTime?.verified)))entry.official=o;
  }
  for(const [k,entry] of races){
   if(!entry.official){issues.push({race:k,reason:'Verified official result unavailable'});continue;}
-  for(const m of entry.models.values()){
-   try{rows.push(...evaluateHistoricalRace({...entry.race,models:[m]},distanceIdentity(entry.official.distance)===distanceIdentity(entry.race.race.distance)?{...entry.official,distance:entry.race.race.distance}:entry.official,strategy).map(row=>({...row,actualPostTime:entry.official.actualPostTime??null})));}
+  for(const {model:m,race} of entry.models.values()){
+   try{rows.push(...evaluateHistoricalRace({...race,models:[m]},distanceIdentity(entry.official.distance)===distanceIdentity(race.race.distance)?{...entry.official,distance:race.race.distance}:entry.official,strategy).map(row=>({...row,actualPostTime:entry.official.actualPostTime??null})));}
    catch(e){issues.push({race:k,model:m.id,version:m.model_id,reason:e.message});}
   }
  }
