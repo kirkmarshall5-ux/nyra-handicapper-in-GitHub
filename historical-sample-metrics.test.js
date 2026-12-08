@@ -28,3 +28,15 @@ test('verified cross-track chronology changes risk but not ROI',()=>{
  const tied=structuredClone(rows);tied[0].actualPostTime.utc=tied[1].actualPostTime.utc;
  assert.match(compareHistoricalSamples(tied,model).models[0].chronology,/Approximate/);
 });
+
+test('mixed inferred and verified times use estimated chronology without changing ROI',()=>{
+ const rows=[row('RR',1,0),row('RR',2,12),row('RR',3,0),row('RR',4,0)];
+ for(const [i,h] of [18,17,19,20].entries())rows[i].actualPostTime={verified:i!==1,inferred:i===1,utc:'2026-12-05T'+h+':00:00Z'};
+ const a=compareHistoricalSamples(rows,[models[0]]).models[0];
+ assert.equal(a.chronology,'Estimated: inferred actual post times');
+ assert.equal(a.maximumDrawdown,12);assert.equal(a.longestLosingStreak,3);
+ assert.equal(a.roi,-25);
+ rows[1].actualPostTime.utc='invalid';
+ const b=compareHistoricalSamples(rows,[models[0]]).models[0];
+ assert.match(b.chronology,/Approximate/);assert.equal(b.roi,a.roi);
+});
