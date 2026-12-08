@@ -134,3 +134,32 @@ test('provider-specific mandatory PASS context is independent of import order',(
   assert.equal(z.rows.find(r=>r.model==='drfV44c').included,false);
  }
 });
+
+test('inferred timing survives duplicate imports, reverse order and backup restoration',()=>{
+ const a=verified(),b=structuredClone(a);
+ b.officials[1].actualPostTime={verified:false,inferred:true,utc:'2026-11-01T18:00:00Z',raw:'1:00',sourceRef:'fixture.pdf',scheduleSourceRef:'schedule.pdf'};
+ const baseline=settleEvidence([a]).rows[0];
+ for(const records of [[a,b,b],[b,a,a]]){
+ const merged=mergeEvidence([],records);
+ assert.equal(merged.records.length,2);
+ const restored=restoreEvidence([],JSON.parse(JSON.stringify(exportEvidence(merged.records))));
+ assert.deepEqual(restored,merged);
+ const z=settleEvidence(restored.records,records);
+ assert.equal(z.rows.length,1);assert.equal(z.conflicts.length,0);
+ assert.deepEqual(z.rows[0].actualPostTime,b.officials[1].actualPostTime);
+ assert.deepEqual({...z.rows[0],actualPostTime:null},baseline);
+ }
+ assert.equal(a.officials[1].actualPostTime,undefined);
+});
+test('conflicting inferred times downgrade chronology without losing wagers; verified wins',()=>{
+ const a=verified(),b=structuredClone(a),c=structuredClone(a);
+ a.officials[1].actualPostTime={verified:false,inferred:true,utc:'2026-11-01T18:00:00Z'};
+ b.officials[1].actualPostTime={verified:false,inferred:true,utc:'2026-11-01T19:00:00Z'};
+ c.officials[1].actualPostTime={verified:true,utc:'2026-11-01T20:00:00Z'};
+ for(const records of [[a,b],[b,a]]){
+ const z=settleEvidence(records);assert.equal(z.quarantinedRaces,0);assert.equal(z.rows.length,1);assert.equal(z.rows[0].returned,20);assert.equal(z.rows[0].actualPostTime.inferred,false);
+ }
+ for(const records of [[a,b,c],[c,b,a],[b,c,a]]){
+ const z=settleEvidence(records);assert.equal(z.quarantinedRaces,0);assert.equal(z.rows.length,1);assert.equal(z.rows[0].returned,20);assert.deepEqual(z.rows[0].actualPostTime,c.officials[1].actualPostTime);
+ }
+});
