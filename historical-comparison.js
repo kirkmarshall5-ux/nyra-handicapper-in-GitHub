@@ -11,5 +11,9 @@ export function historicalComparison(records,models,{mode='COMMON',strategy='WIN
  }
  const rows=settled.rows.filter(r=>matching.has(key(r.track,r.date,r.race)));
  const sample=compareHistoricalSamples(rows,models,mode);
+ for(const m of sample.models){
+ const known=new Set([...m.rows.map(r=>key(r.track,r.date,r.race)),...m.excluded.map(e=>JSON.stringify(e.race))]);
+ for(const k of matching)if(!known.has(k))m.excluded.push({race:JSON.parse(k),reason:'No settled selected-model evidence'});
+ }
  return {...sample,matchingRaces:matching.size,issues:settled.issues.filter(i=>matching.has(i.race)),conflicts:settled.conflicts.filter(i=>matching.has(i.race)),unsettledRaces:matching.size-new Set(rows.map(r=>key(r.track,r.date,r.race))).size};
 }
