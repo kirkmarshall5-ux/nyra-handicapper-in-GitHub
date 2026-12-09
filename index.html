@@ -441,7 +441,7 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
  const host=target.querySelector('.dashboard-readiness');if(!host)return;
  const models=dashboardModels(d),date=d.race.date,track=d.race.track;
  const cutoff=typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)?new Date(Date.parse(date+'T00:00:00Z')-86400000).toISOString().slice(0,10):null;
- const distance=d.race.distance_furlongs??decodeTodayDistance(race.conditions?.primaryDistanceLine||race.header||race.dist).furlongs;
+ const distance=d.race.distance_furlongs??decodeTodayDistance(d.race.conditions?.primaryDistanceLine||d.race.header||d.race.dist||d.race.distance||'').furlongs;
  const add=(parent,tag,value)=>{const n=document.createElement(tag);n.textContent=value;parent.append(n);return n;};
  const leaderRows=[], winCandidates=[];
  const period=periodOverride||historicalPeriods.get(track)||{mode:'all',meet:'',from:'',to:''};
