@@ -91,3 +91,5 @@ test('matched schedule enriches ambiguous chart without changing settlement',()=
  assert.equal(o.actualPostTime.inferred,undefined);
  }
 });
+
+test('win-only three-starter chart preserves FTS research without inventing payouts',()=>{const pages=chart();pages[0].items=pages[0].items.filter(i=>![169,203,228,308,418,465].includes(i.transform[4])||['Wager Type','Winning Numbers'].includes(i.str));const parsed=parseEquibaseResults(pages);assert.deepEqual(parsed.pending,[]);const o=parsed.races[0];assert.equal(o.win2,8);assert.deepEqual(o.place2,{'1':null,'2':null});assert.equal(o.exactaPay,null);const fts=structuredClone(snapshot);fts.races[0].fts_research={demoalpha:{birth_month:'MAR'}};const matched=matchEquibaseResults(fts,parsed,'WIN_PLACE_EXACTA');assert.deepEqual(matched.pending,[]);const result=evaluateHistoricalCard(fts,matched.officials,'WIN_PLACE_EXACTA');assert.deepEqual(result.pending,[]);assert.ok(result.rows.length&&result.rows.every(r=>!r.included&&r.stake===0&&r.returned===0));assert.equal(evaluateHistoricalCard(snapshot,matched.officials,'WIN_PLACE_EXACTA').pending.length,1);});
