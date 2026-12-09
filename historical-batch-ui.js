@@ -104,11 +104,11 @@ export function initHistoricalBatch(root,pdfPages){
      const identity=JSON.stringify([norm(id.track),id.date]);
      if(seenCharts.has(identity))continue;
      seenCharts.add(identity);
-     if(charts.filter(x=>x.parsed.identities?.some(y=>norm(y.track)===norm(id.track)&&y.date===id.date)).length!==1){issues.push({file:chart.file,reason:'Multiple charts for same track/date; select one chart'});continue;}
+     const group=charts.filter(x=>x.parsed.identities?.some(y=>norm(y.track)===norm(id.track)&&y.date===id.date));
      const candidates=stored.filter(c=>norm(c.snapshot.track)===norm(id.track)&&c.snapshot.date===id.date&&c.pendingInputs?.length);
      const unique=new Map(candidates.map(c=>[JSON.stringify(c.pendingInputs.map(p=>[p.card.source_sha256,p.card.parser_version]).sort()),c.pendingInputs]));
-     if(unique.size!==1){if(!unique.size){await appendPendingCharts([chart]);await refreshArchive();issues.push({file:chart.file,reason:'Chart retained; awaiting matching PP'});}else issues.push({file:chart.file,reason:'Multiple pending PP source sets; manual review required'});continue;}
-     const paired=pairHistoricalCards([...unique.values()][0],[chart],{allowPending:true});
+     if(unique.size!==1){if(!unique.size){await appendPendingCharts(group);await refreshArchive();issues.push({file:chart.file,reason:'Chart retained; awaiting matching PP'});}else issues.push({file:chart.file,reason:'Multiple pending PP source sets; manual review required'});continue;}
+     const paired=pairHistoricalCards([...unique.values()][0],group,{allowPending:true});
      issues.push(...paired.issues);
      for(const pair of paired.pairs){try{const c=reconcileBatchPair(pair,el('strategy').value);issues.push(...c.issues);if(c.snapshot)cards.push(c);}catch(e){issues.push({identity:pair.identity,reason:e.message});}}
     }
