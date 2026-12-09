@@ -42,6 +42,23 @@ try{
  return s.models.map(m=>m.roi===null?'—':m.roi.toFixed(2)+'%');
  });
  assert.deepEqual(expected,['300.00%','300.00%']);
+ const raceDayStats=await page.evaluate(async()=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const {archivePerformance}=await import('/historical-archive.js');
+  const {records}=await storage.migrateLegacyEvidence();
+  const r=records[0].snapshot.races[0].race;
+  const options={track:r.track,model:'brisResearch',version:'test-v1',surface:r.surface,distance:6};
+  const first=archivePerformance(records,options);
+  await storage.appendEvidence(records);
+  const again=archivePerformance(await storage.readEvidence(),options);
+  return {first,again};
+ });
+ assert.equal(raceDayStats.first.all.win.races,1);
+ assert.equal(raceDayStats.first.all.win.roi,300);
+ assert.equal(raceDayStats.first.all.exacta.races,1);
+ assert.deepEqual(raceDayStats.first,raceDayStats.again);
+ console.log('PASS: Race Day evidence statistics and duplicate import invariance');
+
  assert.deepEqual(await page.locator('#results tr').filter({has:page.getByRole('rowheader',{name:'ROI',exact:true})}).locator('td').allTextContents(),expected);
  await page.locator('#mode').selectOption('ALL');await page.locator('#strategy').selectOption('WIN_PLACE');await page.locator('#compare').click();
  assert.match(await page.locator('#coverage').innerText(),/matching races/);
