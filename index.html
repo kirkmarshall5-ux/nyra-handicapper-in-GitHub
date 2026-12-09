@@ -430,6 +430,11 @@ async function refreshRaceArchive(){
  const target=document.getElementById('raceDayDashboard');if(target?.querySelector('.dashboard-readiness'))renderDashboard();
 }
 window.addEventListener('historical-archive-changed',refreshRaceArchive);
+window.addEventListener('historical-evidence-changed',async()=>{
+ const epoch=++historicalArchiveEpoch;
+ try{const {readEvidence}=await import('./historical-evidence-storage.js');const cards=await readEvidence();if(epoch!==historicalArchiveEpoch)return;historicalArchiveCards=cards;historicalArchiveError='';}catch(e){if(epoch!==historicalArchiveEpoch)return;historicalArchiveError='Historical database unavailable';}
+ if(document.getElementById('raceDayDashboard')?.querySelector('.dashboard-readiness'))renderDashboard();
+});
 window.addEventListener('pageshow',refreshRaceArchive);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshRaceArchive();});
 function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCards,periodOverride=null){
