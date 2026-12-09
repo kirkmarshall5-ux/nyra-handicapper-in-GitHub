@@ -79,11 +79,12 @@ export function verifyOfficial(r,official,strategy={}){
 }
 export function evaluateHistoricalRace(r,official,strategyId='WIN_EXACTA'){
  const strategy=STRATEGIES[strategyId];if(!strategy)fail('Unknown betting strategy.');
- const finish=verifyOfficial(r,official,strategy),[winner,second]=finish;
+ const activeFTS=!!r.fts_research&&r.field.some(h=>Object.prototype.hasOwnProperty.call(r.fts_research,name(h)));
+ const finish=verifyOfficial(r,official,activeFTS?{}:strategy),[winner,second]=finish;
  return r.models.map(m=>{
   const eligibility=paperEligibility(m,r.field,r.race),rows=m.rankings||[],a=p(rows[0]),b=p(rows[1]);
   // Gate 13: exclude active first-time starters consistently across all models.
-  if(r.fts_research && r.field.some(h=>Object.prototype.hasOwnProperty.call(r.fts_research,name(h)))){
+  if(activeFTS){
    eligibility.included=false;
    eligibility.reasons=[...new Set([...eligibility.reasons,'First-time starter race: research only'])];
   }
