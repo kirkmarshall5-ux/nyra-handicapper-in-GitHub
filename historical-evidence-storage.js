@@ -1,3 +1,4 @@
+import {mergePendingCharts} from './historical-pending-charts.js';
 import {readArchive} from './historical-archive.js';
 import {mergeEvidence,exportEvidence,restoreEvidence} from './historical-archive-evidence.js';
 const DB='nyra-historical-evidence-v1';
@@ -37,4 +38,23 @@ export async function downloadEvidenceData(){return exportEvidence(await readEvi
 export async function importEvidenceData(backup){
  const validated=restoreEvidence([],backup);
  return appendEvidence(validated.records);
+}
+
+export async function readPendingCharts(){
+ const d=await open();
+ try{return await new Promise((resolve,reject)=>{
+  const q=d.transaction('evidence').objectStore('evidence').get('pendingCharts');
+  q.onsuccess=()=>resolve(q.result||[]);q.onerror=()=>reject(q.error);
+ });}finally{d.close();}
+}
+export async function appendPendingCharts(incoming){
+ const d=await open();
+ try{return await new Promise((resolve,reject)=>{
+  const t=d.transaction('evidence','readwrite'),s=t.objectStore('evidence'),q=s.get('pendingCharts');
+  let records,error;
+  q.onsuccess=()=>{try{records=mergePendingCharts(q.result||[],incoming);s.put(records,'pendingCharts');}catch(e){error=e;t.abort();}};
+  t.oncomplete=()=>resolve(records);
+  t.onabort=()=>reject(error||t.error||Error('Chart evidence transaction aborted'));
+  t.onerror=()=>reject(t.error||Error('Chart evidence transaction failed'));
+ });}finally{d.close();}
 }
