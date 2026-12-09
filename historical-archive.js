@@ -30,7 +30,8 @@ export function archivePerformance(cards,{track,model,version,surface:targetSurf
   if(!row.included||row.model!==model||row.modelVersion!==version)continue;
   all.push(row);
   const o=conditions.get(JSON.stringify([row.track,row.date,Number(row.race)]));
-  const identity=distanceIdentity(o?.distance);
+  const normalized=String(o?.distance??'').trim().replace(/\s*furlongs?$/i,'F').replace(/\s*miles?$/i,'M');
+  const identity=distanceIdentity(normalized);
   const furlongs=o?.distanceFurlongs??(identity.startsWith('f:')?Number(identity.slice(2)):null);
   if(surface(targetSurface)&&sprintRoute(distance)&&surface(o?.surface)===surface(targetSurface)&&sprintRoute(furlongs)===sprintRoute(distance))matched.push(row);
  }
