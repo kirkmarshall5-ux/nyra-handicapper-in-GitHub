@@ -472,7 +472,16 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
   if(historicalArchiveError||periodError||!cutoff||!track||d.demonstration){add(section,'small',historicalArchiveError||periodError||'No history');continue;}
   const p=archivePerformance(archiveCards,{track,model:m.id,version:m.model_id,surface:d.race.surface,distance,from,to});
   if(['brisResearch','brisAdaptive','brisContender','brisTapeta','brisTapetaNative','drfV44c','primePower','morningLine'].includes(m.id)&&m.available&&m.rankings?.length===d.field?.length&&new Set(m.rankings.map(h=>String(h.n))).size===d.field.length&&m.rankings.every(h=>d.field.some(f=>String(f.n)===String(h.n)))&&p.matched.win.races)winCandidates.push({m,stats:p.matched});
-  for(const [scope,label,stats] of [['period',track+' · Selected period',p.all],['race',d.race.surface+' · '+(distanceBand(distance)||'unknown distance'),p.matched]]){
+  const scopes=[['period',track+' · Selected period',p.all]];
+  if(/synth|tapeta|all.weather/i.test(d.race.surface)){
+   const band=Number(distance)<8?'Sprint':'Route';
+   for(const s of ['Turf','Dirt']){
+    const other=archivePerformance(archiveCards,{track,model:m.id,version:m.model_id,surface:s,distance,from,to});
+    scopes.push([s.toLowerCase(),s+' · '+band,other.matched]);
+   }
+  }
+  scopes.push(['race',d.race.surface+' · '+(Number(distance)<8?'Sprint':'Route'),p.matched]);
+  for(const [scope,label,stats] of scopes){
    const group=add(section,'div','');group.className='history-group history-'+scope;
    const title=add(group,'small',label+(stats.win.races>0&&stats.win.races<20?' · small sample':''));title.className='history-group-title';
    for(const [kind,name,v] of [['win','Win',stats.win],['exacta','Exacta',stats.exacta]]){
@@ -483,7 +492,7 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
    }
   }
  }
- for(const scope of ['period','race'])for(const kind of ['win','exacta'])for(const metric of ['rate','roi']){
+ for(const scope of ['period','turf','dirt','race'])for(const kind of ['win','exacta'])for(const metric of ['rate','roi']){
   const rows=leaderRows.filter(x=>x.scope===scope&&x.kind===kind&&Number.isFinite(x[metric]));
   const best=Math.max(...rows.map(x=>Number(x[metric].toFixed(1))));
   for(const x of rows)if(Number(x[metric].toFixed(1))===best){x[metric+'Node'].classList.add('history-leader');x[metric+'Node'].title='Highest '+kind+' '+metric+' in '+scope+' comparison';}
