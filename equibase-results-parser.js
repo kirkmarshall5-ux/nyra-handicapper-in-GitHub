@@ -42,6 +42,8 @@ function identity(row){
 function parseRace(rows,id,sourceRef){
  const all=rows.map(text).join('\n');
  if(!/Copyright.*Equibase Company/i.test(all))fail('Equibase chart footer not found');
+ const cancellation=rows.map(text).find(s=>/^(?:Race(?:\s+\d+)?\s+(?:Was\s+)?(?:Cancelled|Canceled)|(?:Cancelled|Canceled))\s*\.?$/i.test(s));
+ if(cancellation&&!/Last Raced.*Horse Name|Fractional Times:|Final Time:|Winning Numbers/i.test(all))return {...id,cancelled:true,verified:true,verification:'AUTOMATIC_EQUIBASE_CANCELLATION',parserVersion:CHART_PARSER_VERSION,sourceRef,sourcePages:[...new Set(rows.map(r=>r.page))],cancellationNotice:cancellation};
  if(/Dead\s*Heat|Deadheat|\bRefund\b|\bNo Contest\b|\bCancelled\b|\bCanceled\b/i.test(all))fail('Dead heat, refund or cancelled/nonstandard race requires review');
  const heading=rows.findIndex(r=>/Last Raced/.test(text(r))&&/Horse Name/.test(text(r)));
  const end=rows.findIndex((r,i)=>i>heading&&/Fractional Times:|Final Time:/.test(text(r)));
