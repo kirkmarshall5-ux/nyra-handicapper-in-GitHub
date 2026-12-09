@@ -88,9 +88,14 @@ export function initHistoricalBatch(root,pdfPages){
    if(chartFiles.length&&!ppFiles.length){
     const stored=await readArchive();
     const norm=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
+    const seenCharts=new Set();
     for(const chart of charts){
      const ids=chart.parsed.identities||[],id=ids[0];
      if(!id||ids.some(x=>norm(x.track)!==norm(id.track)||x.date!==id.date)){issues.push({file:chart.file,reason:'Chart must contain one track/date'});continue;}
+     const identity=JSON.stringify([norm(id.track),id.date]);
+     if(seenCharts.has(identity))continue;
+     seenCharts.add(identity);
+     if(charts.filter(x=>x.parsed.identities?.some(y=>norm(y.track)===norm(id.track)&&y.date===id.date)).length!==1){issues.push({file:chart.file,reason:'Multiple charts for same track/date; select one chart'});continue;}
      const candidates=stored.filter(c=>norm(c.snapshot.track)===norm(id.track)&&c.snapshot.date===id.date&&c.pendingInputs?.length);
      const unique=new Map(candidates.map(c=>[JSON.stringify(c.pendingInputs.map(p=>[p.card.source_sha256,p.card.parser_version]).sort()),c.pendingInputs]));
      if(unique.size!==1){issues.push({file:chart.file,reason:unique.size?'Multiple pending PP source sets; manual review required':'No retained PP source; upload original PP with chart'});continue;}
