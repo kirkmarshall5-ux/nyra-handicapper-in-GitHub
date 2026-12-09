@@ -42,6 +42,22 @@ try{
  return s.models.map(m=>m.roi===null?'—':m.roi.toFixed(2)+'%');
  });
  assert.deepEqual(expected,['300.00%','300.00%']);
+ const dashboard=await comparison.newPage();
+ await dashboard.goto(base+'index.html?qa=1');
+ await dashboard.waitForFunction(()=>typeof window.qaRenderHistoricalPerformance==='function');
+ const rendered=await dashboard.evaluate(async backup=>{
+  const records=backup.records;
+  const r=records[0].snapshot.races[0];
+  const target=document.createElement('div');
+  const host=document.createElement('div');host.className='dashboard-readiness';target.append(host);
+  const d={race:{...r.race,date:'2099-01-01',surface:'Synth',distance_furlongs:6},field:r.field,models:r.models};
+  window.qaRenderHistoricalPerformance(target,d,records,{mode:'all'});
+  return {periods:[...target.querySelectorAll('select option')].map(o=>o.textContent),text:target.textContent};
+ },comparisonBackup);
+ assert.deepEqual(rendered.periods,['All','30','15','7']);
+ await dashboard.close();
+ console.log('PASS: Race Day historical period controls render');
+
  const raceDayStats=await page.evaluate(async()=>{
   const storage=await import('/historical-evidence-storage.js');
   const {archivePerformance,sprintRoute}=await import('/historical-archive.js');
