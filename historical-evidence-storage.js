@@ -23,7 +23,7 @@ export async function appendEvidence(incoming){
   const t=d.transaction('evidence','readwrite'),s=t.objectStore('evidence'),q=s.get('records');
   let result,error;
   q.onsuccess=()=>{try{result=mergeEvidence(q.result||[],incoming);s.put(result.records,'records');}catch(e){error=e;t.abort();}};
-  t.oncomplete=()=>resolve(result);
+  t.oncomplete=()=>{resolve(result);if(typeof window!=='undefined')window.dispatchEvent(new Event('historical-evidence-changed'));};
   t.onabort=()=>reject(error||t.error||Error('Evidence transaction aborted'));
   t.onerror=()=>reject(t.error||Error('Evidence transaction failed'));
  });}finally{d.close();}
