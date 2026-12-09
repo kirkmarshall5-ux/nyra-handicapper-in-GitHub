@@ -44,11 +44,14 @@ try{
  assert.deepEqual(expected,['300.00%','300.00%']);
  const raceDayStats=await page.evaluate(async()=>{
   const storage=await import('/historical-evidence-storage.js');
-  const {archivePerformance}=await import('/historical-archive.js');
+  const {archivePerformance,sprintRoute}=await import('/historical-archive.js');
+  if(JSON.stringify([5,6,6.5,7,7.5,8,8.5,9,null].map(sprintRoute))!==JSON.stringify(['sprint','sprint','sprint','sprint','sprint','route','route','route',null]))throw Error('Sprint/route boundary regression');
   const {records}=await storage.migrateLegacyEvidence();
   const r=records[0].snapshot.races[0].race;
   const options={track:r.track,model:'brisResearch',version:'test-v1',surface:r.surface,distance:6};
   const first=archivePerformance(records,options);
+  const extended=archivePerformance(records,{...options,distance:7});
+  if(JSON.stringify(first.matched)!==JSON.stringify(extended.matched))throw Error('Sprint pooling regression');
   await storage.appendEvidence(records);
   const again=archivePerformance(await storage.readEvidence(),options);
   return {first,again};
