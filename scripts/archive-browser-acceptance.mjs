@@ -186,6 +186,21 @@ try{
  const retainedCharts=await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).readPendingCharts());
  assert.ok(retainedCharts.some(c=>c.sha256===chartRecovery.chart.sha256));
  console.log('PASS: chart-first evidence persists across duplicate upload, backup and reload');
+ const chartBackup=await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData());
+ const cleanChartContext=await browser.newContext();
+ try{
+  const cleanChartPage=await cleanChartContext.newPage();
+  await cleanChartPage.goto(base+'historical-comparison.html');
+  const restoredCharts=await cleanChartPage.evaluate(async backup=>{
+   const storage=await import('/historical-evidence-storage.js');
+   await storage.importEvidenceData(backup);
+   await storage.importEvidenceData(backup);
+   return {charts:await storage.readPendingCharts(),records:await storage.readEvidence()};
+  },chartBackup);
+  assert.deepEqual(restoredCharts.charts,chartBackup.pendingCharts);
+  assert.equal(restoredCharts.records.length,chartBackup.records.length);
+ }finally{await cleanChartContext.close();}
+ console.log('PASS: unmatched chart evidence restored into clean browser storage without duplicates');
  await dashboard.close();
  console.log('PASS: Race Day historical period controls render');
 
