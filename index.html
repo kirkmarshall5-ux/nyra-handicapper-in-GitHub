@@ -269,6 +269,7 @@ import {researchRace} from "./jockey-research.js?v=20261008-qa1";
 import {evidenceProfile} from "./scoring-engine.js?v=20261008-qa1";
 import {estimatedWinLine,winLineFields,winLineNote} from "./fair-odds.js?v=20261015-mix1-line1";
 import {readArchive,archivePerformance,distanceBand} from "./historical-archive.js";
+import {migrateLegacyEvidence} from "./historical-evidence-storage.js";
 import {dashboardModels} from "./historical-results.js?v=20261207-adaptive";
 import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261207-compact";
 import {rankContenders} from "./contender-rankings.js?v=20261115-beyer";
@@ -424,7 +425,7 @@ const historicalPeriods=new Map();
 try{for(const [k,v] of JSON.parse(localStorage.getItem('nyra-history-periods-v1')||'[]'))historicalPeriods.set(k,v);}catch{}
 async function refreshRaceArchive(){
  const epoch=++historicalArchiveEpoch;
- try{const cards=await readArchive();if(epoch!==historicalArchiveEpoch)return;historicalArchiveCards=cards;historicalArchiveError='';}
+ try{const {records:cards}=await migrateLegacyEvidence();if(epoch!==historicalArchiveEpoch)return;historicalArchiveCards=cards;historicalArchiveError='';}
  catch(e){if(epoch!==historicalArchiveEpoch)return;historicalArchiveError='Historical database unavailable';}
  const target=document.getElementById('raceDayDashboard');if(target?.querySelector('.dashboard-readiness'))renderDashboard();
 }
