@@ -38,7 +38,9 @@ export function reconcileBatchPair(pair,strategyId='WIN_EXACTA'){
    const matched=matchEquibaseResults(single,parsed,strategyId);
    if(!matched.officials[number])throw Error(matched.pending.find(x=>x.race===number)?.reason||'Official result not verified');
    dashboards.push(dashboard);officials[number]={...matched.officials[number],sourceSha256:pair.chart.sha256};
-  }catch(e){issues.push({track:card.track,date:card.date,race:number,reason:e.message});}
+  }catch(e){issues.push({track:card.track,date:card.date,race:number,reason:e.message});
+   if(parsed){try{const slots=Object.fromEntries(inputs.map(p=>[cardProvider(p.card),p.card]));dashboards.push(buildRaceDashboard({anchor:original,sources:{BRISNET:pairedRace(slots,'BRISNET',original),DRF:pairedRace(slots,'DRF',original)}}));}catch(fallback){issues.push({track:card.track,date:card.date,race:number,reason:'Pending snapshot unavailable: '+fallback.message});}}
+  }
  }
- return {snapshot:dashboards.length?historicalSnapshot({dashboards,sources}):null,officials,...(!parsed?{pendingInputs:structuredClone(inputs)}:{}),issues,expectedRaces:Object.keys(card.races).length};
+ return {snapshot:dashboards.length?historicalSnapshot({dashboards,sources}):null,officials,...(!parsed||issues.length?{pendingInputs:structuredClone(inputs)}:{}),issues,expectedRaces:Object.keys(card.races).length};
 }
