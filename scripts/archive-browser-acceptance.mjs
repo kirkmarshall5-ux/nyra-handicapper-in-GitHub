@@ -42,7 +42,8 @@ try{
  return s.models.map(m=>m.roi===null?'—':m.roi.toFixed(2)+'%');
  });
  assert.deepEqual(expected,['300.00%','300.00%']);
- const dashboard=await comparison.newPage();
+ const dashboardContext=await browser.newContext({viewport:{width:768,height:1024},hasTouch:true});
+ const dashboard=await dashboardContext.newPage();
  await dashboard.goto(base+'index.html?qa=1');
  await dashboard.waitForFunction(()=>typeof window.qaRenderHistoricalPerformance==='function');
  const rendered=await dashboard.evaluate(async backup=>{
@@ -65,15 +66,27 @@ try{
   const storage=await import('/historical-evidence-storage.js');
   let events=0;
   const listener=()=>events++;
+  await storage.importEvidenceData(backup);
   window.addEventListener('historical-evidence-changed',listener);
   try{
    await storage.importEvidenceData(backup);
+   const duplicateEvents=events;
+   const extra=structuredClone(backup);
+   const card=extra.records[0],date='2025-01-02';
+   card.snapshot.date=date;
+   for(const race of card.snapshot.races)race.race.date=date;
+   for(const official of Object.values(card.officials))official.date=date;
+   await storage.importEvidenceData(extra);
+   const newEvents=events-duplicateEvents;
+   await storage.importEvidenceData(extra);
    const records=await storage.readEvidence();
-   return {events,count:records.length};
+   return {duplicateEvents,newEvents,events,count:records.length};
   }finally{window.removeEventListener('historical-evidence-changed',listener);}
  },comparisonBackup);
+ assert.equal(notification.duplicateEvents,0);
+ assert.equal(notification.newEvents,1);
  assert.equal(notification.events,1);
- assert.equal(notification.count,comparisonBackup.records.length);
+ assert.equal(notification.count,comparisonBackup.records.length+1);
  await dashboard.close();
  console.log('PASS: Race Day historical period controls render');
 
