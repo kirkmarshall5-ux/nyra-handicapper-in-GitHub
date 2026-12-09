@@ -79,12 +79,27 @@ export function initHistoricalBatch(root,pdfPages){
  function lock(value){busy=value;for(const k of ['pp','chart','strategy','run','open','append','archive-import','archive-export','archive-open'])el(k).disabled=value;el('save').disabled=value||!result;}
  el('run').onclick=async()=>{
   if(busy)return;const ppFiles=[...el('pp').files],chartFiles=[...el('chart').files];
-  if(!ppFiles.length){status('Select at least one PP file. Equibase charts are optional.');return;}
+  if(!ppFiles.length&&!chartFiles.length){status('Select PP files, Equibase charts, or both.');return;}
   lock(true);cards=[];issues=[];result=null;el('report').replaceChildren();
   try{
    const pps=[],charts=[];
    for(const file of ppFiles){try{status('Reading PP '+file.name);const card=parsePPCard(await pdfPages(file,s=>status(file.name+': '+s)),{sourceName:file.name});card.source_sha256=await hash(file);pps.push({file:file.name,card});}catch(e){issues.push({file:file.name,reason:e.message});}}
    for(const file of chartFiles){try{status('Reading chart '+file.name);const parsed=parseEquibaseResults(await pdfPages(file,s=>status(file.name+': '+s)),{sourceRef:file.name});charts.push({file:file.name,parsed,sha256:await hash(file)});}catch(e){issues.push({file:file.name,reason:e.message});}}
+   if(chartFiles.length&&!ppFiles.length){
+    const stored=await readArchive();
+    const norm=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
+    for(const chart of charts){
+     const ids=chart.parsed.identities||[],id=ids[0];
+     if(!id||ids.some(x=>norm(x.track)!==norm(id.track)||x.date!==id.date)){issues.push({file:chart.file,reason:'Chart must contain one track/date'});continue;}
+     const candidates=stored.filter(c=>norm(c.snapshot.track)===norm(id.track)&&c.snapshot.date===id.date&&c.pendingInputs?.length);
+     const unique=new Map(candidates.map(c=>[JSON.stringify(c.pendingInputs.map(p=>[p.card.source_sha256,p.card.parser_version]).sort()),c.pendingInputs]));
+     if(unique.size!==1){issues.push({file:chart.file,reason:unique.size?'Multiple pending PP source sets; manual review required':'No retained PP source; upload original PP with chart'});continue;}
+     const paired=pairHistoricalCards([...unique.values()][0],[chart]);
+     issues.push(...paired.issues);
+     for(const pair of paired.pairs){try{const c=reconcileBatchPair(pair,el('strategy').value);issues.push(...c.issues);if(c.snapshot)cards.push(c);}catch(e){issues.push({identity:pair.identity,reason:e.message});}}
+    }
+    render();status(cards.length+' cards reconciled from retained PPs; '+issues.length+' issues. Add current batch to database to save.');return;
+   }
    const paired=pairHistoricalCards(pps,charts,{allowPending:true});issues.push(...paired.issues);
    for(const [i,pair] of paired.pairs.entries()){status('Scoring card '+(i+1)+' of '+paired.pairs.length);try{const c=reconcileBatchPair(pair,el('strategy').value);issues.push(...c.issues);if(c.snapshot)cards.push(c);}catch(e){issues.push({identity:pair.identity,reason:e.message});}await new Promise(resolve=>setTimeout(resolve,0));}
    render();status(cards.length+' cards evaluated; '+issues.length+' import or reconciliation issues.');
