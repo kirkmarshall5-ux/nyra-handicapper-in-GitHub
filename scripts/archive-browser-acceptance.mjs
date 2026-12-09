@@ -23,6 +23,22 @@ try{
  await upload(Buffer.from('{broken'));assert.match(await q.locator('#status').innerText(),/Error:/);assert.equal(await q.locator('#inventory').innerText(),before);
  await q.reload();await q.waitForFunction(()=>document.querySelector('#inventory').children.length>0);assert.equal(await q.locator('#inventory').innerText(),before);
  const restored=await q.evaluate(async()=>{const m=await import('/historical-evidence-storage.js');return m.downloadEvidenceData();});assert.deepEqual(restored,backup);
+ const retained=await q.evaluate(async backup=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const pending=structuredClone(backup.records[0]);
+  pending.officials={};
+  pending.snapshot.sources=[{provider:'BRISNET',name:'fixture.pdf',sha256:'a'.repeat(64),parserVersion:'fixture-v1'}];
+  pending.pendingInputs=[{file:'fixture.pdf',card:{track:pending.snapshot.track,date:pending.snapshot.date,source_sha256:'a'.repeat(64),parser_version:'fixture-v1',races:{}}}];
+  const {exportEvidence,restoreEvidence}=await import('/historical-archive-evidence.js');
+  const exported=exportEvidence([pending]);
+  const restored=restoreEvidence([],JSON.parse(JSON.stringify(exported)));
+  let rejected=false;
+  const bad=structuredClone(pending);bad.pendingInputs[0].card.source_sha256='wrong';
+  try{exportEvidence([bad]);}catch{rejected=true;}
+  return {same:JSON.stringify(restored.records[0].pendingInputs)===JSON.stringify(pending.pendingInputs),rejected};
+ },backup);
+ assert.deepEqual(retained,{same:true,rejected:true});
+ console.log('PASS: retained pending PP backup round trip and fingerprint mismatch rejection');
  const comparison=await browser.newContext({viewport:{width:768,height:1024},hasTouch:true});
  const page=await comparison.newPage();
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
