@@ -14,7 +14,7 @@ export function initHistoricalBatch(root,pdfPages){
  for(const [id,s] of Object.entries(STRATEGIES))el('strategy').add(new Option(s.label,id));
  let cards=[],issues=[],result=null,busy=false;
  const archiveStatus=s=>el('archive-status').textContent=s;
- let coverageCards=[];
+ let coverageCards=[],coverageCharts=[];
  function renderCoverage(){
   const select=el('coverage-track'),track=select.value,subset=coverageCards.filter(c=>!track||c.snapshot.track===track),out=el('coverage');out.replaceChildren();
   const add=(tag,value,parent=out)=>{const n=document.createElement(tag);n.textContent=value;parent.append(n);return n;};
@@ -31,12 +31,17 @@ export function initHistoricalBatch(root,pdfPages){
   add('p',unique.length?'Coverage: '+unique[0].date+' through '+unique.at(-1).date:'No stored cards for this selection.');
   const details=add('details','');add('summary','Stored race dates ('+unique.length+' race days)',details);
   for(const d of unique)add('div',d.date+' · '+d.track+' · '+d.races.size+' races · '+(d.races.size-d.official.size)+' pending',details);
+  const norm=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const missing=new Map();
+  for(const chart of coverageCharts){const id=chart.parsed.identities[0];if(!id||(track&&norm(track)!==norm(id.track))||coverageCards.some(c=>norm(c.snapshot.track)===norm(id.track)&&c.snapshot.date===id.date))continue;missing.set(norm(id.track)+'|'+id.date,id);}
+  const awaiting=add('details','');add('summary','Awaiting PPs ('+missing.size+' race days)',awaiting);
+  for(const id of [...missing.values()].sort((a,b)=>a.date.localeCompare(b.date)))add('div',id.date+' · '+id.track+' · Equibase retained',awaiting);
   add('p','Missing dates are not counted as losses. Model eligibility is evaluated separately.');
  }
- function setCoverage(a){coverageCards=a;const select=el('coverage-track'),previous=select.value;select.replaceChildren(new Option('All tracks',''));for(const track of [...new Set(a.map(c=>c.snapshot.track))].sort())select.add(new Option(track,track));if([...select.options].some(o=>o.value===previous))select.value=previous;renderCoverage();}
+ function setCoverage(a){coverageCards=a;const select=el('coverage-track'),previous=select.value;select.replaceChildren(new Option('All tracks',''));for(const track of [...new Set([...a.map(c=>c.snapshot.track),...coverageCharts.map(c=>c.parsed.identities[0].track)])].sort())select.add(new Option(track,track));if([...select.options].some(o=>o.value===previous))select.value=previous;renderCoverage();}
  el('coverage-track').onchange=renderCoverage;
- async function refreshArchive(){try{const a=await readArchive();setCoverage(a);archiveStatus(a.length+' evidence records stored locally. Export backups regularly.');}catch(e){archiveStatus('Database unavailable: '+e.message);}}
- async function archiveAdd(incoming){await migrateLegacyEvidence();const r=await appendEvidence(incoming);setCoverage(r.records);archiveStatus(r.records.length+' evidence records stored; '+r.conflicts.length+' conflicts retained without overwrite.');}
+ async function refreshArchive(){try{const a=await readArchive();coverageCharts=await readPendingCharts();setCoverage(a);archiveStatus(a.length+' evidence records stored locally. Export backups regularly.');}catch(e){archiveStatus('Database unavailable: '+e.message);}}
+ async function archiveAdd(incoming){await migrateLegacyEvidence();const r=await appendEvidence(incoming);coverageCharts=await readPendingCharts();setCoverage(r.records);archiveStatus(r.records.length+' evidence records stored; '+r.conflicts.length+' conflicts retained without overwrite.');}
  el('append').onclick=async()=>{if(busy||!cards.length)return;lock(true);try{await archiveAdd(cards);}catch(e){archiveStatus(e.message);}finally{lock(false);}};
  el('archive-import').onchange=async()=>{if(busy)return;lock(true);try{const incoming=[];for(const f of el('archive-import').files){const v=JSON.parse(await f.text());if(['nyra-historical-batch-v1','nyra-historical-archive-v1'].includes(v.schema)&&Array.isArray(v.cards))incoming.push(...v.cards);else if(v.schema==='nyra-historical-archive-evidence-v1'&&Array.isArray(v.records)){await importEvidenceData(v);}else if(v.snapshot&&v.officials)incoming.push({snapshot:v.snapshot,officials:v.officials,...(v.pendingInputs?{pendingInputs:v.pendingInputs}:{})});else throw Error('Unsupported historical backup: '+f.name);}await archiveAdd(incoming);}catch(e){archiveStatus(e.message);}finally{el('archive-import').value='';lock(false);}};
  el('archive-export').onclick=async()=>{if(busy)return;lock(true);try{await migrateLegacyEvidence();const a=await downloadEvidenceData(),url=URL.createObjectURL(new Blob([JSON.stringify(a,null,2)],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download='Historical_Archive_'+new Date().toISOString().slice(0,10)+'.json';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){archiveStatus(e.message);}finally{lock(false);}};
@@ -102,7 +107,7 @@ export function initHistoricalBatch(root,pdfPages){
      if(charts.filter(x=>x.parsed.identities?.some(y=>norm(y.track)===norm(id.track)&&y.date===id.date)).length!==1){issues.push({file:chart.file,reason:'Multiple charts for same track/date; select one chart'});continue;}
      const candidates=stored.filter(c=>norm(c.snapshot.track)===norm(id.track)&&c.snapshot.date===id.date&&c.pendingInputs?.length);
      const unique=new Map(candidates.map(c=>[JSON.stringify(c.pendingInputs.map(p=>[p.card.source_sha256,p.card.parser_version]).sort()),c.pendingInputs]));
-     if(unique.size!==1){if(!unique.size){await appendPendingCharts([chart]);issues.push({file:chart.file,reason:'Chart retained; awaiting matching PP'});}else issues.push({file:chart.file,reason:'Multiple pending PP source sets; manual review required'});continue;}
+     if(unique.size!==1){if(!unique.size){await appendPendingCharts([chart]);await refreshArchive();issues.push({file:chart.file,reason:'Chart retained; awaiting matching PP'});}else issues.push({file:chart.file,reason:'Multiple pending PP source sets; manual review required'});continue;}
      const paired=pairHistoricalCards([...unique.values()][0],[chart],{allowPending:true});
      issues.push(...paired.issues);
      for(const pair of paired.pairs){try{const c=reconcileBatchPair(pair,el('strategy').value);issues.push(...c.issues);if(c.snapshot)cards.push(c);}catch(e){issues.push({identity:pair.identity,reason:e.message});}}
