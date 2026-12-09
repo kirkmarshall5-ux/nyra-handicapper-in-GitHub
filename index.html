@@ -447,13 +447,14 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
  const period=periodOverride||historicalPeriods.get(track)||{mode:'all',meet:'',from:'',to:''};
  const controls=document.createElement('div');controls.className='flex';controls.style.flexWrap='wrap';controls.style.gap='8px';host.before(controls);
  const select=add(controls,'select','');select.setAttribute('aria-label','Historical performance period');
- for(const [v,label] of [['all','All history'],['last10','Last 10 stored race days'],['meet','Current meet'],['custom','Custom dates']])select.add(new Option(label,v));select.value=period.mode;
+ for(const [v,label] of [['all','All'],['30','30'],['15','15'],['7','7']])select.add(new Option(label,v));if(!['all','30','15','7'].includes(period.mode))period.mode='all';select.value=period.mode;
  const save=()=>{historicalPeriods.set(track,period);try{localStorage.setItem('nyra-history-periods-v1',JSON.stringify([...historicalPeriods]));}catch{}renderDashboard();};
  select.onchange=()=>{period.mode=select.value;save();};
  const dateControl=(label,key)=>{const l=add(controls,'label',label+' '),input=add(l,'input','');input.type='date';input.value=period[key]||'';if(cutoff)input.max=cutoff;input.onchange=()=>{period[key]=input.value;save();};};
  if(period.mode==='meet')dateControl('Meet start','meet');
  if(period.mode==='custom'){dateControl('From','from');dateControl('Through','to');}
  let from='',to=cutoff,periodError='';
+ if(cutoff&&['30','15','7'].includes(period.mode))from=new Date(Date.parse(cutoff+'T00:00:00Z')-(Number(period.mode)-1)*86400000).toISOString().slice(0,10);
  if(period.mode==='last10'){const dates=[...new Set(archiveCards.filter(c=>c.snapshot.track===track&&c.snapshot.date<=cutoff).map(c=>c.snapshot.date))].sort();from=dates.slice(-10)[0]||'';}
  if(period.mode==='meet'){from=period.meet;if(!from)periodError='Set meet start date';}
  if(period.mode==='custom'){from=period.from;to=period.to&&period.to<cutoff?period.to:cutoff;if(!from)periodError='Set start date';}
