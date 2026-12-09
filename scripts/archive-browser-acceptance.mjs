@@ -50,11 +50,17 @@ try{
   const r=records[0].snapshot.races[0];
   const target=document.createElement('div');
   const host=document.createElement('div');host.className='dashboard-readiness';target.append(host);
-  const d={race:{...r.race,date:'2099-01-01',surface:'Synth',distance_furlongs:6},field:r.field,models:r.models};
+  const models=r.models.filter(m=>!['primePower','morningLine'].includes(m.id)).map(m=>({...m,label:'Brisnet RR'}));
+  for(const m of models){const box=document.createElement('div'),heading=document.createElement('b');heading.textContent=m.label;box.append(heading);host.append(box);}
+  const d={race:{...r.race,date:'2099-01-01',surface:'Synth',distance_furlongs:6},field:r.field,models};
+
   window.qaRenderHistoricalPerformance(target,d,records,{mode:'all'});
   return {periods:[...target.querySelectorAll('select option')].map(o=>o.textContent),text:target.textContent};
  },comparisonBackup);
  assert.deepEqual(rendered.periods,['All','30','15','7']);
+ assert.match(rendered.text,/Turf · Sprint/);
+ assert.match(rendered.text,/Dirt · Sprint/);
+ assert.match(rendered.text,/Synth · Sprint/);
  await dashboard.close();
  console.log('PASS: Race Day historical period controls render');
 
