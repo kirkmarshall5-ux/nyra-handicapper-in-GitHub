@@ -31,3 +31,13 @@ test('unverified official race contributes no stake and remains pending',()=>{
  const a=fixture('2025-01-01'),b=fixture('2025-01-02');b.officials[1].verified=false;
  const out=evaluateHistoricalBatch([a,b]);assert.equal(out.pending.length,1);assert.equal(out.summary.find(s=>s.id==='drfContender').stake,4);
 });
+
+test('PP-only batch preserves retained inputs through JSON and strategy changes without settlement',()=>{
+ const a=fixture('2025-01-01');a.officials={};a.pendingInputs=[{file:'pending.pdf',card:{track:a.snapshot.track,date:a.snapshot.date,source_sha256:'a'.repeat(64),parser_version:'test-v1',races:{1:{race:1}}}}];
+ for(const strategy of ['WIN_EXACTA','WIN_PLACE_EXACTA','WIN_PLACE']){
+  const out=evaluateHistoricalBatch([a],strategy);
+  assert.equal(out.pending.length,1);assert.ok(out.rows.every(r=>!r.included&&r.stake===0));assert.ok(out.summary.every(s=>s.stake===0&&s.races===0));
+  const reopened=evaluateHistoricalBatch(JSON.parse(JSON.stringify(out)).cards,strategy);
+  assert.deepEqual(reopened.cards[0].pendingInputs,a.pendingInputs);assert.deepEqual(reopened,out);
+ }
+});
