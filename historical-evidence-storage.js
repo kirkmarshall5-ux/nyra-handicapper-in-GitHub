@@ -34,10 +34,13 @@ export async function migrateLegacyEvidence(){
  const legacy=await readArchive();
  return appendEvidence(legacy);
 }
-export async function downloadEvidenceData(){return exportEvidence(await readEvidence());}
+export async function downloadEvidenceData(){return {...exportEvidence(await readEvidence()),pendingCharts:await readPendingCharts()};}
 export async function importEvidenceData(backup){
  const validated=restoreEvidence([],backup);
- return appendEvidence(validated.records);
+ const charts=mergePendingCharts([],backup.pendingCharts??[]);
+ const result=await appendEvidence(validated.records);
+ await appendPendingCharts(charts);
+ return result;
 }
 
 export async function readPendingCharts(){
