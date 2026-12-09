@@ -1,5 +1,5 @@
 // Research-only archive evidence layer; not wired into live storage.
-import {importHistoricalSnapshot,evaluateHistoricalRace} from './historical-results.js?v=20261207-adaptive';
+import {importHistoricalSnapshot,evaluateHistoricalRace,verifyOfficial} from './historical-results.js?v=20261207-adaptive';
 const canonical=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const key=(...v)=>JSON.stringify(v);
 const timingRank=t=>Number.isFinite(Date.parse(t?.utc))?(t.verified===true?2:t.inferred===true?1:0):0;
@@ -13,6 +13,37 @@ export function distanceIdentity(value){
  const n=(Number(m[1])+Number(m[2]||0)/denominator)*(m[4]==='M'?8:1);
  return n>0&&Number.isFinite(n)?'f:'+n:'raw:'+raw;
 }
+
+// Only supersede pending evidence from the exact same source and parser.
+// Retain all original records in the backup; never compare payouts or winners.
+function sourceIdentity(card){
+ const sources=card.snapshot.sources||[];
+ if(!sources.length||sources.some(s=>!s.provider||!s.sha256||!s.parserVersion))return null;
+ return key(card.snapshot.track,card.snapshot.date,sources.map(s=>key(s.provider,s.sha256,s.parserVersion)).sort());
+}
+function recoveryProjection(records){
+ const verified=new Map();
+ for(const card of records){
+  const source=sourceIdentity(card);if(!source)continue;
+  for(const race of card.snapshot.races){
+   const o=card.officials[race.race.number];if(!o?.verified)continue;
+   try{verifyOfficial(race,o);}catch{continue;}
+   const k=key(source,Number(race.race.number));
+   if(!verified.has(k))verified.set(k,[]);
+   verified.get(k).push(race);
+  }
+ }
+ return records.map(card=>{
+  const source=sourceIdentity(card);if(!source)return card;
+  const races=card.snapshot.races.filter(r=>{
+   if(card.officials[r.race.number])return true;
+   const candidates=verified.get(key(source,Number(r.race.number)))||[];
+   return !candidates.some(v=>v.race.surface===r.race.surface&&!!v.cancelled===!!r.cancelled&&r.models.every(m=>!m.available||!m.rankings.length||v.models.some(n=>n.id===m.id&&n.model_id===m.model_id&&n.available&&n.rankings.length)));
+  });
+  return {...card,snapshot:{...card.snapshot,races}};
+ });
+}
+
 export function mergeEvidence(existing,incoming){
  const records=[],seen=new Set(),models=new Map(),officials=new Map(),fields=new Map(),times=new Map(),conflicts=[];
  for(const raw of [...existing,...incoming]){
@@ -20,6 +51,8 @@ export function mergeEvidence(existing,incoming){
   const fingerprint=canonical(card);
   if(seen.has(fingerprint))continue;
   seen.add(fingerprint);records.push(card);
+ }
+ for(const card of recoveryProjection(records)){
   for(const race of card.snapshot.races){
    const k=key(card.snapshot.track,card.snapshot.date,Number(race.race.number));
    const field=canonical({field:[...race.field].sort((a,b)=>String(a.n).localeCompare(String(b.n))),surface:race.race.surface,distance:distanceIdentity(race.race.distance),cancelled:!!race.cancelled});
@@ -51,7 +84,7 @@ export function mergeEvidence(existing,incoming){
  // Conservative research projection: quarantine any disputed race, settle each model/version once.
 export function settleEvidence(existing,incoming=[],strategy='WIN_EXACTA',customSettlement=null){
  const evidence=mergeEvidence(existing,incoming),blocked=new Set(evidence.conflicts.map(c=>c.race)),races=new Map(),rows=[],issues=[];
- for(const card of evidence.records)for(const race of card.snapshot.races){
+ for(const card of recoveryProjection(evidence.records))for(const race of card.snapshot.races){
   const k=key(card.snapshot.track,card.snapshot.date,Number(race.race.number));
   if(blocked.has(k))continue;
   if(!races.has(k))races.set(k,{race,models:new Map(),official:null,inferredTimes:new Set()});
