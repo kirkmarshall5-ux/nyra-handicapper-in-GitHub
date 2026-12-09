@@ -14,7 +14,7 @@ export function pairHistoricalCards(pps,charts,{allowPending=false}={}){
   const pp=g.pps.find(p=>cardProvider(p.card)==='BRISNET')||g.pps[0],chart=g.charts[0]||null;
   if(!chart){pairs.push({identity,pp,pps:g.pps,chart:null});continue;}
   const actual=chart.parsed.identities.map(i=>Number(i.race));
-  if(g.pps.some(p=>{const expected=Object.values(p.card.races).map(r=>Number(r.race));return !expected.length||new Set(expected).size!==expected.length||new Set(actual).size!==actual.length||expected.length!==actual.length||expected.some(n=>!actual.includes(n));})){issues.push({identity,reason:'PP and chart race inventories differ'});continue;}
+  if(g.pps.some(p=>{const expected=Object.values(p.card.races).map(r=>Number(r.race));return !expected.length||new Set(expected).size!==expected.length||new Set(actual).size!==actual.length||(allowPending?actual.some(n=>!expected.includes(n)):expected.length!==actual.length||expected.some(n=>!actual.includes(n)));})){issues.push({identity,reason:'PP and chart race inventories differ'});continue;}
   pairs.push({identity,pp,pps:g.pps,chart});
  }
  return {pairs,issues};
