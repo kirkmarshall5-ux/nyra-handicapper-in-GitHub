@@ -15,3 +15,17 @@ export function mergePendingCharts(existing,incoming){
  }
  return [...records.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([,chart])=>chart);
 }
+
+ // Combine only disjoint race inventories. Overlapping distinct sources require review.
+export function combineComplementaryCharts(charts){
+ const unique=mergePendingCharts([],charts);
+ if(!unique.length)throw Error('No chart evidence');
+ if(new Set(unique.map(chartIdentity)).size!==1)throw Error('Chart dates or tracks differ');
+ const seen=new Set();
+ for(const chart of unique)for(const id of chart.parsed.identities){
+  const n=Number(id.race);
+  if(seen.has(n))throw Error('Overlapping chart evidence requires review');
+  seen.add(n);
+ }
+ return {identity:chartIdentity(unique[0]),charts:unique,raceNumbers:[...seen].sort((a,b)=>a-b)};
+}
