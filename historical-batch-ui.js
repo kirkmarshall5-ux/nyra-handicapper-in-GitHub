@@ -18,16 +18,24 @@ export function initHistoricalBatch(root,pdfPages){
  function renderCoverage(){
   const select=el('coverage-track'),track=select.value,subset=coverageCards.filter(c=>!track||c.snapshot.track===track),out=el('coverage');out.replaceChildren();
   const add=(tag,value,parent=out)=>{const n=document.createElement(tag);n.textContent=value;parent.append(n);return n;};
-  const dates=subset.map(c=>c.snapshot.date).sort(),races=subset.reduce((n,c)=>n+c.snapshot.races.length,0),official=subset.reduce((n,c)=>n+c.snapshot.races.filter(r=>c.officials?.[r.race.number]?.verified===true).length,0);
-  add('p',subset.length+' cards · '+races+' races recorded · '+official+' races with verified official records · '+new Set(subset.map(c=>c.snapshot.track)).size+' tracks');
-  add('p',dates.length?'Coverage: '+dates[0]+' through '+dates.at(-1):'No stored cards for this selection.');
-  const details=add('details','');add('summary','Stored race dates ('+subset.length+' cards)',details);
-  for(const c of subset)add('div',c.snapshot.date+' · '+c.snapshot.track+' · '+c.snapshot.races.length+' races',details);
+  const days=new Map();
+  for(const c of subset){
+   const key=JSON.stringify([c.snapshot.track,c.snapshot.date]);
+   if(!days.has(key))days.set(key,{track:c.snapshot.track,date:c.snapshot.date,races:new Set(),official:new Set()});
+   const day=days.get(key);
+   for(const r of c.snapshot.races){const n=Number(r.race.number);day.races.add(n);if(c.officials?.[r.race.number]?.verified===true)day.official.add(n);}
+  }
+  const unique=[...days.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.track.localeCompare(b.track));
+  const races=unique.reduce((n,d)=>n+d.races.size,0),official=unique.reduce((n,d)=>n+d.official.size,0);
+  add('p',unique.length+' race days · '+races+' unique races · '+official+' with verified official records · '+(races-official)+' pending · '+subset.length+' evidence records');
+  add('p',unique.length?'Coverage: '+unique[0].date+' through '+unique.at(-1).date:'No stored cards for this selection.');
+  const details=add('details','');add('summary','Stored race dates ('+unique.length+' race days)',details);
+  for(const d of unique)add('div',d.date+' · '+d.track+' · '+d.races.size+' races · '+(d.races.size-d.official.size)+' pending',details);
   add('p','Missing dates are not counted as losses. Model eligibility is evaluated separately.');
  }
  function setCoverage(a){coverageCards=a;const select=el('coverage-track'),previous=select.value;select.replaceChildren(new Option('All tracks',''));for(const track of [...new Set(a.map(c=>c.snapshot.track))].sort())select.add(new Option(track,track));if([...select.options].some(o=>o.value===previous))select.value=previous;renderCoverage();}
  el('coverage-track').onchange=renderCoverage;
- async function refreshArchive(){try{const a=await readArchive();setCoverage(a);archiveStatus(a.length+' race days stored locally. Export backups regularly.');}catch(e){archiveStatus('Database unavailable: '+e.message);}}
+ async function refreshArchive(){try{const a=await readArchive();setCoverage(a);archiveStatus(a.length+' evidence records stored locally. Export backups regularly.');}catch(e){archiveStatus('Database unavailable: '+e.message);}}
  async function archiveAdd(incoming){await migrateLegacyEvidence();const r=await appendEvidence(incoming);setCoverage(r.records);archiveStatus(r.records.length+' evidence records stored; '+r.conflicts.length+' conflicts retained without overwrite.');}
  el('append').onclick=async()=>{if(busy||!cards.length)return;lock(true);try{await archiveAdd(cards);}catch(e){archiveStatus(e.message);}finally{lock(false);}};
  el('archive-import').onchange=async()=>{if(busy)return;lock(true);try{const incoming=[];for(const f of el('archive-import').files){const v=JSON.parse(await f.text());if(['nyra-historical-batch-v1','nyra-historical-archive-v1'].includes(v.schema)&&Array.isArray(v.cards))incoming.push(...v.cards);else if(v.schema==='nyra-historical-archive-evidence-v1'&&Array.isArray(v.records))incoming.push(...v.records);else if(v.snapshot&&v.officials)incoming.push({snapshot:v.snapshot,officials:v.officials});else throw Error('Unsupported historical backup: '+f.name);}await archiveAdd(incoming);}catch(e){archiveStatus(e.message);}finally{el('archive-import').value='';lock(false);}};
