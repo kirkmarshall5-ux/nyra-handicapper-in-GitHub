@@ -71,6 +71,18 @@ try{
   try{
    await storage.importEvidenceData(backup);
    const duplicateEvents=events;
+   const render=async()=>{
+    const records=await storage.readEvidence();
+    const r=backup.records[0].snapshot.races[0];
+    const target=document.createElement('div'),host=document.createElement('div');
+    host.className='dashboard-readiness';target.append(host);
+    const models=r.models.filter(m=>m.id==='brisResearch').map(m=>({...m,label:'Brisnet RR'}));
+    const box=document.createElement('div'),heading=document.createElement('b');
+    heading.textContent='Brisnet RR';box.append(heading);host.append(box);
+    window.qaRenderHistoricalPerformance(target,{race:{...r.race,date:'2099-01-01',distance_furlongs:6},field:r.field,models},records,{mode:'all'});
+    return box.querySelector('.history-period').textContent;
+   };
+   const before=await render();
    const extra=structuredClone(backup);
    const card=extra.records[0],date='2025-01-02';
    card.snapshot.date=date;
@@ -78,14 +90,18 @@ try{
    for(const official of Object.values(card.officials))official.date=date;
    await storage.importEvidenceData(extra);
    const newEvents=events-duplicateEvents;
+   const after=await render();
    await storage.importEvidenceData(extra);
    const records=await storage.readEvidence();
-   return {duplicateEvents,newEvents,events,count:records.length};
+   return {duplicateEvents,newEvents,events,count:records.length,before,after};
   }finally{window.removeEventListener('historical-evidence-changed',listener);}
  },comparisonBackup);
  assert.equal(notification.duplicateEvents,0);
  assert.equal(notification.newEvents,1);
  assert.equal(notification.events,1);
+ assert.match(notification.before,/Win 1\/1/);
+ assert.match(notification.after,/Win 2\/2/);
+ assert.match(notification.after,/300\.0%/);
  assert.equal(notification.count,comparisonBackup.records.length+1);
  await dashboard.close();
  console.log('PASS: Race Day historical period controls render');
