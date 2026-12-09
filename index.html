@@ -522,9 +522,14 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
  }
 
 }
-if(new URLSearchParams(location.search).get('qa')==='1')window.qaRenderHistoricalPerformance=renderHistoricalPerformance;
+let qaHistoricalFixture=null;
+if(new URLSearchParams(location.search).get('qa')==='1'){
+ window.qaRenderHistoricalPerformance=renderHistoricalPerformance;
+ window.qaSetHistoricalFixture=async d=>{qaHistoricalFixture=d;await refreshRaceArchive();renderDashboard();};
+}
 function renderDashboard(){
  const target=document.getElementById('raceDayDashboard'),openDetails=[...target.querySelectorAll('details[open]')].map(el=>el.className);
+ if(qaHistoricalFixture){target.replaceChildren();const host=document.createElement('div');host.className='dashboard-readiness';target.append(host);for(const m of qaHistoricalFixture.models){const box=document.createElement('div'),heading=document.createElement('b');heading.textContent=m.label;box.append(heading);host.append(box);}renderHistoricalPerformance(target,qaHistoricalFixture);return;}
  const dashboard=currentDashboard();target.innerHTML=dashboardHtml(dashboard,dashboardPaperSource);renderHistoricalPerformance(target,dashboard);const explanations=document.getElementById('raceDayExplanations');explanations.replaceChildren(...target.querySelectorAll('.race-day-explanation'));
  try{picksPreview.refresh();}catch(e){document.getElementById('printPicksStatus').textContent='PDF refresh failed: '+e.message+'. Print Picks again after checking the loaded card.';}
  for(const el of target.querySelectorAll('details'))el.open=openDetails.includes(el.className);
