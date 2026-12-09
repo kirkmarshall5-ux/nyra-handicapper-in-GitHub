@@ -23,5 +23,7 @@ test('pending mode retains unmatched PP cards without weakening chart validation
  assert.equal(out.pairs.length,2);assert.equal(out.issues.length,0);assert.equal(out.pairs[0].chart,null);assert.equal(out.pairs[1].chart,c);
  assert.equal(pairHistoricalCards([p,p],[],{allowPending:true}).pairs.length,0);
  assert.equal(pairHistoricalCards([other],[c,c],{allowPending:true}).pairs.length,0);
- assert.equal(pairHistoricalCards([other],[{...c,parsed:{identities:c.parsed.identities.slice(0,1)}}],{allowPending:true}).pairs.length,0);
+ assert.equal(pairHistoricalCards([other],[{...c,parsed:{identities:c.parsed.identities.slice(0,1)}}],{allowPending:true}).pairs.length,1);
+ assert.equal(pairHistoricalCards([other],[{...c,parsed:{identities:[{...c.parsed.identities[0],race:99}]}}],{allowPending:true}).pairs.length,0);
+ assert.equal(pairHistoricalCards([other],[{...c,parsed:{identities:[c.parsed.identities[0],c.parsed.identities[0]]}}],{allowPending:true}).pairs.length,0);
 });
