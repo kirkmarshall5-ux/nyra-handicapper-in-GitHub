@@ -141,7 +141,7 @@ try{
   const storage=await import('/historical-evidence-storage.js');
   const {settleEvidence,restoreEvidence}=await import('/historical-archive-evidence.js');
   const backup=await storage.downloadEvidenceData();
-  const records=restoreEvidence(JSON.parse(JSON.stringify(backup)));
+  const records=restoreEvidence([],JSON.parse(JSON.stringify(backup)));
   const list=Array.isArray(records)?records:records.records;
   const signature=rows=>JSON.stringify(rows.filter(r=>r.included).map(r=>JSON.stringify([r.track,r.date,r.race,r.model,r.modelVersion,r.stake,r.returned])).sort());
   const forward=settleEvidence(list),reverse=settleEvidence([...list].reverse());
