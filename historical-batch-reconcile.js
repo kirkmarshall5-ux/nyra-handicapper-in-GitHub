@@ -7,13 +7,18 @@ import {historicalSnapshot} from './historical-results.js?v=20261207-adaptive';
 import {matchEquibaseResults} from './equibase-results-parser.js';
 
 export function reconcileBatchPair(pair,strategyId='WIN_EXACTA'){
- const card=pair.pp.card,provider=cardProvider(card),parsed=pair.chart.parsed;
+ const card=pair.pp.card,provider=cardProvider(card),parsed=pair.chart?.parsed;
  const dashboards=[],issues=[],officials={};
  const inputs=pair.pps||[pair.pp];
  const sources=inputs.map(p=>({provider:cardProvider(p.card),name:p.card.sourceName||p.file,sha256:p.card.source_sha256,parserVersion:p.card.parser_version}));
  for(const original of Object.values(card.races)){
-  const number=Number(original.race),o=parsed.races.find(x=>x.race===number);
+  const number=Number(original.race),o=parsed?.races.find(x=>x.race===number);
   try{
+   if(!parsed){
+    const slots=Object.fromEntries(inputs.map(p=>[cardProvider(p.card),p.card]));
+    const dashboard=buildRaceDashboard({anchor:original,sources:{BRISNET:pairedRace(slots,'BRISNET',original),DRF:pairedRace(slots,'DRF',original)}});
+    dashboards.push(dashboard);continue;
+   }
    if(!o)throw Error(parsed.pending.find(x=>x.race===number)?.reason||'Official race unavailable');
    if(!parsed.identities.some(x=>x.race===number&&x.date===card.date&&String(x.track).toLowerCase().replace(/[^a-z0-9]/g,'')===String(card.track).toLowerCase().replace(/[^a-z0-9]/g,'')))throw Error('Chart identity mismatch');
    const checked=reconcileChartStarters(original.horses,o.field);
