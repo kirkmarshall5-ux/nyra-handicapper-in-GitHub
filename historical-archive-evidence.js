@@ -48,6 +48,10 @@ export function mergeEvidence(existing,incoming){
  const records=[],seen=new Set(),models=new Map(),officials=new Map(),fields=new Map(),times=new Map(),conflicts=[];
  for(const raw of [...existing,...incoming]){
   const card={snapshot:importHistoricalSnapshot(raw.snapshot),officials:structuredClone(raw.officials||{})};
+  if(raw.pendingInputs!==undefined){
+   if(!Array.isArray(raw.pendingInputs)||!raw.pendingInputs.length||raw.pendingInputs.some(p=>!p.card||p.card.track!==card.snapshot.track||p.card.date!==card.snapshot.date||!card.snapshot.sources.some(s=>s.sha256&&s.sha256===p.card.source_sha256&&s.parserVersion===p.card.parser_version)))throw Error('Invalid pending PP source evidence');
+   card.pendingInputs=structuredClone(raw.pendingInputs);
+  }
   const fingerprint=canonical(card);
   if(seen.has(fingerprint))continue;
   seen.add(fingerprint);records.push(card);
