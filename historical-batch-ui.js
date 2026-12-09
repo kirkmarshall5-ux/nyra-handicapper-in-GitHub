@@ -100,7 +100,7 @@ export function initHistoricalBatch(root,pdfPages){
      const candidates=stored.filter(c=>norm(c.snapshot.track)===norm(id.track)&&c.snapshot.date===id.date&&c.pendingInputs?.length);
      const unique=new Map(candidates.map(c=>[JSON.stringify(c.pendingInputs.map(p=>[p.card.source_sha256,p.card.parser_version]).sort()),c.pendingInputs]));
      if(unique.size!==1){issues.push({file:chart.file,reason:unique.size?'Multiple pending PP source sets; manual review required':'No retained PP source; upload original PP with chart'});continue;}
-     const paired=pairHistoricalCards([...unique.values()][0],[chart]);
+     const paired=pairHistoricalCards([...unique.values()][0],[chart],{allowPending:true});
      issues.push(...paired.issues);
      for(const pair of paired.pairs){try{const c=reconcileBatchPair(pair,el('strategy').value);issues.push(...c.issues);if(c.snapshot)cards.push(c);}catch(e){issues.push({identity:pair.identity,reason:e.message});}}
     }
