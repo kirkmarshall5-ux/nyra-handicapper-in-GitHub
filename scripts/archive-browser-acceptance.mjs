@@ -61,6 +61,19 @@ try{
  assert.match(rendered.text,/Turf · Sprint/);
  assert.match(rendered.text,/Dirt · Sprint/);
  assert.match(rendered.text,/Synth · Sprint/);
+ const notification=await dashboard.evaluate(async backup=>{
+  const storage=await import('/historical-evidence-storage.js');
+  let events=0;
+  const listener=()=>events++;
+  window.addEventListener('historical-evidence-changed',listener);
+  try{
+   await storage.importEvidenceData(backup);
+   const records=await storage.readEvidence();
+   return {events,count:records.length};
+  }finally{window.removeEventListener('historical-evidence-changed',listener);}
+ },comparisonBackup);
+ assert.equal(notification.events,1);
+ assert.equal(notification.count,comparisonBackup.records.length);
  await dashboard.close();
  console.log('PASS: Race Day historical period controls render');
 
