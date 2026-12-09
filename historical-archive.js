@@ -16,6 +16,7 @@ export function distanceBand(value){
  return !Number.isFinite(n)||n<=0?null:n<=6?'short':n<8?'extended':'route';
 }
 const surface=v=>({synth:'tapeta',synthetic:'tapeta','all weather':'tapeta','all-weather':'tapeta',tapeta:'tapeta',dirt:'dirt',turf:'turf','inner turf':'turf'})[String(v??'').trim().toLowerCase()]||null;
+export function sprintRoute(value){const band=distanceBand(value);return band===null?null:band==='route'?'route':'sprint';}
 export function archivePerformance(cards,{track,model,version,surface:targetSurface,distance,from='',to='9999-12-31'}){
  const all=[],matched=[],issues=[];
  if(!version)return {all:metrics(all),matched:metrics(matched),issues};
@@ -31,7 +32,7 @@ export function archivePerformance(cards,{track,model,version,surface:targetSurf
   const o=conditions.get(JSON.stringify([row.track,row.date,Number(row.race)]));
   const identity=distanceIdentity(o?.distance);
   const furlongs=o?.distanceFurlongs??(identity.startsWith('f:')?Number(identity.slice(2)):null);
-  if(surface(targetSurface)&&distanceBand(distance)&&surface(o?.surface)===surface(targetSurface)&&distanceBand(furlongs)===distanceBand(distance))matched.push(row);
+  if(surface(targetSurface)&&sprintRoute(distance)&&surface(o?.surface)===surface(targetSurface)&&sprintRoute(furlongs)===sprintRoute(distance))matched.push(row);
  }
  issues.push(...settled.issues,...settled.conflicts);
  return {all:metrics(all),matched:metrics(matched),issues};
