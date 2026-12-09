@@ -44,3 +44,23 @@ test('PP-only batch preserves retained inputs through JSON and strategy changes 
 
 import {settleEvidence,exportEvidence,restoreEvidence} from './historical-archive-evidence.js';
 test('partial card recovery preserves completed races and settles recovered races exactly once in either order',()=>{const complete=fixture('2025-01-01');complete.snapshot.sources=[{provider:'DRF',name:'fixture.pdf',sha256:'a'.repeat(64),parserVersion:'test-v1'}];const second=structuredClone(complete.snapshot.races[0]);second.race.number=2;complete.snapshot.races.push(second);complete.officials[2]={...complete.officials[1],race:2,number:2};const partial=structuredClone(complete);delete partial.officials[2];partial.pendingInputs=[{file:'fixture.pdf',card:{source_format:'DRF',track:partial.snapshot.track,date:partial.snapshot.date,source_sha256:'a'.repeat(64),parser_version:'test-v1',races:{1:{race:1},2:{race:2}}}}];const initial=settleEvidence([partial]);assert.equal(initial.rows.filter(r=>r.included).length,1);assert.equal(initial.issues.length,1);for(const records of [[partial,complete,complete],[complete,partial,complete]]){const restored=restoreEvidence([],JSON.parse(JSON.stringify(exportEvidence(records))));const result=settleEvidence(restored.records);assert.equal(result.quarantinedRaces,0);assert.equal(result.issues.length,0);assert.equal(result.rows.filter(r=>r.included).length,2);assert.equal(result.rows.reduce((s,r)=>s+r.stake,0),8);assert.equal(result.rows.reduce((s,r)=>s+r.returned,0),46);assert.equal(restored.records.length,2);}});
+
+test('complementary partial evidence equals complete card settlement across strategies and import orders',()=>{
+ const full=fixture('2025-01-01');
+ full.snapshot.sources=[{provider:'DRF',name:'fixture.pdf',sha256:'a'.repeat(64),parserVersion:'test-v1'}];
+ const second=structuredClone(full.snapshot.races[0]);second.race.number=2;full.snapshot.races.push(second);
+ full.officials[2]={...full.officials[1],race:2,number:2};
+ const a=structuredClone(full),b=structuredClone(full);
+ delete a.officials[2];delete b.officials[1];
+ for(const p of [a,b])p.pendingInputs=[{file:'fixture.pdf',card:{source_format:'DRF',track:full.snapshot.track,date:full.snapshot.date,source_sha256:'a'.repeat(64),parser_version:'test-v1',races:{1:{race:1},2:{race:2}}}}];
+ a.officials[1].sourceSha256='b'.repeat(64);b.officials[2].sourceSha256='c'.repeat(64);
+ const metrics=r=>({rows:r.rows.filter(x=>x.included).map(x=>[x.race,x.stake,x.returned]).sort(),issues:r.issues.length,quarantined:r.quarantinedRaces});
+ for(const strategy of ['WIN_EXACTA','WIN_PLACE_EXACTA','WIN_PLACE']){
+  const expected=metrics(settleEvidence([full],strategy));
+  for(const records of [[a,b],[b,a],[a,b,a,b]]){
+   const restored=restoreEvidence([],JSON.parse(JSON.stringify(exportEvidence(records))));
+   assert.deepEqual(metrics(settleEvidence(restored.records,strategy)),expected);
+   assert.equal(restored.records.length,2);
+  }
+ }
+});
