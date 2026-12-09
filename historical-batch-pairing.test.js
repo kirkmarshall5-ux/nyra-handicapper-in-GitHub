@@ -27,3 +27,15 @@ test('pending mode retains unmatched PP cards without weakening chart validation
  assert.equal(pairHistoricalCards([other],[{...c,parsed:{identities:[{...c.parsed.identities[0],race:99}]}}],{allowPending:true}).pairs.length,0);
  assert.equal(pairHistoricalCards([other],[{...c,parsed:{identities:[c.parsed.identities[0],c.parsed.identities[0]]}}],{allowPending:true}).pairs.length,0);
 });
+
+test('complementary charts pair once with original source fingerprints',()=>{
+ const date='2025-05-17',p=pp(date),full=chart(date);
+ const a={...full,sha256:'a'.repeat(64),parsed:{identities:[full.parsed.identities[0]]}};
+ const b={...full,sha256:'b'.repeat(64),parsed:{identities:[full.parsed.identities[1]]}};
+ const out=pairHistoricalCards([p],[b,a],{allowPending:true});
+ assert.equal(out.issues.length,0);
+ assert.equal(out.pairs.length,1);
+ assert.deepEqual(out.pairs[0].charts,[a,b]);
+ assert.equal(pairHistoricalCards([p],[a,b]).pairs.length,0);
+ assert.equal(pairHistoricalCards([p],[a,{...a,sha256:'c'.repeat(64)}],{allowPending:true}).pairs.length,0);
+});
