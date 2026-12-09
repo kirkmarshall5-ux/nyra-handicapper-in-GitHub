@@ -28,16 +28,21 @@ try{
   const pending=structuredClone(backup.records[0]);
   pending.officials={};
   pending.snapshot.sources=[{provider:'BRISNET',name:'fixture.pdf',sha256:'a'.repeat(64),parserVersion:'fixture-v1'}];
-  pending.pendingInputs=[{file:'fixture.pdf',card:{track:pending.snapshot.track,date:pending.snapshot.date,source_sha256:'a'.repeat(64),parser_version:'fixture-v1',races:{}}}];
+  pending.pendingInputs=[{file:'fixture.pdf',card:{source_format:'BRISNET',track:pending.snapshot.track,date:pending.snapshot.date,source_sha256:'a'.repeat(64),parser_version:'fixture-v1',races:{}}}];
   const {exportEvidence,restoreEvidence}=await import('/historical-archive-evidence.js');
   const exported=exportEvidence([pending]);
   const restored=restoreEvidence([],JSON.parse(JSON.stringify(exported)));
   let rejected=false;
   const bad=structuredClone(pending);bad.pendingInputs[0].card.source_sha256='wrong';
   try{exportEvidence([bad]);}catch{rejected=true;}
-  return {same:JSON.stringify(restored.records[0].pendingInputs)===JSON.stringify(pending.pendingInputs),rejected};
+  const dual=structuredClone(pending);
+  dual.snapshot.sources.push({provider:'DRF',name:'drf.pdf',sha256:'b'.repeat(64),parserVersion:'fixture-v1'});
+  dual.pendingInputs.push({file:'drf.pdf',card:{...dual.pendingInputs[0].card,source_format:'DRF',source_sha256:'b'.repeat(64)}});
+  const dualOK=restoreEvidence([],exportEvidence([dual])).records[0].pendingInputs.length===2;
+  const rejects=mutate=>{const x=structuredClone(dual);mutate(x);try{exportEvidence([x]);return false;}catch{return true;}};
+  return {same:JSON.stringify(restored.records[0].pendingInputs)===JSON.stringify(pending.pendingInputs),rejected,dualOK,missing:rejects(x=>x.pendingInputs.pop()),duplicate:rejects(x=>x.pendingInputs[1]=x.pendingInputs[0]),provider:rejects(x=>x.pendingInputs[0].card.source_format='DRF')};
  },backup);
- assert.deepEqual(retained,{same:true,rejected:true});
+ assert.deepEqual(retained,{same:true,rejected:true,dualOK:true,missing:true,duplicate:true,provider:true});
  console.log('PASS: retained pending PP backup round trip and fingerprint mismatch rejection');
  const comparison=await browser.newContext({viewport:{width:768,height:1024},hasTouch:true});
  const page=await comparison.newPage();
