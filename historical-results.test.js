@@ -140,3 +140,5 @@ test('dual-provider snapshot preserves sources and compares equal-stake common r
  assert.equal(excluded.commonComparisons.find(g=>g.modelIds.length===6).races,0);
  assert.equal(excluded.rows.find(r=>r.model==='brisResearch').included,true);
 });
+
+test('FTS research accepts missing wager payouts but ordinary races and invalid finishes remain protected',()=>{const x=clone(d);x.fts_research={demoalpha:{birth_month:'MAR',pedigree:105}};const s=historicalSnapshot({dashboards:[x]});const o={...official(),place2:{},exactaPay:null,exactaBase:null};for(const strategy of ['WIN_EXACTA','WIN_PLACE_EXACTA','WIN_PLACE']){const out=evaluateHistoricalCard(s,{1:o},strategy);assert.equal(out.pending.length,0);assert.ok(out.rows.length>0&&out.rows.every(row=>!row.included&&row.stake===0&&row.returned===0));assert.equal(evaluateHistoricalCard(snapshot(),{1:o},strategy).pending.length,1);assert.equal(evaluateHistoricalCard(s,{1:{...o,finish:[]}},strategy).pending.length,1);}});
