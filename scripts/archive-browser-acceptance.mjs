@@ -103,6 +103,20 @@ try{
  assert.match(notification.after,/Win 2\/2/);
  assert.match(notification.after,/300\.0%/);
  assert.equal(notification.count,comparisonBackup.records.length+1);
+ await dashboard.evaluate(async backup=>{
+  const r=backup.records[0].snapshot.races[0];
+  await window.qaSetHistoricalFixture({race:{...r.race,date:'2099-01-01',distance_furlongs:6},field:r.field,models:r.models.filter(m=>m.id==='brisResearch').map(m=>({...m,label:'Brisnet RR'}))});
+ },comparisonBackup);
+ await dashboard.waitForFunction(()=>document.querySelector('#raceDayDashboard .history-period')?.textContent.includes('Win 2/2'));
+ await dashboard.evaluate(async backup=>{
+  const extra=structuredClone(backup),card=extra.records[0],date='2025-01-03';
+  card.snapshot.date=date;
+  for(const race of card.snapshot.races)race.race.date=date;
+  for(const official of Object.values(card.officials))official.date=date;
+  await (await import('/historical-evidence-storage.js')).importEvidenceData(extra);
+ },comparisonBackup);
+ await dashboard.waitForFunction(()=>document.querySelector('#raceDayDashboard .history-period')?.textContent.includes('Win 3/3'));
+ console.log('PASS: open Race Day dashboard automatically redraws after evidence import');
  await dashboard.close();
  console.log('PASS: Race Day historical period controls render');
 
