@@ -137,6 +137,20 @@ try{
  },comparisonBackup);
  assert.deepEqual(pendingCompletion,{before:3,withoutResults:3,withResults:4,reimported:4});
  console.log('PASS: pending PP evidence later reconciles without duplicate settlement');
+ const restoration=await dashboard.evaluate(async()=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const {settleEvidence,restoreEvidence}=await import('/historical-archive-evidence.js');
+  const backup=await storage.downloadEvidenceData();
+  const records=restoreEvidence(JSON.parse(JSON.stringify(backup)));
+  const list=Array.isArray(records)?records:records.records;
+  const signature=rows=>JSON.stringify(rows.filter(r=>r.included).map(r=>JSON.stringify([r.track,r.date,r.race,r.model,r.modelVersion,r.stake,r.returned])).sort());
+  const forward=settleEvidence(list),reverse=settleEvidence([...list].reverse());
+  return {same:signature(forward.rows)===signature(reverse.rows),count:forward.rows.filter(r=>r.included&&r.model==='brisResearch').length,records:list.length,original:backup.records.length};
+ });
+ assert.equal(restoration.same,true);
+ assert.equal(restoration.count,4);
+ assert.equal(restoration.records,restoration.original);
+ console.log('PASS: evidence backup round trip and reverse-order settlement');
  await dashboard.close();
  console.log('PASS: Race Day historical period controls render');
 
