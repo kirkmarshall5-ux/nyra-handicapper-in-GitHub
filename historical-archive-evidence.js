@@ -1,4 +1,5 @@
 // Research-only archive evidence layer; not wired into live storage.
+import {cardProvider} from './dual-pp-cards.js';
 import {importHistoricalSnapshot,evaluateHistoricalRace,verifyOfficial} from './historical-results.js?v=20261207-adaptive';
 const canonical=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const key=(...v)=>JSON.stringify(v);
@@ -49,7 +50,10 @@ export function mergeEvidence(existing,incoming){
  for(const raw of [...existing,...incoming]){
   const card={snapshot:importHistoricalSnapshot(raw.snapshot),officials:structuredClone(raw.officials||{})};
   if(raw.pendingInputs!==undefined){
-   if(!Array.isArray(raw.pendingInputs)||!raw.pendingInputs.length||raw.pendingInputs.some(p=>!p.card||p.card.track!==card.snapshot.track||p.card.date!==card.snapshot.date||!card.snapshot.sources.some(s=>s.sha256&&s.sha256===p.card.source_sha256&&s.parserVersion===p.card.parser_version)))throw Error('Invalid pending PP source evidence');
+   if(!Array.isArray(raw.pendingInputs)||!raw.pendingInputs.length||raw.pendingInputs.some(p=>!p.card||p.card.track!==card.snapshot.track||p.card.date!==card.snapshot.date))throw Error('Invalid pending PP source evidence');
+   const expected=card.snapshot.sources.map(s=>key(s.provider,s.sha256,s.parserVersion)).sort();
+   const actual=raw.pendingInputs.map(p=>key(cardProvider(p.card),p.card.source_sha256,p.card.parser_version)).sort();
+   if(expected.length!==actual.length||new Set(actual).size!==actual.length||card.snapshot.sources.some(s=>!s.provider||!s.sha256||!s.parserVersion)||canonical(expected)!==canonical(actual))throw Error('Invalid pending PP source evidence');
    card.pendingInputs=structuredClone(raw.pendingInputs);
   }
   const fingerprint=canonical(card);
