@@ -117,6 +117,26 @@ try{
  },comparisonBackup);
  await dashboard.waitForFunction(()=>document.querySelector('#raceDayDashboard .history-period')?.textContent.includes('Win 3/3'));
  console.log('PASS: open Race Day dashboard automatically redraws after evidence import');
+ const pendingCompletion=await dashboard.evaluate(async backup=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const {settleEvidence}=await import('/historical-archive-evidence.js');
+  const complete=structuredClone(backup),card=complete.records[0],date='2025-01-04';
+  card.snapshot.date=date;
+  for(const race of card.snapshot.races)race.race.date=date;
+  for(const official of Object.values(card.officials))official.date=date;
+  const pending=structuredClone(complete);pending.records[0].officials={};
+  const count=async()=>settleEvidence(await storage.readEvidence()).rows.filter(r=>r.included&&r.model==='brisResearch').length;
+  const before=await count();
+  await storage.importEvidenceData(pending);
+  const withoutResults=await count();
+  await storage.importEvidenceData(complete);
+  const withResults=await count();
+  await storage.importEvidenceData(pending);
+  await storage.importEvidenceData(complete);
+  return {before,withoutResults,withResults,reimported:await count()};
+ },comparisonBackup);
+ assert.deepEqual(pendingCompletion,{before:3,withoutResults:3,withResults:4,reimported:4});
+ console.log('PASS: pending PP evidence later reconciles without duplicate settlement');
  await dashboard.close();
  console.log('PASS: Race Day historical period controls render');
 
