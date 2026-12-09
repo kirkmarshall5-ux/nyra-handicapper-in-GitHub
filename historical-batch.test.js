@@ -56,10 +56,10 @@ test('complementary partial evidence equals complete card settlement across stra
  a.officials[1].sourceSha256='b'.repeat(64);b.officials[2].sourceSha256='c'.repeat(64);
  const metrics=r=>({rows:r.rows.filter(x=>x.included).map(x=>[x.race,x.stake,x.returned]).sort(),issues:r.issues.length,quarantined:r.quarantinedRaces});
  for(const strategy of ['WIN_EXACTA','WIN_PLACE_EXACTA','WIN_PLACE']){
-  const expected=metrics(settleEvidence([full],strategy));
+  const expected=metrics(settleEvidence([full],[],strategy));
   for(const records of [[a,b],[b,a],[a,b,a,b]]){
    const restored=restoreEvidence([],JSON.parse(JSON.stringify(exportEvidence(records))));
-   assert.deepEqual(metrics(settleEvidence(restored.records,strategy)),expected);
+   assert.deepEqual(metrics(settleEvidence(restored.records,[],strategy)),expected);
    assert.equal(restored.records.length,2);
   }
  }
