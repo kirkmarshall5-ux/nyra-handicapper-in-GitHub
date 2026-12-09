@@ -40,5 +40,5 @@ export function reconcileBatchPair(pair,strategyId='WIN_EXACTA'){
    dashboards.push(dashboard);officials[number]={...matched.officials[number],sourceSha256:pair.chart.sha256};
   }catch(e){issues.push({track:card.track,date:card.date,race:number,reason:e.message});}
  }
- return {snapshot:dashboards.length?historicalSnapshot({dashboards,sources}):null,officials,issues,expectedRaces:Object.keys(card.races).length};
+ return {snapshot:dashboards.length?historicalSnapshot({dashboards,sources}):null,officials,...(!parsed?{pendingInputs:structuredClone(inputs)}:{}),issues,expectedRaces:Object.keys(card.races).length};
 }
