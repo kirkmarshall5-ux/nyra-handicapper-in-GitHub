@@ -66,10 +66,6 @@ export function verifyOfficial(r,official,strategy={}){
  if(!official?.verified||!String(official.sourceRef||'').trim())fail('Confirm the official chart and retain its filename or source reference.');
  if(official.nonstandard)fail('Dead heat, coupled entry or nonstandard payout requires manual adjudication; excluded from automatic ROI.');
  if(official.track!==r.race.track||official.date!==r.race.date||Number(official.race)!==Number(r.race.number))fail('Official chart track, date or race does not match this snapshot.');
- if(official.cancelled===true){
-  if(official.verification!=='AUTOMATIC_EQUIBASE_CANCELLATION'||!String(official.cancellationNotice||'').trim()||!Array.isArray(official.sourcePages)||!official.sourcePages.length||official.finish?.length||official.field?.length||official.win2!=null||official.exactaPay!=null)fail('Explicit official cancellation evidence required; conflicting results require review.');
-  return [];
- }
  if(official.surface!==r.race.surface||String(official.distance)!==String(r.race.distance))fail('Surface or distance differs. Create a corrected retrospective snapshot before settlement.');
  validateField(official.field);
  const absent=r.field.filter(h=>!official.field.some(x=>p(x)===p(h)&&name(x)===name(h)));
@@ -88,7 +84,6 @@ export function evaluateHistoricalRace(r,official,strategyId='WIN_EXACTA'){
  return r.models.map(m=>{
   const eligibility=paperEligibility(m,r.field,r.race),rows=m.rankings||[],a=p(rows[0]),b=p(rows[1]);
   // Gate 13: exclude active first-time starters consistently across all models.
-  if(official.cancelled===true){eligibility.included=false;eligibility.reasons=['Race cancelled'];}
   if(activeFTS){
    eligibility.included=false;
    eligibility.reasons=[...new Set([...eligibility.reasons,'First-time starter race: research only'])];
@@ -96,7 +91,7 @@ export function evaluateHistoricalRace(r,official,strategyId='WIN_EXACTA'){
   const winnerRank=rows.findIndex(h=>p(h)===winner)+1||null;
   const runnerUpRank=rows.findIndex(h=>p(h)===second)+1||null;
   const base={model:m.id,label:m.label||m.id,modelVersion:m.model_id||null,recovery_status:m.recovery_status||null,recovery_reasons:m.recovery_reasons||[],track:r.race.track,date:r.race.date,race:r.race.number,winnerRank,winnerTopFour:winnerRank!==null&&winnerRank<=4,orderedTopTwo:a===winner&&b===second,reverseTopTwo:b===winner&&a===second,runnerUpRank,firstChoiceWinner:a===winner,exactSecond:runnerUpRank===2,topTwoRunnerUp:runnerUpRank!==null&&runnerUpRank<=2,topFourRunnerUp:runnerUpRank!==null&&runnerUpRank<=4,rrCompanionMiss:m.id==='brisResearch'&&a===winner&&b!==second,actualWinner:winner,actualSecond:second,chosenFirst:a,chosenSecond:b,sourceRef:official.sourceRef,resultVerification:official.verification,resultRecordedAt:official.recordedAt||null,eligibility};
-  if(official.cancelled===true||r.cancelled||!eligibility.included)return {...base,included:false,reason:(official.cancelled===true||r.cancelled)?'Race cancelled':eligibility.reasons.join('; '),stake:0,returned:0,wagers:[]};
+  if(r.cancelled||!eligibility.included)return {...base,included:false,reason:r.cancelled?'Race cancelled':eligibility.reasons.join('; '),stake:0,returned:0,wagers:[]};
   const wagers=[];
   if(strategy.win)wagers.push({type:'win',cost:strategy.win,hit:a===winner,returned:a===winner?official.win2*strategy.win/2:0});
   if(strategy.place)wagers.push({type:'place',cost:strategy.place,hit:finish.slice(0,2).includes(a),returned:finish.slice(0,2).includes(a)?official.place2[a]*strategy.place/2:0});
