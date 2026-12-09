@@ -85,13 +85,14 @@ export function initHistoricalBatch(root,pdfPages){
    const pps=[],charts=[];
    for(const file of ppFiles){try{status('Reading PP '+file.name);const card=parsePPCard(await pdfPages(file,s=>status(file.name+': '+s)),{sourceName:file.name});card.source_sha256=await hash(file);pps.push({file:file.name,card});}catch(e){issues.push({file:file.name,reason:e.message});}}
    for(const file of chartFiles){try{status('Reading chart '+file.name);const parsed=parseEquibaseResults(await pdfPages(file,s=>status(file.name+': '+s)),{sourceRef:file.name});charts.push({file:file.name,parsed,sha256:await hash(file)});}catch(e){issues.push({file:file.name,reason:e.message});}}
-   if(chartFiles.length&&!ppFiles.length){
+   if(charts.length){
     const stored=await readArchive();
     const norm=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
     const seenCharts=new Set();
     for(const chart of charts){
      const ids=chart.parsed.identities||[],id=ids[0];
      if(!id||ids.some(x=>norm(x.track)!==norm(id.track)||x.date!==id.date)){issues.push({file:chart.file,reason:'Chart must contain one track/date'});continue;}
+     if(pps.some(p=>norm(p.card.track)===norm(id.track)&&p.card.date===id.date))continue;
      const identity=JSON.stringify([norm(id.track),id.date]);
      if(seenCharts.has(identity))continue;
      seenCharts.add(identity);
@@ -103,7 +104,8 @@ export function initHistoricalBatch(root,pdfPages){
      issues.push(...paired.issues);
      for(const pair of paired.pairs){try{const c=reconcileBatchPair(pair,el('strategy').value);issues.push(...c.issues);if(c.snapshot)cards.push(c);}catch(e){issues.push({identity:pair.identity,reason:e.message});}}
     }
-    render();status(cards.length+' cards reconciled from retained PPs; '+issues.length+' issues. Add current batch to database to save.');return;
+    if(!ppFiles.length){render();status(cards.length+' cards reconciled from retained PPs; '+issues.length+' issues. Add current batch to database to save.');return;}
+    for(let i=charts.length-1;i>=0;i--){const ids=charts[i].parsed.identities||[];if(ids.length&&!pps.some(p=>ids.some(id=>norm(p.card.track)===norm(id.track)&&p.card.date===id.date)))charts.splice(i,1);}
    }
    const paired=pairHistoricalCards(pps,charts,{allowPending:true});issues.push(...paired.issues);
    for(const [i,pair] of paired.pairs.entries()){status('Scoring card '+(i+1)+' of '+paired.pairs.length);try{const c=reconcileBatchPair(pair,el('strategy').value);issues.push(...c.issues);if(c.snapshot)cards.push(c);}catch(e){issues.push({identity:pair.identity,reason:e.message});}await new Promise(resolve=>setTimeout(resolve,0));}
