@@ -172,6 +172,20 @@ try{
  assert.equal(restoration.count,4);
  assert.equal(restoration.records,restoration.original);
  console.log('PASS: evidence backup round trip and reverse-order settlement');
+ const chartRecovery=await dashboard.evaluate(async()=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const chart={file:'chart-first.pdf',sha256:'d'.repeat(64),parsed:{identities:[{track:'Chart First Test',date:'2025-02-01',race:1}],races:[],pending:[]}};
+  await storage.appendPendingCharts([chart]);
+  await storage.appendPendingCharts([chart]);
+  const saved=await storage.downloadEvidenceData();
+  return {chart,count:(await storage.readPendingCharts()).filter(c=>c.sha256===chart.sha256).length,backup:saved.pendingCharts};
+ });
+ assert.equal(chartRecovery.count,1);
+ assert.ok(chartRecovery.backup.some(c=>c.sha256===chartRecovery.chart.sha256));
+ await dashboard.reload();
+ const retainedCharts=await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).readPendingCharts());
+ assert.ok(retainedCharts.some(c=>c.sha256===chartRecovery.chart.sha256));
+ console.log('PASS: chart-first evidence persists across duplicate upload, backup and reload');
  await dashboard.close();
  console.log('PASS: Race Day historical period controls render');
 
