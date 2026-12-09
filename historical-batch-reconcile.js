@@ -7,12 +7,12 @@ import {historicalSnapshot} from './historical-results.js?v=20261207-adaptive';
 import {matchEquibaseResults} from './equibase-results-parser.js';
 
 export function reconcileBatchPair(pair,strategyId='WIN_EXACTA'){
- const card=pair.pp.card,provider=cardProvider(card),parsed=pair.chart?.parsed;
+ const card=pair.pp.card,provider=cardProvider(card),charts=pair.charts??(pair.chart?[pair.chart]:[]);
  const dashboards=[],issues=[],officials={};
  const inputs=pair.pps||[pair.pp];
  const sources=inputs.map(p=>({provider:cardProvider(p.card),name:p.card.sourceName||p.file,sha256:p.card.source_sha256,parserVersion:p.card.parser_version}));
  for(const original of Object.values(card.races)){
-  const number=Number(original.race),o=parsed?.races.find(x=>x.race===number);
+  const number=Number(original.race),chart=charts.find(c=>c.parsed.identities.some(i=>Number(i.race)===number)),parsed=chart?.parsed,o=parsed?.races.find(x=>x.race===number);
   try{
    if(!parsed){
     const slots=Object.fromEntries(inputs.map(p=>[cardProvider(p.card),p.card]));
@@ -37,10 +37,10 @@ export function reconcileBatchPair(pair,strategyId='WIN_EXACTA'){
    const single=historicalSnapshot({dashboards:[dashboard],sources});
    const matched=matchEquibaseResults(single,parsed,strategyId);
    if(!matched.officials[number])throw Error(matched.pending.find(x=>x.race===number)?.reason||'Official result not verified');
-   dashboards.push(dashboard);officials[number]={...matched.officials[number],sourceSha256:pair.chart.sha256};
+   dashboards.push(dashboard);officials[number]={...matched.officials[number],sourceSha256:chart.sha256};
   }catch(e){issues.push({track:card.track,date:card.date,race:number,reason:e.message});
    if(parsed){try{const slots=Object.fromEntries(inputs.map(p=>[cardProvider(p.card),p.card]));dashboards.push(buildRaceDashboard({anchor:original,sources:{BRISNET:pairedRace(slots,'BRISNET',original),DRF:pairedRace(slots,'DRF',original)}}));}catch(fallback){issues.push({track:card.track,date:card.date,race:number,reason:'Pending snapshot unavailable: '+fallback.message});}}
   }
  }
- return {snapshot:dashboards.length?historicalSnapshot({dashboards,sources}):null,officials,...(!parsed||issues.length?{pendingInputs:structuredClone(inputs)}:{}),issues,expectedRaces:Object.keys(card.races).length};
+ return {snapshot:dashboards.length?historicalSnapshot({dashboards,sources}):null,officials,...(!charts.length||issues.length||Object.keys(officials).length<Object.keys(card.races).length?{pendingInputs:structuredClone(inputs)}:{}),issues,expectedRaces:Object.keys(card.races).length};
 }
