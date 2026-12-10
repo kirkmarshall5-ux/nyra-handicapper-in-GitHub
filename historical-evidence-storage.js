@@ -29,10 +29,24 @@ export async function appendEvidence(incoming){
   t.onerror=()=>reject(t.error||Error('Evidence transaction failed'));
  });}finally{d.close();}
 }
-export async function migrateLegacyEvidence(){
- // Read only: never delete or modify the legacy database.
+export async function migrateLegacyEvidence({explicit=false}={}){
+ // After a complete restore, legacy evidence is retained but never auto-merged.
  const legacy=await readArchive();
- return appendEvidence(legacy);
+ const d=await open();
+ try{return await new Promise((resolve,reject)=>{
+  const t=d.transaction('evidence','readwrite'),s=t.objectStore('evidence');
+  const records=s.get('records'),restored=s.get('completeRestoreApplied');
+  let result,error,changed=false;
+  restored.onsuccess=()=>{try{
+   const existing=records.result||[];
+   result=mergeEvidence(existing,restored.result&&!explicit?[]:legacy);
+   changed=JSON.stringify(existing)!==JSON.stringify(result.records);
+   if(changed)s.put(result.records,'records');
+  }catch(e){error=e;t.abort();}};
+  t.oncomplete=()=>{resolve(result);if(changed&&typeof window!=='undefined')window.dispatchEvent(new Event('historical-evidence-changed'));};
+  t.onabort=()=>reject(error||t.error||Error('Legacy migration aborted'));
+  t.onerror=event=>{error=error||event.target?.error||t.error;};
+ });}finally{d.close();}
 }
 export async function downloadEvidenceData(){return {...exportEvidence(await readEvidence()),pendingCharts:await readPendingCharts()};}
 export async function importEvidenceData(backup,{replace=false}={}){
@@ -48,7 +62,7 @@ export async function importEvidenceData(backup,{replace=false}={}){
    if(replace&&(!validated.records.length||validated.conflicts.length))throw Error('Replacement requires a nonempty conflict-free backup');
    result=replace?validated:mergeEvidence(existing,validated.records);
    const mergedCharts=replace?charts:mergePendingCharts(pending.result||[],charts);
-   if(replace)s.put({...exportEvidence(existing),pendingCharts:pending.result||[]},'preReplacementBackup');
+   if(replace){s.put({...exportEvidence(existing),pendingCharts:pending.result||[]},'preReplacementBackup');s.put(true,'completeRestoreApplied');}
    changed=JSON.stringify(existing)!==JSON.stringify(result.records);
    if(changed)s.put(result.records,'records');
    s.put(mergedCharts,'pendingCharts');
