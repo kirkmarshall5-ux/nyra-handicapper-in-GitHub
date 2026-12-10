@@ -258,6 +258,24 @@ try{
  assert.deepEqual(replacement.records,comparisonBackup.records);
  assert.deepEqual(replacement.charts,comparisonBackup.pendingCharts??[]);
  console.log('PASS: replacement removes stale evidence, preserves prior backup and rolls back on failure');
+ const persistence=await dashboard.evaluate(async backup=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const archive=await import('/historical-archive.js');
+  const stale=structuredClone(backup.records[0]),date='2025-01-08';
+  stale.snapshot.date=date;
+  for(const race of stale.snapshot.races)race.race.date=date;
+  for(const official of Object.values(stale.officials))official.date=date;
+  await archive.appendArchive([stale]);
+  const migrated=await storage.migrateLegacyEvidence();
+  return {records:migrated.records,legacyRetained:(await archive.readArchive()).some(c=>c.snapshot.date===date)};
+ },comparisonBackup);
+ assert.deepEqual(persistence.records,comparisonBackup.records);
+ assert.equal(persistence.legacyRetained,true);
+ await dashboard.reload();
+ const persisted=await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).migrateLegacyEvidence());
+ assert.deepEqual(persisted.records,comparisonBackup.records);
+ assert.equal(persisted.conflicts.length,0);
+ console.log('PASS: complete restore suppresses legacy remerge across reload without deleting legacy evidence');
  await dashboard.close();
  console.log('PASS: Race Day historical period controls render');
 
