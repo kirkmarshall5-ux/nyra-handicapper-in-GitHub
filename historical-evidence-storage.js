@@ -53,7 +53,7 @@ export async function importEvidenceData(backup){
   }catch(e){error=e;t.abort();}};
   t.oncomplete=()=>{resolve(result);if(changed&&typeof window!=='undefined')window.dispatchEvent(new Event('historical-evidence-changed'));};
   t.onabort=()=>reject(error||t.error||Error('Backup restore transaction aborted'));
-  t.onerror=()=>reject(t.error||Error('Backup restore transaction failed'));
+  t.onerror=event=>{error=error||event.target?.error||t.error||Error('Backup restore transaction failed');};
  });}finally{d.close();}
 }
 
