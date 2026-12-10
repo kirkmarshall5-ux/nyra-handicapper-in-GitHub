@@ -201,6 +201,28 @@ try{
   assert.equal(restoredCharts.records.length,chartBackup.records.length);
  }finally{await cleanChartContext.close();}
  console.log('PASS: unmatched chart evidence restored into clean browser storage without duplicates');
+ const atomic=await dashboard.evaluate(async backup=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const before=await storage.downloadEvidenceData();
+  const extra=structuredClone(backup),card=extra.records[0],date='2025-01-09';
+  card.snapshot.date=date;
+  for(const race of card.snapshot.races)race.race.date=date;
+  for(const official of Object.values(card.officials))official.date=date;
+  let events=0,rejected=false;
+  const listener=()=>events++;
+  window.addEventListener('historical-evidence-changed',listener);
+  const put=IDBObjectStore.prototype.put;
+  IDBObjectStore.prototype.put=function(value,key){
+   if(key==='pendingCharts')throw Error('Injected chart write failure');
+   return put.call(this,value,key);
+  };
+  try{await storage.importEvidenceData(extra);}catch(e){rejected=e.message.includes('Injected chart write failure');}
+  finally{IDBObjectStore.prototype.put=put;window.removeEventListener('historical-evidence-changed',listener);}
+  return {rejected,events,unchanged:JSON.stringify(before)===JSON.stringify(await storage.downloadEvidenceData())};
+ },comparisonBackup);
+ assert.deepEqual(atomic,{rejected:true,events:0,unchanged:true});
+ console.log('PASS: failed chart write rolls back evidence restore and emits no update');
+
  await dashboard.close();
  console.log('PASS: Race Day historical period controls render');
 
