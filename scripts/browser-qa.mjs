@@ -474,7 +474,7 @@ for(const profile of profiles){
      for(let i=0;i<3;i++){
       if(i===1)continue;
       const panel=document.getElementById(ids[provider][i]);
-      const visibleRows=[...panel.querySelectorAll('tbody tr')].filter(row=>!row.closest('details')||row.closest('details').open);
+      const visibleRows=[...panel.querySelectorAll('tbody tr')].filter(row=>!row.closest('details.remaining-ranked')||row.closest('details.remaining-ranked').open);
       const model=adapted.models[i];
       const expected=model.rankings.slice(0,visibleRows.length);
       if(visibleRows.length!==Math.min(4,model.rankings.length))errors.push(provider+' '+ids[provider][i]+' row count mismatch (rendered '+visibleRows.length+', recorder '+model.rankings.length+', decision '+model.decision+')');
@@ -742,11 +742,11 @@ for(const profile of profiles){
    const m=await import('./historical-archive.js'),cards=(await m.readArchive()).filter(c=>c.snapshot.track==='QA Archive');
    const d={race:{track:'QA Archive',date:'2025-05-01',surface:'Dirt',distance_furlongs:6},models:[{id:'rr',label:'QA RR',model_id:'qa-v1',available:true,rankings:[]}],demonstration:false};
    const render=mode=>{const target=document.createElement('div');target.innerHTML='<div class="dashboard-readiness"><div><b>QA RR</b></div></div>';window.qaRenderHistoricalPerformance(target,d,cards,{mode});return target.textContent;};
-   return {all:render('all'),last:render('last10')};
+   return {all:render('all'),last:render('7')};
   });
   assert.match(display.all,/Win 1080\/1080 100\.0% · ROI \+200\.0%/);
   assert.match(display.all,/Exacta 1080\/1080 100\.0% · ROI \+1100\.0%/);
-  assert.match(display.last,/Win 90\/90 100\.0% · ROI \+200\.0%/);
+  assert.match(display.last,/Win 63\/63 100\.0% · ROI \+200\.0%/);
 
   const leaders=await page.evaluate(async()=>{
    const m=await import('./historical-archive.js'),source=(await m.readArchive()).filter(c=>c.snapshot.track==='QA Archive').slice(0,2);
@@ -762,11 +762,9 @@ for(const profile of profiles){
   const other=leaders.find(x=>x.id==='other');assert.deepEqual(other.period,['100.0%','+400.0%','100.0%','+1900.0%']);assert.deepEqual(other.race,other.period);assert.notEqual(other.colors[0],other.colors[1]);
   assert.deepEqual(leaders.find(x=>x.id==='missing').period,[]);
 
-  await select.selectOption('last10');assert.equal(await select.inputValue(),'last10');
-  await select.selectOption('meet');assert.match(await page.locator('#raceDayDashboard').innerText(),/Set meet start date/);
-  await select.selectOption('custom');assert.equal(await page.locator('#raceDayDashboard input[type=date]').count(),2);
+  for(const mode of ['30','15','7']){await select.selectOption(mode);assert.equal(await select.inputValue(),mode);}
   await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});
-  assert.equal(await select.inputValue(),'custom');await select.selectOption('all');
+  assert.equal(await select.inputValue(),'7');await select.selectOption('all');
   assert.ok(await page.locator('#raceDayDashboard .model-angle').count()>0);
  });
  await check('D-historical-win-leader',async()=>{
