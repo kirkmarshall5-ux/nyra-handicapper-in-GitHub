@@ -764,12 +764,18 @@ function renderHorses(){
 horseTable.addEventListener('click',async event=>{
  const button=event.target.closest('button[data-field-action]');if(!button||raceUpdateBusy())return;
  button.disabled=true;
+ const timing={action:button.dataset.restore==='true'?'restore':button.dataset.fieldAction};const started=performance.now();
  try{
   if(button.dataset.restore==='true'&&!confirm('Confirm '+button.dataset.name+' is running? This clears its scratch status and resets current odds to unavailable.')){button.disabled=false;return;}
+  const confirmed=performance.now();timing.confirmationMs=confirmed-started;
   const selected=cardProvider(activeCard),cards=putProviderCard(providerCards,{...activeCard,races:{...activeCard.races,[race.race]:structuredClone(race)}});
   const updated=correctRaceField(cards,selected,race.race,{program:button.dataset.program,name:button.dataset.name},button.dataset.fieldAction);
+  const prepared=performance.now();timing.prepareMs=prepared-confirmed;
   await writeProviderCardsSession(updated,state,selected);
+  const saved=performance.now();timing.storageMs=saved-prepared;
   providerCards=updated;activeCard=structuredClone(updated[selected]);race=structuredClone(activeCard.races[race.race]);renderAll();
+  timing.refreshMs=performance.now()-saved;timing.processingMs=performance.now()-confirmed;
+  console.info('[Gate 13 field correction timing]',JSON.stringify(timing));
  }catch(error){document.getElementById('gridFieldStatus').textContent='Field correction failed: '+error.message;button.disabled=false;}
 });
 function renderBrisnetEvidence(){
