@@ -224,6 +224,40 @@ try{
  assert.deepEqual(atomic,{rejected:true,attempted:true,evidenceWrite:true,errorMessage:'Injected chart write failure',events:0,unchanged:true});
  console.log('PASS: failed chart write rolls back evidence restore and emits no update');
 
+ const replacement=await dashboard.evaluate(async backup=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const before=await storage.downloadEvidenceData();
+  let rejected=false,events=0;
+  const listener=()=>events++;
+  window.addEventListener('historical-evidence-changed',listener);
+  const put=IDBObjectStore.prototype.put;
+  IDBObjectStore.prototype.put=function(value,key){
+   if(key==='pendingCharts')throw Error('Injected replacement failure');
+   return put.call(this,value,key);
+  };
+  try{await storage.importEvidenceData(backup,{replace:true});}catch(e){rejected=true;}
+  finally{IDBObjectStore.prototype.put=put;}
+  const unchanged=JSON.stringify(before)===JSON.stringify(await storage.downloadEvidenceData());
+  const failedEvents=events;
+  const result=await storage.importEvidenceData(backup,{replace:true});
+  const saved=await storage.downloadEvidenceData();
+  const prior=await new Promise((resolve,reject)=>{
+   const q=indexedDB.open('nyra-historical-evidence-v1',1);
+   q.onerror=()=>reject(q.error);
+   q.onsuccess=()=>{const db=q.result,tx=db.transaction('evidence'),get=tx.objectStore('evidence').get('preReplacementBackup');get.onsuccess=()=>resolve(get.result);get.onerror=()=>reject(get.error);tx.oncomplete=()=>db.close();};
+  });
+  window.removeEventListener('historical-evidence-changed',listener);
+  return {rejected,unchanged,failedEvents,events,records:saved.records,charts:saved.pendingCharts,priorMatches:JSON.stringify(prior)===JSON.stringify(before),conflicts:result.conflicts.length};
+ },comparisonBackup);
+ assert.equal(replacement.rejected,true);
+ assert.equal(replacement.unchanged,true);
+ assert.equal(replacement.failedEvents,0);
+ assert.equal(replacement.events,1);
+ assert.equal(replacement.priorMatches,true);
+ assert.equal(replacement.conflicts,0);
+ assert.deepEqual(replacement.records,comparisonBackup.records);
+ assert.deepEqual(replacement.charts,comparisonBackup.pendingCharts??[]);
+ console.log('PASS: replacement removes stale evidence, preserves prior backup and rolls back on failure');
  await dashboard.close();
  console.log('PASS: Race Day historical period controls render');
 
