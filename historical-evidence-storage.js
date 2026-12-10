@@ -38,9 +38,23 @@ export async function downloadEvidenceData(){return {...exportEvidence(await rea
 export async function importEvidenceData(backup){
  const validated=restoreEvidence([],backup);
  const charts=mergePendingCharts([],backup.pendingCharts??[]);
- const result=await appendEvidence(validated.records);
- await appendPendingCharts(charts);
- return result;
+ const d=await open();
+ try{return await new Promise((resolve,reject)=>{
+  const t=d.transaction('evidence','readwrite'),s=t.objectStore('evidence');
+  const evidence=s.get('records'),pending=s.get('pendingCharts');
+  let result,error,changed=false;
+  pending.onsuccess=()=>{try{
+   const existing=evidence.result||[];
+   result=mergeEvidence(existing,validated.records);
+   const mergedCharts=mergePendingCharts(pending.result||[],charts);
+   changed=JSON.stringify(existing)!==JSON.stringify(result.records);
+   if(changed)s.put(result.records,'records');
+   s.put(mergedCharts,'pendingCharts');
+  }catch(e){error=e;t.abort();}};
+  t.oncomplete=()=>{resolve(result);if(changed&&typeof window!=='undefined')window.dispatchEvent(new Event('historical-evidence-changed'));};
+  t.onabort=()=>reject(error||t.error||Error('Backup restore transaction aborted'));
+  t.onerror=()=>reject(t.error||Error('Backup restore transaction failed'));
+ });}finally{d.close();}
 }
 
 export async function readPendingCharts(){
