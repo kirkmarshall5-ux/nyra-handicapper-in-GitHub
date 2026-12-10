@@ -1,0 +1,6 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {evidenceInventory} from './historical-evidence-inventory.js';
+const card=id=>({snapshot:{schema:'nyra-historical-results-v1',kind:'RETROSPECTIVE',track:'Belmont',date:'2026-11-01',capturedAt:'2026-11-02T00:00:00Z',races:[{race:{track:'Belmont',date:'2026-11-01',number:1,surface:'Dirt',distance:'6F'},field:[{n:'1',name:'Alpha'},{n:'2',name:'Beta'}],models:[{id,model_id:'v1',available:true,rankings:[{n:'1',name:'Alpha'},{n:'2',name:'Beta'}]}]}]},officials:{}});
+test('inventory counts complementary providers without duplicate races',()=>{const a=card('brisResearch'),b=card('drfV44c'),x=evidenceInventory([a,b,a]);assert.equal(x.cards,1);assert.equal(x.races,1);assert.equal(x.evidenceRecords,2);assert.equal(x.brisnetRaces,1);assert.equal(x.drfRaces,1);assert.equal(x.bothRaces,1);assert.equal(x.modelVersions,2);assert.equal(x.missingVerifiedResults,1);assert.equal(x.conflictedRaces,0);assert.equal(x.from,'2026-11-01');assert.ok(x.backupBytes>0);});
+test('empty inventory has no dates or coverage',()=>{const x=evidenceInventory([]);assert.equal(x.cards,0);assert.equal(x.races,0);assert.equal(x.from,null);assert.equal(x.to,null);assert.deepEqual(x.tracks,[]);});

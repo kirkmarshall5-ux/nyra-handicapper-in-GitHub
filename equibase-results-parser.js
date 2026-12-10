@@ -1,3 +1,5 @@
+import {resolveChartMeridiem} from './historical-post-time-resolution.js';
+import {extractChartOffTime} from './historical-chart-off-time.js';
 // Browser-only, positioned-text Equibase chart intake. No model inputs are changed.
 import {decodeDistanceToken} from './finisher-drf-distance.js';
 import {evaluateHistoricalCard,verifyOfficial} from './historical-results.js';
@@ -95,7 +97,9 @@ function parseRace(rows,id,sourceRef){
  const conditions=text(distanceLine).split(/ - Originally| Current Track Record:/i)[0].replace(/^Distance:\s*/,'');
  const distanceFurlongs=chartDistance(conditions),surface=/All Weather|Synthetic|Tapeta/i.test(conditions)?'Synth':/On The (?:Inner |Outer )?Turf/i.test(conditions)?'Turf':/On The Dirt/i.test(conditions)?'Dirt':null;
  if(distanceFurlongs===null||!surface||/\bAbout\b/i.test(conditions))fail('Actual distance/surface could not be read exactly');
- return {...id,field,finish:field.map(h=>h.n),surface,distanceFurlongs,conditions,win2:payRows[0].win,place2:Object.fromEntries(payRows.slice(0,2).map(h=>[h.n,h.place])),exactaPay:exacta?.pay??null,exactaBase:exacta?.base??null,verified:true,verification:'AUTOMATIC_EQUIBASE_CHART',parserVersion:CHART_PARSER_VERSION,sourceRef,sourcePages:[...new Set(rows.map(r=>r.page))],scratches:(all.match(/Scratched Horse\(s\):\s*([^\n]+)/)||[])[1]||'',recordedAt:new Date().toISOString()};
+ const zones={'belmont':'America/New_York','belmontpark':'America/New_York','belmontatthebiga':'America/New_York','aqueduct':'America/New_York','gulfstreampark':'America/New_York','turfwaypark':'America/New_York','woodbine':'America/Toronto'};
+ const actualPostTime=extractChartOffTime(all,id.date,zones[norm(id.track).replace(/[^a-z0-9]/g,'')],sourceRef);
+ return {...id,actualPostTime,field,finish:field.map(h=>h.n),surface,distanceFurlongs,conditions,win2:payRows[0].win,place2:Object.fromEntries(payRows.slice(0,2).map(h=>[h.n,h.place])),exactaPay:exacta?.pay??null,exactaBase:exacta?.base??null,verified:true,verification:'AUTOMATIC_EQUIBASE_CHART',parserVersion:CHART_PARSER_VERSION,sourceRef,sourcePages:[...new Set(rows.map(r=>r.page))],scratches:(all.match(/Scratched Horse\(s\):\s*([^\n]+)/)||[])[1]||'',recordedAt:new Date().toISOString()};
 }
 export function parseEquibaseResults(pages,{sourceRef='Equibase results PDF'}={}){
  const rows=chartRows(pages),groups=[];let current=null;
@@ -105,7 +109,7 @@ export function parseEquibaseResults(pages,{sourceRef='Equibase results PDF'}={}
  for(const g of groups){const key=norm(g.id.track)+'|'+g.id.date+'|'+g.id.race;if(seen.has(key))fail('Duplicate race charts found; use one official chart per race');seen.add(key);try{races.push(parseRace(g.rows,g.id,sourceRef));}catch(e){pending.push({...g.id,reason:e.message});}}
  return {races,pending,identities:groups.map(g=>g.id),parserVersion:CHART_PARSER_VERSION,sourceRef};
 }
-export function matchEquibaseResults(snapshot,parsed,strategyId){
+export function matchEquibaseResults(snapshot,parsed,strategyId,schedules={}){
  if(parsed.identities.some(id=>id.date!==snapshot.date||norm(id.track)!==norm(snapshot.track)))fail('Results PDF track/date differs from these saved rankings. Existing results were preserved.');
  const officials={},pending=[];
  for(const r of snapshot.races){
@@ -113,7 +117,10 @@ export function matchEquibaseResults(snapshot,parsed,strategyId){
   if(!o){if(issue)pending.push({race:Number(number),reason:issue.reason});continue;}
   const expectedDistance=chartDistance(r.race.distance);
   if(expectedDistance===null||Math.abs(expectedDistance-o.distanceFurlongs)>0.001){pending.push({race:+number,reason:'Chart distance differs from saved rankings. Reconcile conditions in a new historical snapshot.'});continue;}
-  const official={...o,track:snapshot.track,distance:r.race.distance};
+  const timing=o.actualPostTime;
+  const schedule=schedules[number];
+  const actualPostTime=timing&&!timing.verified&&schedule?.track===snapshot.track&&Number(schedule.race)===Number(number)?resolveChartMeridiem({...timing,date:snapshot.date,schedule}):timing;
+  const official={...o,actualPostTime,track:snapshot.track,distance:r.race.distance};
   try{verifyOfficial(r,official);officials[number]=official;}catch(e){pending.push({race:+number,reason:e.message});}
  }
  return {officials,pending};

@@ -1,3 +1,4 @@
+import {settleEvidence,distanceIdentity} from './historical-archive-evidence.js';
 import {importHistoricalSnapshot,evaluateHistoricalRace} from './historical-results.js?v=20261207-adaptive';
 const key=c=>JSON.stringify([c.snapshot.track,c.snapshot.date]);
 const canonical=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
@@ -15,25 +16,30 @@ export function distanceBand(value){
  return !Number.isFinite(n)||n<=0?null:n<=6?'short':n<8?'extended':'route';
 }
 const surface=v=>({synth:'tapeta',synthetic:'tapeta','all weather':'tapeta','all-weather':'tapeta',tapeta:'tapeta',dirt:'dirt',turf:'turf','inner turf':'turf'})[String(v??'').trim().toLowerCase()]||null;
+export function sprintRoute(value){const band=distanceBand(value);return band===null?null:band==='route'?'route':'sprint';}
 export function archivePerformance(cards,{track,model,version,surface:targetSurface,distance,from='',to='9999-12-31'}){
  const all=[],matched=[],issues=[];
  if(!version)return {all:metrics(all),matched:metrics(matched),issues};
- for(const c of cards){
-  const s=c.snapshot;if(s.track!==track||s.date<from||s.date>to)continue;
-  for(const r of s.races){
-   const official=c.officials?.[r.race.number];if(!official)continue;
-   try{
-    const row=evaluateHistoricalRace(r,official,'WIN_EXACTA').find(x=>x.model===model&&x.modelVersion===version&&x.included);
-    if(!row)continue;all.push(row);
-    const a=surface(targetSurface),b=distanceBand(distance);
-    if(a&&b&&surface(official.surface)===a&&distanceBand(official.distanceFurlongs)===b)matched.push(row);
-   }catch(e){issues.push({date:s.date,race:r.race.number,reason:e.message});}
-  }
+ const selected=cards.filter(c=>c.snapshot.track===track&&c.snapshot.date>=from&&c.snapshot.date<=to);
+ const settled=settleEvidence(selected);
+ const conditions=new Map();
+ for(const c of selected)for(const r of c.snapshot.races){
+  const o=c.officials?.[r.race.number];if(o?.verified)conditions.set(JSON.stringify([c.snapshot.track,c.snapshot.date,Number(r.race.number)]),o);
  }
+ for(const row of settled.rows){
+  if(!row.included||row.model!==model||row.modelVersion!==version)continue;
+  all.push(row);
+  const o=conditions.get(JSON.stringify([row.track,row.date,Number(row.race)]));
+  const normalized=String(o?.distance??'').trim().replace(/\s*furlongs?$/i,'F').replace(/\s*miles?$/i,'M');
+  const identity=distanceIdentity(normalized);
+  const furlongs=o?.distanceFurlongs??(identity.startsWith('f:')?Number(identity.slice(2)):null);
+  if(surface(targetSurface)&&sprintRoute(distance)&&surface(o?.surface)===surface(targetSurface)&&sprintRoute(furlongs)===sprintRoute(distance))matched.push(row);
+ }
+ issues.push(...settled.issues,...settled.conflicts);
  return {all:metrics(all),matched:metrics(matched),issues};
 }
 function metrics(rows){
- const stat=type=>{const w=rows.flatMap(r=>r.wagers.filter(x=>x.type===type)),hits=w.filter(x=>x.hit).length,stake=w.reduce((a,x)=>a+x.cost,0),returned=w.reduce((a,x)=>a+x.returned,0);return {races:w.length,hits,rate:w.length?100*hits/w.length:null,roi:stake?100*(returned/stake-1):null,stake,returned};};
+ const stat=type=>{const w=rows.flatMap(r=>r.wagers.filter(x=>x.type===type)),hits=w.filter(x=>x.hit).length,stake=w.reduce((a,x)=>a+Math.round(x.cost*100),0)/100,returned=w.reduce((a,x)=>a+Math.round(x.returned*100),0)/100;return {races:w.length,hits,rate:w.length?100*hits/w.length:null,roi:stake?100*(returned/stake-1):null,stake,returned};};
  const win=stat('win'),exacta=stat('exacta12');return {win,exacta,days:new Set(rows.map(r=>r.date)).size,conversion:win.hits?100*exacta.hits/win.hits:null};
 }
 function db(){return new Promise((resolve,reject)=>{const q=indexedDB.open('nyra-historical-archive-v1',1);q.onupgradeneeded=()=>q.result.createObjectStore('archive');q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});}

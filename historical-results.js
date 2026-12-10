@@ -79,9 +79,15 @@ export function verifyOfficial(r,official,strategy={}){
 }
 export function evaluateHistoricalRace(r,official,strategyId='WIN_EXACTA'){
  const strategy=STRATEGIES[strategyId];if(!strategy)fail('Unknown betting strategy.');
- const finish=verifyOfficial(r,official,strategy),[winner,second]=finish;
+ const activeFTS=!!r.fts_research&&r.field.some(h=>Object.prototype.hasOwnProperty.call(r.fts_research,name(h)));
+ const finish=verifyOfficial(r,official,activeFTS?{}:strategy),[winner,second]=finish;
  return r.models.map(m=>{
   const eligibility=paperEligibility(m,r.field,r.race),rows=m.rankings||[],a=p(rows[0]),b=p(rows[1]);
+  // Gate 13: exclude active first-time starters consistently across all models.
+  if(activeFTS){
+   eligibility.included=false;
+   eligibility.reasons=[...new Set([...eligibility.reasons,'First-time starter race: research only'])];
+  }
   const winnerRank=rows.findIndex(h=>p(h)===winner)+1||null;
   const runnerUpRank=rows.findIndex(h=>p(h)===second)+1||null;
   const base={model:m.id,label:m.label||m.id,modelVersion:m.model_id||null,recovery_status:m.recovery_status||null,recovery_reasons:m.recovery_reasons||[],track:r.race.track,date:r.race.date,race:r.race.number,winnerRank,winnerTopFour:winnerRank!==null&&winnerRank<=4,orderedTopTwo:a===winner&&b===second,reverseTopTwo:b===winner&&a===second,runnerUpRank,firstChoiceWinner:a===winner,exactSecond:runnerUpRank===2,topTwoRunnerUp:runnerUpRank!==null&&runnerUpRank<=2,topFourRunnerUp:runnerUpRank!==null&&runnerUpRank<=4,rrCompanionMiss:m.id==='brisResearch'&&a===winner&&b!==second,actualWinner:winner,actualSecond:second,chosenFirst:a,chosenSecond:b,sourceRef:official.sourceRef,resultVerification:official.verification,resultRecordedAt:official.recordedAt||null,eligibility};

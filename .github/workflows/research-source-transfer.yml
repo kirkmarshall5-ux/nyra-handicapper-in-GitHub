@@ -1,0 +1,19 @@
+name: Research source transfer
+on:
+  push:
+    branches: [research/archive-integrity]
+    paths: ['.github/workflows/research-source-transfer.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: git archive --format=zip --output=/tmp/research-source.zip HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: research-source
+          path: /tmp/research-source.zip
+          retention-days: 1

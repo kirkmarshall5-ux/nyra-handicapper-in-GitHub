@@ -1,0 +1,77 @@
+import {mergePendingCharts} from './historical-pending-charts.js';
+import {readArchive} from './historical-archive.js';
+import {mergeEvidence,exportEvidence,restoreEvidence} from './historical-archive-evidence.js';
+const DB='nyra-historical-evidence-v1';
+function open(){
+ return new Promise((resolve,reject)=>{
+  const q=indexedDB.open(DB,1);
+  q.onupgradeneeded=()=>q.result.createObjectStore('evidence');
+  q.onsuccess=()=>resolve(q.result);
+  q.onerror=()=>reject(q.error);
+  q.onblocked=()=>reject(Error('Evidence database blocked'));
+ });
+}
+export async function readEvidence(){
+ const d=await open();
+ try{return await new Promise((resolve,reject)=>{
+  const q=d.transaction('evidence').objectStore('evidence').get('records');
+  q.onsuccess=()=>resolve(q.result||[]);q.onerror=()=>reject(q.error);
+ });}finally{d.close();}
+}
+export async function appendEvidence(incoming){
+ const d=await open();
+ try{return await new Promise((resolve,reject)=>{
+  const t=d.transaction('evidence','readwrite'),s=t.objectStore('evidence'),q=s.get('records');
+  let result,error,changed=false;
+  q.onsuccess=()=>{try{const existing=q.result||[];result=mergeEvidence(existing,incoming);changed=JSON.stringify(existing)!==JSON.stringify(result.records);if(changed)s.put(result.records,'records');}catch(e){error=e;t.abort();}};
+  t.oncomplete=()=>{resolve(result);if(changed&&typeof window!=='undefined')window.dispatchEvent(new Event('historical-evidence-changed'));};
+  t.onabort=()=>reject(error||t.error||Error('Evidence transaction aborted'));
+  t.onerror=()=>reject(t.error||Error('Evidence transaction failed'));
+ });}finally{d.close();}
+}
+export async function migrateLegacyEvidence(){
+ // Read only: never delete or modify the legacy database.
+ const legacy=await readArchive();
+ return appendEvidence(legacy);
+}
+export async function downloadEvidenceData(){return {...exportEvidence(await readEvidence()),pendingCharts:await readPendingCharts()};}
+export async function importEvidenceData(backup){
+ const validated=restoreEvidence([],backup);
+ const charts=mergePendingCharts([],backup.pendingCharts??[]);
+ const d=await open();
+ try{return await new Promise((resolve,reject)=>{
+  const t=d.transaction('evidence','readwrite'),s=t.objectStore('evidence');
+  const evidence=s.get('records'),pending=s.get('pendingCharts');
+  let result,error,changed=false;
+  pending.onsuccess=()=>{try{
+   const existing=evidence.result||[];
+   result=mergeEvidence(existing,validated.records);
+   const mergedCharts=mergePendingCharts(pending.result||[],charts);
+   changed=JSON.stringify(existing)!==JSON.stringify(result.records);
+   if(changed)s.put(result.records,'records');
+   s.put(mergedCharts,'pendingCharts');
+  }catch(e){error=e;t.abort();}};
+  t.oncomplete=()=>{resolve(result);if(changed&&typeof window!=='undefined')window.dispatchEvent(new Event('historical-evidence-changed'));};
+  t.onabort=()=>reject(error||t.error||Error('Backup restore transaction aborted'));
+  t.onerror=event=>{error=error||event.target?.error||t.error||Error('Backup restore transaction failed');};
+ });}finally{d.close();}
+}
+
+export async function readPendingCharts(){
+ const d=await open();
+ try{return await new Promise((resolve,reject)=>{
+  const q=d.transaction('evidence').objectStore('evidence').get('pendingCharts');
+  q.onsuccess=()=>resolve(q.result||[]);q.onerror=()=>reject(q.error);
+ });}finally{d.close();}
+}
+export async function appendPendingCharts(incoming){
+ const d=await open();
+ try{return await new Promise((resolve,reject)=>{
+  const t=d.transaction('evidence','readwrite'),s=t.objectStore('evidence'),q=s.get('pendingCharts');
+  let records,error;
+  q.onsuccess=()=>{try{records=mergePendingCharts(q.result||[],incoming);s.put(records,'pendingCharts');}catch(e){error=e;t.abort();}};
+  t.oncomplete=()=>resolve(records);
+  t.onabort=()=>reject(error||t.error||Error('Chart evidence transaction aborted'));
+  t.onerror=()=>reject(t.error||Error('Chart evidence transaction failed'));
+ });}finally{d.close();}
+}

@@ -16,3 +16,26 @@ test('rejects duplicate, missing, mixed and incomplete charts',()=>{
 });
 
 test('pairs one Brisnet and one DRF with a single chart, rejects duplicate providers and incomplete second PP',()=>{const a='2025-05-17',d=pp(a),b=pp(a);b.card.source_format='BRISNET';const c=chart(a);const out=pairHistoricalCards([d,b],[c]);assert.equal(out.pairs.length,1);assert.equal(out.pairs[0].pps.length,2);assert.equal(out.pairs[0].pp,b);assert.equal(pairHistoricalCards([d,b,b],[c]).pairs.length,0);delete b.card.races[2];assert.equal(pairHistoricalCards([d,b],[c]).pairs.length,0);});
+
+test('pending mode retains unmatched PP cards without weakening chart validation',()=>{
+ const a='2025-05-17',b='2025-05-18',p=pp(a),other=pp(b),c=chart(b);
+ const out=pairHistoricalCards([p,other],[c],{allowPending:true});
+ assert.equal(out.pairs.length,2);assert.equal(out.issues.length,0);assert.equal(out.pairs[0].chart,null);assert.equal(out.pairs[1].chart,c);
+ assert.equal(pairHistoricalCards([p,p],[],{allowPending:true}).pairs.length,0);
+ assert.equal(pairHistoricalCards([other],[c,c],{allowPending:true}).pairs.length,0);
+ assert.equal(pairHistoricalCards([other],[{...c,parsed:{identities:c.parsed.identities.slice(0,1)}}],{allowPending:true}).pairs.length,1);
+ assert.equal(pairHistoricalCards([other],[{...c,parsed:{identities:[{...c.parsed.identities[0],race:99}]}}],{allowPending:true}).pairs.length,0);
+ assert.equal(pairHistoricalCards([other],[{...c,parsed:{identities:[c.parsed.identities[0],c.parsed.identities[0]]}}],{allowPending:true}).pairs.length,0);
+});
+
+test('complementary charts pair once with original source fingerprints',()=>{
+ const date='2025-05-17',p=pp(date),full=chart(date);
+ const a={...full,sha256:'a'.repeat(64),parsed:{identities:[full.parsed.identities[0]]}};
+ const b={...full,sha256:'b'.repeat(64),parsed:{identities:[full.parsed.identities[1]]}};
+ const out=pairHistoricalCards([p],[b,a],{allowPending:true});
+ assert.equal(out.issues.length,0);
+ assert.equal(out.pairs.length,1);
+ assert.deepEqual(out.pairs[0].charts,[a,b]);
+ assert.equal(pairHistoricalCards([p],[a,b]).pairs.length,0);
+ assert.equal(pairHistoricalCards([p],[a,{...a,sha256:'c'.repeat(64)}],{allowPending:true}).pairs.length,0);
+});

@@ -1,0 +1,293 @@
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const base='http://127.0.0.1:8765/';
+for(let i=0;i<30;i++){try{if((await fetch(base+'historical-evidence-check.html')).ok)break;}catch{}await new Promise(r=>setTimeout(r,500));}
+const browser=await chromium.launch({headless:true});
+try{
+ const context=await browser.newContext({acceptDownloads:true}),p=await context.newPage();
+ await p.goto(base+'historical-evidence-check.html');
+ await p.locator('#run').click();await p.waitForFunction(()=>document.querySelector('#out').textContent.startsWith('PASS'));
+ await p.reload();await p.locator('#verify').click();await p.waitForFunction(()=>document.querySelector('#out').textContent.startsWith('PASS'));
+ await p.goto(base+'historical-database-management.html');
+ await p.waitForFunction(()=>document.querySelector('#inventory').children.length>0);
+ const before=await p.locator('#inventory').innerText();
+ const pending=p.waitForEvent('download');await p.locator('#download').click();const download=await pending;
+ const bytes=await readFile(await download.path());const backup=JSON.parse(bytes);assert.equal(backup.records.length,1);
+ const clean=await browser.newContext(),q=await clean.newPage();
+ await q.goto(base+'historical-database-management.html');
+ await q.waitForFunction(()=>document.querySelector('#inventory').children.length>0);
+ const upload=async buffer=>{await q.locator('#upload').setInputFiles({name:'backup.json',mimeType:'application/json',buffer});await q.waitForFunction(()=>!document.querySelector('#upload').disabled);};
+ await upload(bytes);assert.equal(await q.locator('#inventory').innerText(),before);
+ await upload(bytes);assert.equal(await q.locator('#inventory').innerText(),before);
+ await upload(Buffer.from('{broken'));assert.match(await q.locator('#status').innerText(),/Error:/);assert.equal(await q.locator('#inventory').innerText(),before);
+ await q.reload();await q.waitForFunction(()=>document.querySelector('#inventory').children.length>0);assert.equal(await q.locator('#inventory').innerText(),before);
+ const restored=await q.evaluate(async()=>{const m=await import('/historical-evidence-storage.js');return m.downloadEvidenceData();});assert.deepEqual(restored,backup);
+ const retained=await q.evaluate(async backup=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const pending=structuredClone(backup.records[0]);
+  pending.officials={};
+  pending.snapshot.sources=[{provider:'BRISNET',name:'fixture.pdf',sha256:'a'.repeat(64),parserVersion:'fixture-v1'}];
+  pending.pendingInputs=[{file:'fixture.pdf',card:{source_format:'BRISNET',track:pending.snapshot.track,date:pending.snapshot.date,source_sha256:'a'.repeat(64),parser_version:'fixture-v1',races:{}}}];
+  const {exportEvidence,restoreEvidence}=await import('/historical-archive-evidence.js');
+  const exported=exportEvidence([pending]);
+  const restored=restoreEvidence([],JSON.parse(JSON.stringify(exported)));
+  let rejected=false;
+  const bad=structuredClone(pending);bad.pendingInputs[0].card.source_sha256='wrong';
+  try{exportEvidence([bad]);}catch{rejected=true;}
+  const dual=structuredClone(pending);
+  dual.snapshot.sources.push({provider:'DRF',name:'drf.pdf',sha256:'b'.repeat(64),parserVersion:'fixture-v1'});
+  dual.pendingInputs.push({file:'drf.pdf',card:{...dual.pendingInputs[0].card,source_format:'DRF',source_sha256:'b'.repeat(64)}});
+  const dualOK=restoreEvidence([],exportEvidence([dual])).records[0].pendingInputs.length===2;
+  const rejects=mutate=>{const x=structuredClone(dual);mutate(x);try{exportEvidence([x]);return false;}catch{return true;}};
+  return {same:JSON.stringify(restored.records[0].pendingInputs)===JSON.stringify(pending.pendingInputs),rejected,dualOK,missing:rejects(x=>x.pendingInputs.pop()),duplicate:rejects(x=>x.pendingInputs[1]=x.pendingInputs[0]),provider:rejects(x=>x.pendingInputs[0].card.source_format='DRF')};
+ },backup);
+ assert.deepEqual(retained,{same:true,rejected:true,dualOK:true,missing:true,duplicate:true,provider:true});
+ console.log('PASS: retained pending PP backup round trip and fingerprint mismatch rejection');
+ const comparison=await browser.newContext({viewport:{width:768,height:1024},hasTouch:true});
+ const page=await comparison.newPage();
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(base+'historical-comparison.html');
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Archive empty'));
+ const comparisonBackup=structuredClone(backup);
+ const c=comparisonBackup.records[0],r=c.snapshot.races[0];
+ r.models=['brisResearch','primePower'].map(id=>({id,model_id:'test-v1',available:true,decision:'RATEABLE',rankings:structuredClone(r.field)}));
+ c.officials[1]={track:r.race.track,date:r.race.date,race:1,surface:r.race.surface,distance:r.race.distance,field:structuredClone(r.field),finish:['1','2'],win2:8,place2:{1:4,2:3},exactaPay:12,exactaBase:1,verified:true,sourceRef:'browser-fixture.pdf'};
+ await page.evaluate(async backup=>{await (await import('/historical-evidence-storage.js')).importEvidenceData(backup);},comparisonBackup);
+ await page.locator('#reload').click();
+ await page.waitForFunction(()=>document.querySelector('#results').rows.length>1);
+ const expected=await page.evaluate(async()=>{
+ const records=await (await import('/historical-evidence-storage.js')).readEvidence();
+ const models=[...document.querySelectorAll('#models input:checked')].map(e=>{const [model,modelVersion]=JSON.parse(e.value);return {model,modelVersion};});
+ const s=(await import('/historical-comparison.js')).historicalComparison(records,models);
+ return s.models.map(m=>m.roi===null?'—':m.roi.toFixed(2)+'%');
+ });
+ assert.deepEqual(expected,['300.00%','300.00%']);
+ const dashboardContext=await browser.newContext({viewport:{width:768,height:1024},hasTouch:true});
+ const dashboard=await dashboardContext.newPage();
+ await dashboard.goto(base+'index.html?qa=1');
+ await dashboard.waitForFunction(()=>typeof window.qaRenderHistoricalPerformance==='function');
+ const rendered=await dashboard.evaluate(async backup=>{
+  const records=backup.records;
+  const r=records[0].snapshot.races[0];
+  const target=document.createElement('div');
+  const host=document.createElement('div');host.className='dashboard-readiness';target.append(host);
+  const models=r.models.filter(m=>!['primePower','morningLine'].includes(m.id)).map(m=>({...m,label:'Brisnet RR'}));
+  for(const m of models){const box=document.createElement('div'),heading=document.createElement('b');heading.textContent=m.label;box.append(heading);host.append(box);}
+  const d={race:{...r.race,date:'2099-01-01',surface:'Synth',distance_furlongs:6},field:r.field,models};
+
+  window.qaRenderHistoricalPerformance(target,d,records,{mode:'all'});
+  return {periods:[...target.querySelectorAll('select option')].map(o=>o.textContent),text:target.textContent};
+ },comparisonBackup);
+ assert.deepEqual(rendered.periods,['All','30','15','7']);
+ assert.match(rendered.text,/Turf · Sprint/);
+ assert.match(rendered.text,/Dirt · Sprint/);
+ assert.match(rendered.text,/Synth · Sprint/);
+ const notification=await dashboard.evaluate(async backup=>{
+  const storage=await import('/historical-evidence-storage.js');
+  let events=0;
+  const listener=()=>events++;
+  await storage.importEvidenceData(backup);
+  window.addEventListener('historical-evidence-changed',listener);
+  try{
+   await storage.importEvidenceData(backup);
+   const duplicateEvents=events;
+   const render=async()=>{
+    const records=await storage.readEvidence();
+    const r=backup.records[0].snapshot.races[0];
+    const target=document.createElement('div'),host=document.createElement('div');
+    host.className='dashboard-readiness';target.append(host);
+    const models=r.models.filter(m=>m.id==='brisResearch').map(m=>({...m,label:'Brisnet RR'}));
+    const box=document.createElement('div'),heading=document.createElement('b');
+    heading.textContent='Brisnet RR';box.append(heading);host.append(box);
+    window.qaRenderHistoricalPerformance(target,{race:{...r.race,date:'2099-01-01',distance_furlongs:6},field:r.field,models},records,{mode:'all'});
+    return box.querySelector('.history-period').textContent;
+   };
+   const before=await render();
+   const extra=structuredClone(backup);
+   const card=extra.records[0],date='2025-01-02';
+   card.snapshot.date=date;
+   for(const race of card.snapshot.races)race.race.date=date;
+   for(const official of Object.values(card.officials))official.date=date;
+   await storage.importEvidenceData(extra);
+   const newEvents=events-duplicateEvents;
+   const after=await render();
+   await storage.importEvidenceData(extra);
+   const records=await storage.readEvidence();
+   return {duplicateEvents,newEvents,events,count:records.length,before,after};
+  }finally{window.removeEventListener('historical-evidence-changed',listener);}
+ },comparisonBackup);
+ assert.equal(notification.duplicateEvents,0);
+ assert.equal(notification.newEvents,1);
+ assert.equal(notification.events,1);
+ assert.match(notification.before,/Win 1\/1/);
+ assert.match(notification.after,/Win 2\/2/);
+ assert.match(notification.after,/300\.0%/);
+ assert.equal(notification.count,comparisonBackup.records.length+1);
+ await dashboard.evaluate(async backup=>{
+  const r=backup.records[0].snapshot.races[0];
+  await window.qaSetHistoricalFixture({race:{...r.race,date:'2099-01-01',distance_furlongs:6},field:r.field,models:r.models.filter(m=>m.id==='brisResearch').map(m=>({...m,label:'Brisnet RR'}))});
+ },comparisonBackup);
+ await dashboard.waitForFunction(()=>document.querySelector('#raceDayDashboard .history-period')?.textContent.includes('Win 2/2'));
+ await dashboard.evaluate(async backup=>{
+  const extra=structuredClone(backup),card=extra.records[0],date='2025-01-03';
+  card.snapshot.date=date;
+  for(const race of card.snapshot.races)race.race.date=date;
+  for(const official of Object.values(card.officials))official.date=date;
+  await (await import('/historical-evidence-storage.js')).importEvidenceData(extra);
+ },comparisonBackup);
+ await dashboard.waitForFunction(()=>document.querySelector('#raceDayDashboard .history-period')?.textContent.includes('Win 3/3'));
+ console.log('PASS: open Race Day dashboard automatically redraws after evidence import');
+ const pendingCompletion=await dashboard.evaluate(async backup=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const {settleEvidence}=await import('/historical-archive-evidence.js');
+  const complete=structuredClone(backup),card=complete.records[0],date='2025-01-04';
+  card.snapshot.date=date;
+  for(const race of card.snapshot.races)race.race.date=date;
+  for(const official of Object.values(card.officials))official.date=date;
+  const pending=structuredClone(complete);pending.records[0].officials={};
+  const count=async()=>settleEvidence(await storage.readEvidence()).rows.filter(r=>r.included&&r.model==='brisResearch').length;
+  const before=await count();
+  await storage.importEvidenceData(pending);
+  const withoutResults=await count();
+  await storage.importEvidenceData(complete);
+  const withResults=await count();
+  await storage.importEvidenceData(pending);
+  await storage.importEvidenceData(complete);
+  return {before,withoutResults,withResults,reimported:await count()};
+ },comparisonBackup);
+ assert.deepEqual(pendingCompletion,{before:3,withoutResults:3,withResults:4,reimported:4});
+ console.log('PASS: pending PP evidence later reconciles without duplicate settlement');
+ const restoration=await dashboard.evaluate(async()=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const {settleEvidence,restoreEvidence}=await import('/historical-archive-evidence.js');
+  const backup=await storage.downloadEvidenceData();
+  const records=restoreEvidence([],JSON.parse(JSON.stringify(backup)));
+  const list=Array.isArray(records)?records:records.records;
+  const signature=rows=>JSON.stringify(rows.filter(r=>r.included).map(r=>JSON.stringify([r.track,r.date,r.race,r.model,r.modelVersion,r.stake,r.returned])).sort());
+  const forward=settleEvidence(list),reverse=settleEvidence([...list].reverse());
+  return {same:signature(forward.rows)===signature(reverse.rows),count:forward.rows.filter(r=>r.included&&r.model==='brisResearch').length,records:list.length,original:backup.records.length};
+ });
+ assert.equal(restoration.same,true);
+ assert.equal(restoration.count,4);
+ assert.equal(restoration.records,restoration.original);
+ console.log('PASS: evidence backup round trip and reverse-order settlement');
+ const chartRecovery=await dashboard.evaluate(async()=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const chart={file:'chart-first.pdf',sha256:'d'.repeat(64),parsed:{identities:[{track:'Chart First Test',date:'2025-02-01',race:1}],races:[],pending:[]}};
+  await storage.appendPendingCharts([chart]);
+  await storage.appendPendingCharts([chart]);
+  const saved=await storage.downloadEvidenceData();
+  return {chart,count:(await storage.readPendingCharts()).filter(c=>c.sha256===chart.sha256).length,backup:saved.pendingCharts};
+ });
+ assert.equal(chartRecovery.count,1);
+ assert.ok(chartRecovery.backup.some(c=>c.sha256===chartRecovery.chart.sha256));
+ await dashboard.reload();
+ const retainedCharts=await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).readPendingCharts());
+ assert.ok(retainedCharts.some(c=>c.sha256===chartRecovery.chart.sha256));
+ console.log('PASS: chart-first evidence persists across duplicate upload, backup and reload');
+ const chartBackup=await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData());
+ const cleanChartContext=await browser.newContext();
+ try{
+  const cleanChartPage=await cleanChartContext.newPage();
+  await cleanChartPage.goto(base+'historical-comparison.html');
+  const restoredCharts=await cleanChartPage.evaluate(async backup=>{
+   const storage=await import('/historical-evidence-storage.js');
+   await storage.importEvidenceData(backup);
+   await storage.importEvidenceData(backup);
+   return {charts:await storage.readPendingCharts(),records:await storage.readEvidence()};
+  },chartBackup);
+  assert.deepEqual(restoredCharts.charts,chartBackup.pendingCharts);
+  assert.equal(restoredCharts.records.length,chartBackup.records.length);
+ }finally{await cleanChartContext.close();}
+ console.log('PASS: unmatched chart evidence restored into clean browser storage without duplicates');
+ const atomic=await dashboard.evaluate(async backup=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const before=await storage.downloadEvidenceData();
+  const extra=structuredClone(backup),card=extra.records[0],date='2025-01-09';
+  card.snapshot.date=date;
+  for(const race of card.snapshot.races)race.race.date=date;
+  for(const official of Object.values(card.officials))official.date=date;
+  let events=0,rejected=false,attempted=false,evidenceWrite=false,errorMessage='';
+  const listener=()=>events++;
+  window.addEventListener('historical-evidence-changed',listener);
+  const put=IDBObjectStore.prototype.put;
+  IDBObjectStore.prototype.put=function(value,key){
+   if(key==='records')evidenceWrite=true;
+   if(key==='pendingCharts'){attempted=true;throw Error('Injected chart write failure');}
+   return put.call(this,value,key);
+  };
+  try{await storage.importEvidenceData(extra);}catch(e){rejected=true;errorMessage=String(e?.message||e);}
+  finally{IDBObjectStore.prototype.put=put;window.removeEventListener('historical-evidence-changed',listener);}
+  return {rejected,attempted,evidenceWrite,errorMessage,events,unchanged:JSON.stringify(before)===JSON.stringify(await storage.downloadEvidenceData())};
+ },comparisonBackup);
+ assert.deepEqual(atomic,{rejected:true,attempted:true,evidenceWrite:true,errorMessage:'Injected chart write failure',events:0,unchanged:true});
+ console.log('PASS: failed chart write rolls back evidence restore and emits no update');
+
+ await dashboard.close();
+ console.log('PASS: Race Day historical period controls render');
+
+ const raceDayStats=await page.evaluate(async()=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const {archivePerformance,sprintRoute}=await import('/historical-archive.js');
+  if(JSON.stringify([5,6,6.5,7,7.5,8,8.5,9,null].map(sprintRoute))!==JSON.stringify(['sprint','sprint','sprint','sprint','sprint','route','route','route',null]))throw Error('Sprint/route boundary regression');
+  const {records}=await storage.migrateLegacyEvidence();
+  const r=records[0].snapshot.races[0].race;
+  const options={track:r.track,model:'brisResearch',version:'test-v1',surface:r.surface,distance:6};
+  const first=archivePerformance(records,options);
+  const extended=archivePerformance(records,{...options,distance:7});
+  if(JSON.stringify(first.matched)!==JSON.stringify(extended.matched))throw Error('Sprint pooling regression');
+  await storage.appendEvidence(records);
+  const again=archivePerformance(await storage.readEvidence(),options);
+  return {first,again};
+ });
+ assert.equal(raceDayStats.first.all.win.races,1);
+ assert.equal(raceDayStats.first.all.win.roi,300);
+ assert.equal(raceDayStats.first.all.exacta.races,1);
+ assert.deepEqual(raceDayStats.first,raceDayStats.again);
+ console.log('PASS: Race Day evidence statistics and duplicate import invariance');
+
+ assert.deepEqual(await page.locator('#results tr').filter({has:page.getByRole('rowheader',{name:'ROI',exact:true})}).locator('td').allTextContents(),expected);
+ await page.locator('#mode').selectOption('ALL');await page.locator('#strategy').selectOption('WIN_PLACE');await page.locator('#compare').click();
+ assert.match(await page.locator('#coverage').innerText(),/matching races/);
+ await page.locator('#from').fill('2099-01-01');await page.locator('#compare').click();
+ assert.match(await page.locator('#coverage').innerText(),/^0 matching races/);
+ assert.deepEqual(await page.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData()),comparisonBackup);
+ await page.goto(base+'historical-roi-simulator.html');
+ await page.waitForFunction(()=>document.querySelector('#results').rows.length>1);
+ const metric=async name=>page.locator('#results tr').filter({has:page.getByRole('rowheader',{name,exact:true})}).locator('td').allTextContents();
+ assert.deepEqual(await metric('ROI'),['300.00%','300.00%']);
+ for(const amount of [1,2,5]){
+  for(const id of ['win','place','exacta'])await page.locator('#'+id).fill(String(amount));
+  await page.locator('#compare').click();
+  assert.deepEqual(await metric('Stake'),Array(2).fill(String.fromCharCode(36)+(4*amount).toFixed(2)));
+  assert.deepEqual(await metric('ROI'),['350.00%','350.00%']);
+ }
+ assert.deepEqual(await metric('Normalized return'),Array(2).fill(String.fromCharCode(36)+'450.00'));
+ await page.locator('#saveName').fill('Test strategy');await page.locator('#saveStrategy').click();
+ await page.locator('#strategy').selectOption('none');await page.locator('#compare').click();
+ assert.deepEqual(await metric('Stake'),Array(2).fill(String.fromCharCode(36)+'10.00'));
+ await page.locator('#restoreStrategy').click();assert.equal(await page.locator('#strategy').inputValue(),'box');
+ await page.locator('#win').fill('-1');await page.locator('#compare').click();
+ assert.match(await page.locator('#coverage').innerText(),/valid nonnegative/);
+ await page.locator('#win').fill('2');await page.locator('#from').fill('2099-01-01');await page.locator('#compare').click();
+ assert.match(await page.locator('#coverage').innerText(),/^0 matching races/);
+ assert.deepEqual(await page.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData()),comparisonBackup);
+ console.log('PASS: simulator scaling, saved strategies, normalized returns and archive immutability');
+ assert.deepEqual(errors,[]);await comparison.close();
+ console.log('PASS: comparison controls, ROI display, empty filter and archive immutability at tablet viewport');
+ const realistic=await q.evaluate(async()=>{
+ const m=await import('/historical-evidence-storage.js');
+ const cards=Array.from({length:250},(_,i)=>{
+ const date=new Date(Date.UTC(2021,0,1+i)).toISOString().slice(0,10);
+ const field=Array.from({length:12},(_,j)=>({n:String(j+1),name:'Horse '+(j+1)}));
+ const races=Array.from({length:9},(_,j)=>({race:{track:'Capacity Test',date,number:j+1,surface:'Dirt',distance:'6F'},field,models:['brisResearch','brisContender','drfV44c','primePower','morningLine'].map(id=>({id,model_id:'test-v1',available:true,decision:'RATEABLE',rankings:field.map((h,k)=>({...h,rank:k+1,score:100-k}))}))}));
+ return {snapshot:{schema:'nyra-historical-results-v1',kind:'RETROSPECTIVE',track:'Capacity Test',date,capturedAt:date+'T23:00:00Z',races},officials:{}};
+ });
+ await m.appendEvidence(cards);const b=await m.downloadEvidenceData();return {count:b.records.length,bytes:new TextEncoder().encode(JSON.stringify(b)).length};
+ });
+ assert.equal(realistic.count,251);await q.reload();await q.waitForFunction(()=>document.querySelector('#inventory').children.length>0);
+ const count=await q.evaluate(async()=> (await (await import('/historical-evidence-storage.js')).readEvidence()).length);assert.equal(count,251);
+ console.log('PASS: realistic full-field browser storage',realistic);
+ console.log('PASS: migration, reload, actual download, clean restore, duplicate import, malformed import, restored record equality');
+}finally{await browser.close();}
