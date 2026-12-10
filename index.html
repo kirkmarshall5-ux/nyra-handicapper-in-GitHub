@@ -82,7 +82,7 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 .dashboard-readiness>.model-rr-summary{border:1px solid rgba(240,194,83,.4);border-radius:8px;background:rgba(240,194,83,.04);padding:8px 10px}
 .dashboard-readiness>.model-rr-summary>b{color:#f3dfaa}
 .fts-research-cell{display:grid;gap:3px;min-width:205px;white-space:normal;text-align:left;font-size:12px}.fts-research-cell b{font-size:13px}
-.historical-performance{border-top:1px solid var(--line);margin-top:6px;padding-top:5px;display:grid;gap:2px}.historical-performance small{font-size:11px;line-height:1.3;overflow-wrap:anywhere}.history-group{display:grid;gap:2px}.history-period{color:#b8d8fa}.history-race{color:#f3e6c9}.history-race .history-group-title{color:#f5cb72;font-weight:800}.dashboard-readiness .history-group small>span{display:inline;color:inherit;margin:0;line-height:inherit}.history-leader{font-weight:800;text-decoration:underline;text-underline-offset:2px}
+.historical-performance{border-top:1px solid var(--line);margin-top:4px;padding-top:4px;display:grid;gap:3px}.historical-performance small{font-size:11px;line-height:1.3;overflow-wrap:anywhere}.history-group{display:grid;gap:0;line-height:1.2}.history-group-title{font-weight:700}.history-group small{margin:0}.history-group.history-period .history-group-title{color:inherit}.history-period{color:#b8d8fa}.history-race{color:#f3e6c9}.history-race .history-group-title{color:#f5cb72;font-weight:800}.dashboard-readiness .history-group small>span{display:inline;color:inherit;margin:0;line-height:inherit}.history-leader{font-weight:800;text-decoration:underline;text-underline-offset:2px}
 .model-angle{display:inline!important;font-size:10px;font-weight:400;font-style:italic;margin-left:6px;color:var(--muted);white-space:normal}
 </style>
 </head>
@@ -484,9 +484,9 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
   scopes.push(['race',d.race.surface+' · '+(Number(distance)<8?'Sprint':'Route'),p.matched]);
   for(const [scope,label,stats] of scopes){
    const group=add(section,'div','');group.className='history-group history-'+scope;
-   const title=add(group,'small',label+(stats.win.races>0&&stats.win.races<20?' · small sample':''));title.className='history-group-title';
+   const title=add(group,'small',label+(stats.win.races>0&&stats.win.races<20?' · small sample':''));if(!stats.win.races&&!stats.exacta.races){add(group,'small','No history');continue;}title.className='history-group-title';
    for(const [kind,name,v] of [['win','Win',stats.win],['exacta','Exacta',stats.exacta]]){
-    const line=add(group,'small',v.races?name+' '+v.races+'/'+v.hits+' ':name+' — No history');
+    const line=add(group,'small',v.races?name+' '+v.hits+'/'+v.races+' ':name+' — No history');
     if(!v.races)continue;
     const rate=add(line,'span',v.rate.toFixed(1)+'%');line.append(' · ROI ');const roi=add(line,'span',(v.roi>0?'+':'')+v.roi.toFixed(1)+'%');
     leaderRows.push({scope,kind,rate:v.rate,roi:v.roi,rateNode:rate,roiNode:roi});
