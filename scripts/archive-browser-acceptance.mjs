@@ -208,19 +208,20 @@ try{
   card.snapshot.date=date;
   for(const race of card.snapshot.races)race.race.date=date;
   for(const official of Object.values(card.officials))official.date=date;
-  let events=0,rejected=false;
+  let events=0,rejected=false,attempted=false,evidenceWrite=false,errorMessage='';
   const listener=()=>events++;
   window.addEventListener('historical-evidence-changed',listener);
   const put=IDBObjectStore.prototype.put;
   IDBObjectStore.prototype.put=function(value,key){
-   if(key==='pendingCharts')throw Error('Injected chart write failure');
+   if(key==='records')evidenceWrite=true;
+   if(key==='pendingCharts'){attempted=true;throw Error('Injected chart write failure');}
    return put.call(this,value,key);
   };
-  try{await storage.importEvidenceData(extra);}catch(e){rejected=e.message.includes('Injected chart write failure');}
+  try{await storage.importEvidenceData(extra);}catch(e){rejected=true;errorMessage=String(e?.message||e);}
   finally{IDBObjectStore.prototype.put=put;window.removeEventListener('historical-evidence-changed',listener);}
-  return {rejected,events,unchanged:JSON.stringify(before)===JSON.stringify(await storage.downloadEvidenceData())};
+  return {rejected,attempted,evidenceWrite,errorMessage,events,unchanged:JSON.stringify(before)===JSON.stringify(await storage.downloadEvidenceData())};
  },comparisonBackup);
- assert.deepEqual(atomic,{rejected:true,events:0,unchanged:true});
+ assert.deepEqual(atomic,{rejected:true,attempted:true,evidenceWrite:true,errorMessage:'Injected chart write failure',events:0,unchanged:true});
  console.log('PASS: failed chart write rolls back evidence restore and emits no update');
 
  await dashboard.close();
