@@ -276,6 +276,22 @@ try{
  assert.deepEqual(persisted.records,comparisonBackup.records);
  assert.equal(persisted.conflicts.length,0);
  console.log('PASS: complete restore suppresses legacy remerge across reload without deleting legacy evidence');
+ const inventory=dashboard.locator('[data-archive-status]');
+ await dashboard.waitForFunction(n=>document.querySelector('[data-archive-status]')?.textContent.startsWith(n+' evidence records'),comparisonBackup.records.length);
+ const updatedCount=await dashboard.evaluate(async backup=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const extra=structuredClone(backup.records[0]),date='2025-01-09';
+  extra.snapshot.date=date;
+  for(const race of extra.snapshot.races)race.race.date=date;
+  for(const official of Object.values(extra.officials))official.date=date;
+  return (await storage.appendEvidence([extra])).records.length;
+ },comparisonBackup);
+ assert.equal(updatedCount,comparisonBackup.records.length+1);
+ await dashboard.evaluate(()=>window.dispatchEvent(new Event('focus')));
+ await dashboard.waitForFunction(n=>document.querySelector('[data-archive-status]')?.textContent.startsWith(n+' evidence records'),updatedCount);
+ await dashboard.evaluate(async backup=>{await (await import('/historical-evidence-storage.js')).importEvidenceData(backup,{replace:true});window.dispatchEvent(new Event('pageshow'));},comparisonBackup);
+ await dashboard.waitForFunction(n=>document.querySelector('[data-archive-status]')?.textContent.startsWith(n+' evidence records'),comparisonBackup.records.length);
+ console.log('PASS: Historical Results inventory follows append and replacement without reload');
  await dashboard.close();
  console.log('PASS: Race Day historical period controls render');
 
