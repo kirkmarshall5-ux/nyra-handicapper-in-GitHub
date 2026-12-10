@@ -663,7 +663,9 @@ for(const profile of profiles){
    const first=page.locator('#horseTable .compact-horse').filter({hasText:names[0]}),second=page.locator('#horseTable .compact-horse').filter({hasText:names[1]});
    await first.getByRole('button',{name:'Scratch',exact:true}).click();await first.locator('button[data-restore="true"]').waitFor();
    assert.equal(await second.locator('button[data-restore="true"]').count(),0);
+   const timingMessage=page.waitForEvent('console',{predicate:m=>m.text().startsWith('[Gate 13 field correction timing]')&&m.text().includes('"action":"restore"')});
    page.once('dialog',d=>d.accept());await first.getByRole('button',{name:'Restore',exact:true}).click();await first.getByRole('button',{name:'Scratch',exact:true}).waitFor();
+   const timing=JSON.parse((await timingMessage).text().split('[Gate 13 field correction timing] ')[1]);for(const key of ['confirmationMs','prepareMs','storageMs','refreshMs','processingMs'])assert.ok(Number.isFinite(timing[key])&&timing[key]>=0,key);assert.ok(Math.abs(timing.processingMs-timing.prepareMs-timing.storageMs-timing.refreshMs)<5);console.log('FIELD TIMING '+profile.name+' '+JSON.stringify(timing));
    await second.locator('button[data-field-action="running"]').click();await second.getByRole('button',{name:'Scratch',exact:true}).waitFor();
    const route='https://nyra-odds-snapshot.kirkmarshall5.chatgpt.site/odds?*';
    await page.route(route,async request=>{
