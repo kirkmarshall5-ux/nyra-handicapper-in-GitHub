@@ -35,7 +35,7 @@ export async function migrateLegacyEvidence(){
  return appendEvidence(legacy);
 }
 export async function downloadEvidenceData(){return {...exportEvidence(await readEvidence()),pendingCharts:await readPendingCharts()};}
-export async function importEvidenceData(backup){
+export async function importEvidenceData(backup,{replace=false}={}){
  const validated=restoreEvidence([],backup);
  const charts=mergePendingCharts([],backup.pendingCharts??[]);
  const d=await open();
@@ -45,13 +45,15 @@ export async function importEvidenceData(backup){
   let result,error,changed=false;
   pending.onsuccess=()=>{try{
    const existing=evidence.result||[];
-   result=mergeEvidence(existing,validated.records);
-   const mergedCharts=mergePendingCharts(pending.result||[],charts);
+   if(replace&&(!validated.records.length||validated.conflicts.length))throw Error('Replacement requires a nonempty conflict-free backup');
+   result=replace?validated:mergeEvidence(existing,validated.records);
+   const mergedCharts=replace?charts:mergePendingCharts(pending.result||[],charts);
+   if(replace)s.put({...exportEvidence(existing),pendingCharts:pending.result||[]},'preReplacementBackup');
    changed=JSON.stringify(existing)!==JSON.stringify(result.records);
    if(changed)s.put(result.records,'records');
    s.put(mergedCharts,'pendingCharts');
   }catch(e){error=e;t.abort();}};
-  t.oncomplete=()=>{resolve(result);if(changed&&typeof window!=='undefined')window.dispatchEvent(new Event('historical-evidence-changed'));};
+  t.oncomplete=()=>{resolve(result);if((changed||replace)&&typeof window!=='undefined')window.dispatchEvent(new Event('historical-evidence-changed'));};
   t.onabort=()=>reject(error||t.error||Error('Backup restore transaction aborted'));
   t.onerror=event=>{error=error||event.target?.error||t.error||Error('Backup restore transaction failed');};
  });}finally{d.close();}
