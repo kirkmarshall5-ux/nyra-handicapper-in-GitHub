@@ -478,7 +478,10 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
    overall.style.cssText='float:right;margin-left:8px;font-size:12px;white-space:nowrap;color:#f5cb72';
    overall.textContent=lifetime.rate.toFixed(1)+'%';
    overall.title=track+' all-time win rate through '+cutoff+' · '+lifetime.hits+'/'+lifetime.races+' wins';
-   heading.prepend(overall);
+   box.style.position='relative';
+   overall.style.cssText='position:absolute;top:8px;right:8px;font-size:12px;white-space:nowrap;color:#f5cb72';
+   heading.style.paddingRight='48px';
+   box.append(overall);
   }
   const p=archivePerformance(archiveCards,{track,model:m.id,version:m.model_id,surface:d.race.surface,distance,from,to});
   if(['brisResearch','brisAdaptive','brisContender','brisTapeta','brisTapetaNative','drfV44c','primePower','morningLine'].includes(m.id)&&m.available&&m.rankings?.length===d.field?.length&&new Set(m.rankings.map(h=>String(h.n))).size===d.field.length&&m.rankings.every(h=>d.field.some(f=>String(f.n)===String(h.n)))&&p.matched.win.races)winCandidates.push({m,stats:p.matched});
