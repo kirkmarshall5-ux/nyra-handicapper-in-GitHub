@@ -38,6 +38,7 @@ export function initHistoricalBatch(root,pdfPages){
    if(!retainedByDay.has(key))retainedByDay.set(key,[]);
    retainedByDay.get(key).push({chart,id});
   }
+  const checklist=[['Track','Date','Race','Action','Retained chart files']];
   const pendingDays=unique.filter(d=>d.races.size>d.official.size);
   const needs=add('details','');add('summary','Results needing attention ('+pendingDays.length+' race days)',needs);
   for(const d of pendingDays){
@@ -46,14 +47,25 @@ export function initHistoricalBatch(root,pdfPages){
    for(const n of [...d.races].filter(n=>!d.official.has(n)).sort((a,b)=>a-b)){
     const matches=retained.filter(x=>Number(x.id.race)===n);
     const reasons=[...new Set(matches.flatMap(x=>(x.chart.parsed.pending||[]).filter(p=>Number(p.race)===n).map(p=>p.reason)))];
-    const readable=matches.some(x=>(x.chart.parsed.races||[]).some(p=>Number(p.race)===n&&p.verified));
-    add('div','Race '+n+' · '+(readable?'Retained official result; reconciliation needed':matches.length?'Retained chart; '+(reasons.join('; ')||'official result unavailable'):retained.length?'Retained chart does not cover this race':'No retained chart; locate Equibase PDF'),line);
+    const readable=matches.some(x=>(x.chart.parsed.races||[]).some(p=>Number(p.race)===n));
+    const action=(readable?'Retained official result; reconciliation needed':matches.length?'Retained chart; '+(reasons.join('; ')||'official result unavailable'):retained.length?'Retained chart does not cover this race':'No retained chart; locate Equibase PDF');
+    add('div','Race '+n+' · '+action,line);
+    checklist.push([d.track,d.date,n,action,[...new Set(retained.map(x=>x.chart.file))].join('; ')]);
    }
   }
   const missing=new Map();
   for(const chart of coverageCharts){const id=chart.parsed.identities[0];if(!id||(track&&norm(track)!==norm(id.track))||coverageCards.some(c=>norm(c.snapshot.track)===norm(id.track)&&c.snapshot.date===id.date))continue;missing.set(norm(id.track)+'|'+id.date,id);}
   const awaiting=add('details','');add('summary','Awaiting PPs ('+missing.size+' race days)',awaiting);
   for(const id of [...missing.values()].sort((a,b)=>a.date.localeCompare(b.date)))add('div',id.date+' · '+id.track+' · Equibase retained',awaiting);
+  for(const id of missing.values())checklist.push([id.track,id.date,'','Locate matching PP PDF',[...new Set((retainedByDay.get(norm(id.track)+'|'+id.date)||[]).map(x=>x.chart.file))].join('; ')]);
+  const download=add('button','Download missing-files checklist (CSV)');
+  download.type='button';download.disabled=checklist.length===1;
+  download.onclick=()=>{
+   const cell=v=>{let s=String(v??'');if(/^[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
+   const csv=checklist.map(row=>row.map(cell).join(',')).join('\r\n');
+   const url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
+   const link=document.createElement('a');link.href=url;link.download='NYRA_missing_files_'+new Date().toISOString().slice(0,10)+'.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  };
   add('p','Missing dates are not counted as losses. Model eligibility is evaluated separately.');
  }
  function setCoverage(a){coverageCards=a;const select=el('coverage-track'),previous=select.value;select.replaceChildren(new Option('All tracks',''));for(const track of [...new Set([...a.map(c=>c.snapshot.track),...coverageCharts.map(c=>c.parsed.identities[0].track)])].sort())select.add(new Option(track,track));if([...select.options].some(o=>o.value===previous))select.value=previous;renderCoverage();}
