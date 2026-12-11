@@ -115,7 +115,14 @@ export function initHistoricalBatch(root,pdfPages){
     }
    }
   }
-  for(const issue of [...issues,...(result?.pending||[])])add('p',JSON.stringify(issue));
+  const diagnostics=[...issues,...(result?.pending||[])];
+  const waiting=issue=>/^(Official result not yet entered|Chart retained; awaiting matching PP)/i.test(String(issue.reason||''));
+  const describe=issue=>{const location=[issue.track,issue.date,issue.race!=null?'Race '+issue.race:null,issue.file].filter(Boolean).join(' · ');return (location?location+': ':'')+(issue.reason||'Review required');};
+  for(const [label,entries] of [['Import and reconciliation issues',diagnostics.filter(i=>!waiting(i))],['Awaiting PPs or official results',diagnostics.filter(waiting)]]){
+   if(!entries.length)continue;
+   const section=add('details','');add('summary',label+' ('+entries.length+')',section);
+   for(const issue of entries)add('p',describe(issue),section);
+  }
   el('save').disabled=!result;
  }
  function lock(value){busy=value;for(const k of ['pp','chart','strategy','run','recover','open','append','archive-import','archive-export','archive-open'])el(k).disabled=value;el('save').disabled=value||!result;}
