@@ -192,6 +192,25 @@ try{
  assert.match(await dashboard.locator('div[data-report]').textContent(),/awaiting matching PP/);
  assert.deepEqual(await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData()),chartBackup);
  console.log('PASS: retained chart preview requires no file selection and leaves unmatched evidence unchanged');
+ const attention=await dashboard.evaluate(async backup=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const pending=structuredClone(backup.records[0]);
+  pending.snapshot.date='2025-02-02';
+  for(const race of pending.snapshot.races)race.race.date=pending.snapshot.date;
+  pending.officials={};
+  await storage.appendEvidence([pending]);
+  const race=pending.snapshot.races[0].race;
+  await storage.appendPendingCharts([{file:'parser-issue.pdf',sha256:'e'.repeat(64),parsed:{identities:[{track:pending.snapshot.track,date:pending.snapshot.date,race:Number(race.number)}],races:[],pending:[{race:Number(race.number),reason:'Fixture parser issue'}]}}]);
+  return pending.snapshot.date;
+ },comparisonBackup);
+ await dashboard.reload();
+ await dashboard.waitForFunction(()=>document.querySelector('[data-coverage]')?.textContent.includes('Fixture parser issue'));
+ const attentionText=await dashboard.locator('[data-coverage]').textContent();
+ assert.ok(attentionText.includes(attention));
+ assert.match(attentionText,/Retained chart; Fixture parser issue/);
+ assert.match(attentionText,/Awaiting PPs/);
+ await dashboard.evaluate(async backup=>{await (await import('/historical-evidence-storage.js')).importEvidenceData(backup,{replace:true});},chartBackup);
+ console.log('PASS: inventory distinguishes retained parser failures and chart-only dates');
  const cleanChartContext=await browser.newContext();
  try{
   const cleanChartPage=await cleanChartContext.newPage();
