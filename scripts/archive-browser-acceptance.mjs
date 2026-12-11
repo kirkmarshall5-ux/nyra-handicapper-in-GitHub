@@ -260,6 +260,22 @@ try{
   assert.equal(restoredCharts.records.length,chartBackup.records.length);
  }finally{await cleanChartContext.close();}
  console.log('PASS: unmatched chart evidence restored into clean browser storage without duplicates');
+ const guarded=await dashboard.evaluate(async()=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const before=await storage.downloadEvidenceData();
+  const source=before.records.find(c=>Object.values(c.officials||{}).some(o=>o.verified&&Number(o.win2)>0));
+  if(!source)throw Error('Missing verified fixture');
+  const conflicting=structuredClone(source);
+  const official=Object.values(conflicting.officials).find(o=>o.verified&&Number(o.win2)>0);
+  official.win2=Number(official.win2)+2;
+  let rejected=false;
+  try{await storage.appendEvidence([conflicting],{rejectNewConflicts:true});}catch(e){rejected=/new conflict/.test(e.message);}
+  const after=await storage.downloadEvidenceData();
+  const repeat=await storage.appendEvidence([source],{rejectNewConflicts:true});
+  return {rejected,unchanged:JSON.stringify(before)===JSON.stringify(after),duplicate:repeat.records.length===before.records.length};
+ });
+ assert.deepEqual(guarded,{rejected:true,unchanged:true,duplicate:true});
+ console.log('PASS: guarded recovery rejects conflicting payouts atomically and deduplicates identical evidence');
  const atomic=await dashboard.evaluate(async backup=>{
   const storage=await import('/historical-evidence-storage.js');
   const before=await storage.downloadEvidenceData();
