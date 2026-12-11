@@ -12,6 +12,8 @@ export function initHistoricalBatch(root,pdfPages){
  const panel=document.createElement('section');panel.className='card span12';
  panel.innerHTML='<h2>Batch Historical Testing</h2><p>Step 1: Select PP PDFs, Equibase result PDFs, or both. Step 2: Process selected files. Step 3: Review the batch and save it to the database. Unmatched charts are retained; PP-only races await official results.</p><label>PP files (Brisnet or DRF) <input data-pp type="file" multiple accept=".pdf,application/pdf"></label><label>Equibase charts (result PDFs) <input data-chart type="file" multiple accept=".pdf,application/pdf"></label><label>Strategy <select data-strategy></select></label><button data-run type="button">2. Process selected files</button><button data-recover type="button">Preview retained chart recovery</button><button data-append type="button">3. Save batch to database</button><button data-save type="button" disabled>Download batch JSON</button><label>Reopen batch <input data-open type="file" accept=".json,application/json"></label><p data-status role="status" aria-live="polite"></p><div data-report></div><hr><h3>Historical database</h3><p data-archive-status role="status"></p><label>Database coverage <select data-coverage-track></select></label><div data-coverage></div><label>Import saved history <input data-archive-import type="file" multiple accept=".json,application/json"></label><button data-archive-export type="button">Export database backup</button><button data-archive-open type="button">Open Historical Model Comparison</button>';
  root.prepend(panel);const el=k=>panel.querySelector('[data-'+k+']'),status=s=>el('status').textContent=s;
+ const styles=document.createElement('style');styles.textContent='.historical-batch-actions button{min-height:44px;margin:4px 6px 4px 0;padding:10px 14px;font-weight:600;border-radius:6px}.historical-batch-actions button[data-run]:not(:disabled){background:#285b9b;color:#fff;border:1px solid #285b9b}.historical-batch-actions button[data-append]:not(:disabled){background:#23764b;color:#fff;border:1px solid #23764b}.historical-batch-actions button:disabled{opacity:.55;cursor:default}.historical-batch-actions [data-status]{font-weight:600;min-height:1.5em;overflow-wrap:anywhere}.historical-batch-actions details summary{cursor:pointer;padding:8px 0}';panel.classList.add('historical-batch-actions');panel.prepend(styles);
+ el('append').disabled=true;
  for(const [id,s] of Object.entries(STRATEGIES))el('strategy').add(new Option(s.label,id));
  let cards=[],issues=[],result=null,busy=false;
  const archiveStatus=s=>el('archive-status').textContent=s;
@@ -123,9 +125,9 @@ export function initHistoricalBatch(root,pdfPages){
    const section=add('details','');add('summary',label+' ('+entries.length+')',section);
    for(const issue of entries)add('p',describe(issue),section);
   }
-  el('save').disabled=!result;
+  el('save').disabled=!result;el('append').disabled=busy||!cards.length;
  }
- function lock(value){busy=value;for(const k of ['pp','chart','strategy','run','recover','open','append','archive-import','archive-export','archive-open'])el(k).disabled=value;el('save').disabled=value||!result;}
+ function lock(value){busy=value;for(const k of ['pp','chart','strategy','run','recover','open','append','archive-import','archive-export','archive-open'])el(k).disabled=value;el('save').disabled=value||!result;el('append').disabled=value||!cards.length;}
  let recoveryPreview=false;
  async function runBatch(recover=false){
   if(busy)return;const ppFiles=recover?[]:[...el('pp').files],chartFiles=recover?[]:[...el('chart').files];
