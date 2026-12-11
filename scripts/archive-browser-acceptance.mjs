@@ -187,6 +187,11 @@ try{
  assert.ok(retainedCharts.some(c=>c.sha256===chartRecovery.chart.sha256));
  console.log('PASS: chart-first evidence persists across duplicate upload, backup and reload');
  const chartBackup=await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData());
+ await dashboard.locator('[data-recover]').evaluate(button=>button.click());
+ await dashboard.waitForFunction(()=>document.querySelector('[data-status]')?.textContent.includes('0 cards reconciled from retained PPs'));
+ assert.match(await dashboard.locator('[data-report]').textContent(),/awaiting matching PP/);
+ assert.deepEqual(await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData()),chartBackup);
+ console.log('PASS: retained chart preview requires no file selection and leaves unmatched evidence unchanged');
  const cleanChartContext=await browser.newContext();
  try{
   const cleanChartPage=await cleanChartContext.newPage();
