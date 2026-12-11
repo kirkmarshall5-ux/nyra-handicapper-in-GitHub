@@ -39,7 +39,7 @@ function recoveryProjection(records){
   const races=card.snapshot.races.filter(r=>{
    if(card.officials[r.race.number])return true;
    const candidates=verified.get(key(source,Number(r.race.number)))||[];
-   return !candidates.some(v=>(card.pendingInputs?.length||v.race.surface===r.race.surface)&&!!v.cancelled===!!r.cancelled&&r.models.every(m=>!m.available||!m.rankings.length||v.models.some(n=>n.id===m.id&&n.model_id===m.model_id&&n.available&&n.rankings.length)));
+   return !candidates.some(v=>(card.pendingInputs?.length||v.race.surface===r.race.surface)&&!!v.cancelled===!!r.cancelled&&r.models.every(m=>!m.available||!m.rankings.length||v.models.some(n=>n.id===m.id&&n.model_id===m.model_id&&n.available&&(n.rankings.length||(n.decision==='PASS'&&m.decision==='PASS')))));
   });
   return {...card,snapshot:{...card.snapshot,races}};
  });
