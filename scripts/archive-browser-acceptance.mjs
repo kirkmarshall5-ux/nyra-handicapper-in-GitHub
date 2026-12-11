@@ -210,7 +210,7 @@ try{
  assert.match(attentionText,/Retained chart; Fixture parser issue/);
  assert.match(attentionText,/Awaiting PPs/);
  const csvEvent=dashboard.waitForEvent('download');
- await dashboard.getByRole('button',{name:'Download missing-files checklist (CSV)'}).evaluate(button=>button.click());
+ await dashboard.locator('[data-coverage] button').evaluate(button=>{if(button.disabled)throw Error('Checklist unexpectedly empty');button.click();});
  const csvDownload=await csvEvent;
  const csv=await readFile(await csvDownload.path(),'utf8');
  assert.match(csv,/"Track","Date","Race","Action","Retained chart files"/);
