@@ -158,6 +158,31 @@ try{
  },comparisonBackup);
  assert.deepEqual(pendingCompletion,{before:3,withoutResults:3,withResults:4,reimported:4});
  console.log('PASS: pending PP evidence later reconciles without duplicate settlement');
+ const conflictRecovery=await dashboard.evaluate(async backup=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const {mergeEvidence,settleEvidence}=await import('/historical-archive-evidence.js');
+  const original=structuredClone(backup.records[0]);
+  const changed=structuredClone(original);
+  changed.officials[1].win2+=2;
+  const before=mergeEvidence([original],[]);
+  const duplicate=mergeEvidence([original],[structuredClone(original)]);
+  const conflict=mergeEvidence([original],[changed]);
+  const settled=settleEvidence(conflict.records);
+  const timeA=structuredClone(original),timeB=structuredClone(original);
+  timeA.officials[1].actualPostTime={verified:true,utc:'2025-01-01T18:00:00Z'};
+  timeB.officials[1].actualPostTime={verified:true,utc:'2025-01-01T18:01:00Z'};
+  const timing=mergeEvidence([timeA],[timeB]);
+  const clean=await storage.downloadEvidenceData();
+  try{
+   await storage.importEvidenceData({schema:clean.schema,records:conflict.records,pendingCharts:[]});
+   const saved=await storage.downloadEvidenceData();
+   const restored=mergeEvidence([],JSON.parse(JSON.stringify(saved)).records);
+   return {duplicate:duplicate.records.length===before.records.length,official:conflict.conflicts.some(c=>c.type==='OFFICIAL_RESULT'),timing:timing.conflicts.some(c=>c.type==='ACTUAL_POST_TIME'),quarantined:settled.quarantinedRaces,rows:settled.rows.length,retained:restored.conflicts.some(c=>c.type==='OFFICIAL_RESULT')};
+  }finally{await storage.importEvidenceData(clean,{replace:true});}
+ },comparisonBackup);
+ assert.deepEqual(conflictRecovery,{duplicate:true,official:true,timing:true,quarantined:1,rows:0,retained:true});
+ console.log('PASS: conflicting official evidence and verified times detected; disputed race excluded; conflict survives backup');
+
  const restoration=await dashboard.evaluate(async()=>{
   const storage=await import('/historical-evidence-storage.js');
   const {settleEvidence,restoreEvidence}=await import('/historical-archive-evidence.js');
@@ -187,6 +212,40 @@ try{
  assert.ok(retainedCharts.some(c=>c.sha256===chartRecovery.chart.sha256));
  console.log('PASS: chart-first evidence persists across duplicate upload, backup and reload');
  const chartBackup=await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData());
+ await dashboard.locator('[data-recover]').evaluate(button=>button.click());
+ await dashboard.waitForFunction(()=>document.querySelector('[data-status]')?.textContent.includes('0 cards reconciled from retained PPs'));
+ assert.match(await dashboard.locator('div[data-report]').textContent(),/awaiting matching PP/);
+ assert.deepEqual(await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData()),chartBackup);
+ console.log('PASS: retained chart preview requires no file selection and leaves unmatched evidence unchanged');
+ const attention=await dashboard.evaluate(async backup=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const pending=structuredClone(backup.records[0]);
+  pending.snapshot.date='2025-02-02';
+  for(const race of pending.snapshot.races)race.race.date=pending.snapshot.date;
+  pending.officials={};
+  await storage.appendEvidence([pending]);
+  const race=pending.snapshot.races[0].race;
+  await storage.appendPendingCharts([{file:'parser-issue.pdf',sha256:'e'.repeat(64),parsed:{identities:[{track:pending.snapshot.track,date:pending.snapshot.date,race:Number(race.number)}],races:[],pending:[{race:Number(race.number),reason:'Fixture parser issue'}]}}]);
+  return pending.snapshot.date;
+ },comparisonBackup);
+ await dashboard.reload();
+ await dashboard.waitForFunction(()=>document.querySelector('[data-coverage]')?.textContent.includes('Fixture parser issue'));
+ const attentionText=await dashboard.locator('[data-coverage]').textContent();
+ assert.ok(attentionText.includes(attention));
+ assert.match(attentionText,/Retained chart; Fixture parser issue/);
+ assert.match(attentionText,/Awaiting PPs/);
+ const csvEvent=dashboard.waitForEvent('download');
+ await dashboard.locator('[data-coverage] button').evaluate(button=>{if(button.disabled)throw Error('Checklist unexpectedly empty');button.click();});
+ const csvDownload=await csvEvent;
+ const csv=await readFile(await csvDownload.path(),'utf8');
+ assert.match(csv,/"Track","Date","Race","Action","Retained chart files"/);
+ assert.match(csv,/Fixture parser issue/);
+ assert.match(csv,/parser-issue\.pdf/);
+ assert.match(csv,/Locate matching PP PDF/);
+ console.log('PASS: missing-files CSV includes parser failures and missing PP actions');
+
+ await dashboard.evaluate(async backup=>{await (await import('/historical-evidence-storage.js')).importEvidenceData(backup,{replace:true});},chartBackup);
+ console.log('PASS: inventory distinguishes retained parser failures and chart-only dates');
  const cleanChartContext=await browser.newContext();
  try{
   const cleanChartPage=await cleanChartContext.newPage();
@@ -201,6 +260,68 @@ try{
   assert.equal(restoredCharts.records.length,chartBackup.records.length);
  }finally{await cleanChartContext.close();}
  console.log('PASS: unmatched chart evidence restored into clean browser storage without duplicates');
+ const guarded=await dashboard.evaluate(async()=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const before=await storage.downloadEvidenceData();
+  const source=before.records.find(c=>Object.values(c.officials||{}).some(o=>o.verified&&Number(o.win2)>0));
+  if(!source)throw Error('Missing verified fixture');
+  const conflicting=structuredClone(source);
+  const official=Object.values(conflicting.officials).find(o=>o.verified&&Number(o.win2)>0);
+  official.win2=Number(official.win2)+2;
+  let rejected=false;
+  try{await storage.appendEvidence([conflicting],{rejectNewConflicts:true});}catch(e){rejected=/new conflict/.test(e.message);}
+  const after=await storage.downloadEvidenceData();
+  const repeat=await storage.appendEvidence([source],{rejectNewConflicts:true});
+  return {rejected,unchanged:JSON.stringify(before)===JSON.stringify(after),duplicate:repeat.records.length===before.records.length};
+ });
+ assert.deepEqual(guarded,{rejected:true,unchanged:true,duplicate:true});
+ console.log('PASS: guarded recovery rejects conflicting payouts atomically and deduplicates identical evidence');
+ const interned=await dashboard.evaluate(async()=>{
+  const {internPendingInputs}=await import('/historical-evidence-storage.js');
+  const a={card:{source_sha256:'same',horses:[{name:'A'}]}};
+  const b=structuredClone(a),c=structuredClone(a);c.card.horses[0].name='B';
+  const original=[{pendingInputs:[a]},{pendingInputs:[b,c]},{officials:{}}];
+  const packed=structuredClone(internPendingInputs(original));
+  return {equal:JSON.stringify(original)===JSON.stringify(packed),shared:packed[0].pendingInputs[0]===packed[1].pendingInputs[0],distinct:packed[0].pendingInputs[0]!==packed[1].pendingInputs[1]};
+ });
+ assert.deepEqual(interned,{equal:true,shared:true,distinct:true});
+ console.log('PASS: retained PP interning preserves content and shares only identical inputs');
+ const compact=await dashboard.evaluate(async()=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const before=await storage.downloadEvidenceData();
+  const packed=storage.compactEvidenceBackup(before);
+  const expanded=storage.expandEvidenceBackup(JSON.parse(JSON.stringify(packed)));
+  const canon=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+  const equal=canon(before)===canon(expanded);
+  const malformed=structuredClone(packed);
+  malformed.records[0].pendingInputRefs=[malformed.ppInputs.length];
+  let rejected=false;
+  try{await storage.importEvidenceData(malformed);}catch(e){rejected=/Invalid compact PP reference/.test(e.message);}
+  const unchanged=canon(before)===canon(await storage.downloadEvidenceData());
+  await storage.importEvidenceData(packed);
+  const merged=canon(before)===canon(await storage.downloadEvidenceData());
+  const input={card:{source_sha256:'same',payload:'x'.repeat(1000)}};
+  const sample={schema:before.schema,records:[{pendingInputs:[input]},{pendingInputs:[structuredClone(input)]}],pendingCharts:[]};
+  const small=storage.compactEvidenceBackup(sample);
+  return {equal,rejected,unchanged,merged,smaller:JSON.stringify(small).length<JSON.stringify(sample).length,roundtrip:canon(sample)===canon(storage.expandEvidenceBackup(small))};
+ });
+ assert.deepEqual(compact,{equal:true,rejected:true,unchanged:true,merged:true,smaller:true,roundtrip:true});
+ console.log('PASS: compact backup roundtrip, merge, invalid reference rejection and lossless size reduction');
+ const compactRestoreContext=await browser.newContext();
+ try{
+  const page=await compactRestoreContext.newPage();
+  await page.goto(base+'historical-comparison.html');
+  const restored=await page.evaluate(async backup=>{
+   const storage=await import('/historical-evidence-storage.js');
+   const packed=storage.compactEvidenceBackup(backup);
+   await storage.importEvidenceData(packed,{replace:true});
+   const actual=await storage.downloadEvidenceData();
+   const canon=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+   return canon(actual)===canon(backup);
+  },chartBackup);
+  assert.equal(restored,true);
+ }finally{await compactRestoreContext.close();}
+ console.log('PASS: compact complete restore in isolated browser preserves all evidence and charts');
  const atomic=await dashboard.evaluate(async backup=>{
   const storage=await import('/historical-evidence-storage.js');
   const before=await storage.downloadEvidenceData();
