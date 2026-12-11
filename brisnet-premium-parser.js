@@ -3,7 +3,7 @@ import {brisnetRaceSurface} from './brisnet-race-surface.js?v=20261120-drf-cover
 import {parseFtsEvidence} from './fts-research.js?v=20261118-fts-month';
 // Separate modern Premium Plus adapter. Brisnet figures never become Beyer/Timeform.
 import {reconstructPage,fingerprintPages} from './card-loader.js';
-import {brisnetDistance} from './brisnet-card-parser.js?v=20261031-distance316';
+import {brisnetDistance} from './brisnet-card-parser.js?v=20261211-distance58';
 import {premiumHistoryConditions} from './brisnet-premium-conditions.js';
 import {parseBrisnetWorkouts} from './brisnet-workouts.js';
 export const PREMIUM_PARSER_ID='BRISNET-PREMIUM-PLUS-positioned-v3';
