@@ -64,7 +64,35 @@ export async function migrateLegacyEvidence({explicit=false}={}){
  });}finally{d.close();}
 }
 export async function downloadEvidenceData(){return {...exportEvidence(await readEvidence()),pendingCharts:await readPendingCharts()};}
+// Optional compact transport; legacy backups remain the default.
+export function compactEvidenceBackup(backup){
+ const pool=[],keys=new Map();
+ const records=backup.records.map(record=>{
+  if(!record.pendingInputs)return record;
+  const {pendingInputs,...rest}=record;
+  return {...rest,pendingInputRefs:pendingInputs.map(input=>{
+   const key=JSON.stringify(input);
+   if(!keys.has(key)){keys.set(key,pool.length);pool.push(input);}
+   return keys.get(key);
+  })};
+ });
+ return {...backup,schema:'nyra-historical-archive-compact-v1',records,ppInputs:pool};
+}
+export function expandEvidenceBackup(backup){
+ if(backup?.schema!=='nyra-historical-archive-compact-v1')return backup;
+ if(!Array.isArray(backup.records)||!Array.isArray(backup.ppInputs))throw Error('Invalid compact backup');
+ const {ppInputs,...rest}=backup;
+ const records=backup.records.map(record=>{
+  if(Object.hasOwn(record,'pendingInputs'))throw Error('Ambiguous compact PP inputs');
+  if(!Object.hasOwn(record,'pendingInputRefs'))return record;
+  const {pendingInputRefs,...entry}=record;
+  if(!Array.isArray(pendingInputRefs)||!pendingInputRefs.length||pendingInputRefs.some(i=>!Number.isInteger(i)||i<0||i>=ppInputs.length))throw Error('Invalid compact PP reference');
+  return {...entry,pendingInputs:pendingInputRefs.map(i=>ppInputs[i])};
+ });
+ return {...rest,schema:'nyra-historical-archive-evidence-v1',records};
+}
 export async function importEvidenceData(backup,{replace=false}={}){
+ backup=expandEvidenceBackup(backup);
  const validated=restoreEvidence([],backup);
  const charts=mergePendingCharts([],backup.pendingCharts??[]);
  const d=await open();
