@@ -158,6 +158,31 @@ try{
  },comparisonBackup);
  assert.deepEqual(pendingCompletion,{before:3,withoutResults:3,withResults:4,reimported:4});
  console.log('PASS: pending PP evidence later reconciles without duplicate settlement');
+ const conflictRecovery=await dashboard.evaluate(async backup=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const {mergeEvidence,settleEvidence}=await import('/historical-archive-evidence.js');
+  const original=structuredClone(backup.records[0]);
+  const changed=structuredClone(original);
+  changed.officials[1].win2+=2;
+  const before=mergeEvidence([original],[]);
+  const duplicate=mergeEvidence([original],[structuredClone(original)]);
+  const conflict=mergeEvidence([original],[changed]);
+  const settled=settleEvidence(conflict.records);
+  const timeA=structuredClone(original),timeB=structuredClone(original);
+  timeA.officials[1].actualPostTime={verified:true,utc:'2025-01-01T18:00:00Z'};
+  timeB.officials[1].actualPostTime={verified:true,utc:'2025-01-01T18:01:00Z'};
+  const timing=mergeEvidence([timeA],[timeB]);
+  const clean=await storage.downloadEvidenceData();
+  try{
+   await storage.importEvidenceData({schema:clean.schema,records:conflict.records,pendingCharts:[]});
+   const saved=await storage.downloadEvidenceData();
+   const restored=mergeEvidence([],JSON.parse(JSON.stringify(saved)).records);
+   return {duplicate:duplicate.records.length===before.records.length,official:conflict.conflicts.some(c=>c.type==='OFFICIAL_RESULT'),timing:timing.conflicts.some(c=>c.type==='ACTUAL_POST_TIME'),quarantined:settled.quarantinedRaces,rows:settled.rows.length,retained:restored.conflicts.some(c=>c.type==='OFFICIAL_RESULT')};
+  }finally{await storage.importEvidenceData(clean,{replace:true});}
+ },comparisonBackup);
+ assert.deepEqual(conflictRecovery,{duplicate:true,official:true,timing:true,quarantined:1,rows:0,retained:true});
+ console.log('PASS: conflicting official evidence and verified times detected; disputed race excluded; conflict survives backup');
+
  const restoration=await dashboard.evaluate(async()=>{
   const storage=await import('/historical-evidence-storage.js');
   const {settleEvidence,restoreEvidence}=await import('/historical-archive-evidence.js');
