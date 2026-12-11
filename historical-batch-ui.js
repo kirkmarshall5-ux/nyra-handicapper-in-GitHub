@@ -5,6 +5,7 @@ import {reconcileBatchPair} from './historical-batch-reconcile.js?v=20261207-ada
 import {evaluateHistoricalBatch} from './historical-batch.js?v=20261207-adaptive';
 import {STRATEGIES} from './historical-results.js?v=20261207-adaptive';
 import {migrateLegacyEvidence,appendEvidence,downloadEvidenceData,readPendingCharts,appendPendingCharts,importEvidenceData} from './historical-evidence-storage.js';
+import {mergeEvidence} from './historical-archive-evidence.js';
 const readArchive=async()=> (await migrateLegacyEvidence()).records;
 const hash=async file=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))).map(b=>b.toString(16).padStart(2,'0')).join('');
 export function initHistoricalBatch(root,pdfPages){
@@ -152,7 +153,13 @@ export function initHistoricalBatch(root,pdfPages){
        const sourceKey=x=>JSON.stringify((x.snapshot.sources||[]).map(s=>[s.provider,s.sha256,s.parserVersion]).sort());
        const prior=stored.filter(x=>norm(x.snapshot.track)===norm(c.snapshot.track)&&x.snapshot.date===c.snapshot.date&&sourceKey(x)===sourceKey(c));
        const already=new Set(prior.flatMap(x=>Object.entries(x.officials||{}).filter(([,o])=>o.verified===true).map(([n])=>n)));
-       if(!Object.entries(c.officials||{}).some(([n,o])=>o.verified===true&&!already.has(n)))continue;
+       const newlyVerified=Object.entries(c.officials||{}).some(([n,o])=>o.verified===true&&!already.has(n));
+       const before=mergeEvidence(stored,[]),after=mergeEvidence(stored,[c]);
+       const existingConflicts=new Set(before.conflicts.map(x=>JSON.stringify(x)));
+       const newConflicts=after.conflicts.filter(x=>!existingConflicts.has(JSON.stringify(x)));
+       if(newConflicts.length)issues.push({identity:pair.identity,reason:'Recovery conflicts with stored evidence; manual review required',conflicts:newConflicts});
+       if(!newlyVerified&&!newConflicts.length)continue;
+       if(after.records.length===before.records.length)continue;
       }
       cards.push(c);
      }}catch(e){issues.push({identity:pair.identity,reason:e.message});}}
