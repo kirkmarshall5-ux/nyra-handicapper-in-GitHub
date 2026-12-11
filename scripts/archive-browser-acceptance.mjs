@@ -209,6 +209,16 @@ try{
  assert.ok(attentionText.includes(attention));
  assert.match(attentionText,/Retained chart; Fixture parser issue/);
  assert.match(attentionText,/Awaiting PPs/);
+ const csvEvent=dashboard.waitForEvent('download');
+ await dashboard.getByRole('button',{name:'Download missing-files checklist (CSV)'}).evaluate(button=>button.click());
+ const csvDownload=await csvEvent;
+ const csv=await readFile(await csvDownload.path(),'utf8');
+ assert.match(csv,/"Track","Date","Race","Action","Retained chart files"/);
+ assert.match(csv,/Fixture parser issue/);
+ assert.match(csv,/parser-issue\.pdf/);
+ assert.match(csv,/Locate matching PP PDF/);
+ console.log('PASS: missing-files CSV includes parser failures and missing PP actions');
+
  await dashboard.evaluate(async backup=>{await (await import('/historical-evidence-storage.js')).importEvidenceData(backup,{replace:true});},chartBackup);
  console.log('PASS: inventory distinguishes retained parser failures and chart-only dates');
  const cleanChartContext=await browser.newContext();
