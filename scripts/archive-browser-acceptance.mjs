@@ -290,6 +290,20 @@ try{
  await dashboard.waitForFunction(()=>document.querySelector('.historical-batch-actions [data-status]').textContent.includes('Batch saved successfully'));
  assert.match(await savePanel.locator('[data-status]').textContent(),/No new evidence records/);
  console.log('PASS: reopened duplicate batch displays explicit successful save and zero additions');
+ const failureFixture=structuredClone(batchFixture);
+ const verifiedSource=await dashboard.evaluate(async()=> (await (await import('/historical-evidence-storage.js')).downloadEvidenceData()).records.find(c=>Object.values(c.officials||{}).some(o=>o.verified&&Number(o.win2)>0)));
+ const badSource=structuredClone(verifiedSource);
+ const badOfficial=Object.values(badSource.officials).find(o=>o.verified&&Number(o.win2)>0);
+ badOfficial.win2=Number(badOfficial.win2)+2;
+ failureFixture.cards=[badSource];
+ const beforeFailedSave=await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData());
+ await savePanel.locator('[data-open]').setInputFiles({name:'conflict.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(failureFixture))});
+ await dashboard.waitForFunction(()=>document.querySelector('.historical-batch-actions [data-status]').textContent.includes('Batch reopened and recalculated'));
+ await savePanel.locator('[data-append]').evaluate(button=>button.click());
+ await dashboard.waitForFunction(()=>document.querySelector('.historical-batch-actions [data-status]').textContent.includes('Database save could not be confirmed'));
+ assert.deepEqual(await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData()),beforeFailedSave);
+ console.log('PASS: rejected conflicting batch displays save failure and preserves archive');
+
 
  const interned=await dashboard.evaluate(async()=>{
   const {internPendingInputs}=await import('/historical-evidence-storage.js');
