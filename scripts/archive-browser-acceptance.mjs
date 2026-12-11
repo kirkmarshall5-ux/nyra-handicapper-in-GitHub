@@ -307,6 +307,21 @@ try{
  });
  assert.deepEqual(compact,{equal:true,rejected:true,unchanged:true,merged:true,smaller:true,roundtrip:true});
  console.log('PASS: compact backup roundtrip, merge, invalid reference rejection and lossless size reduction');
+ const compactRestoreContext=await browser.newContext();
+ try{
+  const page=await compactRestoreContext.newPage();
+  await page.goto(base+'historical-comparison.html');
+  const restored=await page.evaluate(async backup=>{
+   const storage=await import('/historical-evidence-storage.js');
+   const packed=storage.compactEvidenceBackup(backup);
+   await storage.importEvidenceData(packed,{replace:true});
+   const actual=await storage.downloadEvidenceData();
+   const canon=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+   return canon(actual)===canon(backup);
+  },chartBackup);
+  assert.equal(restored,true);
+ }finally{await compactRestoreContext.close();}
+ console.log('PASS: compact complete restore in isolated browser preserves all evidence and charts');
  const atomic=await dashboard.evaluate(async backup=>{
   const storage=await import('/historical-evidence-storage.js');
   const before=await storage.downloadEvidenceData();
