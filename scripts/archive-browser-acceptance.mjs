@@ -286,6 +286,27 @@ try{
  });
  assert.deepEqual(interned,{equal:true,shared:true,distinct:true});
  console.log('PASS: retained PP interning preserves content and shares only identical inputs');
+ const compact=await dashboard.evaluate(async()=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const before=await storage.downloadEvidenceData();
+  const packed=storage.compactEvidenceBackup(before);
+  const expanded=storage.expandEvidenceBackup(JSON.parse(JSON.stringify(packed)));
+  const canon=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+  const equal=canon(before)===canon(expanded);
+  const malformed=structuredClone(packed);
+  malformed.records[0].pendingInputRefs=[malformed.ppInputs.length];
+  let rejected=false;
+  try{await storage.importEvidenceData(malformed);}catch(e){rejected=/Invalid compact PP reference/.test(e.message);}
+  const unchanged=canon(before)===canon(await storage.downloadEvidenceData());
+  await storage.importEvidenceData(packed);
+  const merged=canon(before)===canon(await storage.downloadEvidenceData());
+  const input={card:{source_sha256:'same',payload:'x'.repeat(1000)}};
+  const sample={schema:before.schema,records:[{pendingInputs:[input]},{pendingInputs:[structuredClone(input)]}],pendingCharts:[]};
+  const small=storage.compactEvidenceBackup(sample);
+  return {equal,rejected,unchanged,merged,smaller:JSON.stringify(small).length<JSON.stringify(sample).length,roundtrip:canon(sample)===canon(storage.expandEvidenceBackup(small))};
+ });
+ assert.deepEqual(compact,{equal:true,rejected:true,unchanged:true,merged:true,smaller:true,roundtrip:true});
+ console.log('PASS: compact backup roundtrip, merge, invalid reference rejection and lossless size reduction');
  const atomic=await dashboard.evaluate(async backup=>{
   const storage=await import('/historical-evidence-storage.js');
   const before=await storage.downloadEvidenceData();
