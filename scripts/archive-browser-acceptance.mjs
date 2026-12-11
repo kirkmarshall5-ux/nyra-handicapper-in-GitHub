@@ -276,6 +276,16 @@ try{
  });
  assert.deepEqual(guarded,{rejected:true,unchanged:true,duplicate:true});
  console.log('PASS: guarded recovery rejects conflicting payouts atomically and deduplicates identical evidence');
+ const interned=await dashboard.evaluate(async()=>{
+  const {internPendingInputs}=await import('/historical-evidence-storage.js');
+  const a={card:{source_sha256:'same',horses:[{name:'A'}]}};
+  const b=structuredClone(a),c=structuredClone(a);c.card.horses[0].name='B';
+  const original=[{pendingInputs:[a]},{pendingInputs:[b,c]},{officials:{}}];
+  const packed=structuredClone(internPendingInputs(original));
+  return {equal:JSON.stringify(original)===JSON.stringify(packed),shared:packed[0].pendingInputs[0]===packed[1].pendingInputs[0],distinct:packed[0].pendingInputs[0]!==packed[1].pendingInputs[1]};
+ });
+ assert.deepEqual(interned,{equal:true,shared:true,distinct:true});
+ console.log('PASS: retained PP interning preserves content and shares only identical inputs');
  const atomic=await dashboard.evaluate(async backup=>{
   const storage=await import('/historical-evidence-storage.js');
   const before=await storage.downloadEvidenceData();
