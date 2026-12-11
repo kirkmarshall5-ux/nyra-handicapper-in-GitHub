@@ -272,9 +272,9 @@ try{
   try{await storage.appendEvidence([conflicting],{rejectNewConflicts:true});}catch(e){rejected=/new conflict/.test(e.message);}
   const after=await storage.downloadEvidenceData();
   const repeat=await storage.appendEvidence([source],{rejectNewConflicts:true});
-  return {rejected,unchanged:JSON.stringify(before)===JSON.stringify(after),duplicate:repeat.records.length===before.records.length};
+  return {rejected,unchanged:JSON.stringify(before)===JSON.stringify(after),duplicate:repeat.records.length===before.records.length,previousCount:repeat.previousRecordCount===before.records.length};
  });
- assert.deepEqual(guarded,{rejected:true,unchanged:true,duplicate:true});
+ assert.deepEqual(guarded,{rejected:true,unchanged:true,duplicate:true,previousCount:true});
  console.log('PASS: guarded recovery rejects conflicting payouts atomically and deduplicates identical evidence');
  const interned=await dashboard.evaluate(async()=>{
   const {internPendingInputs}=await import('/historical-evidence-storage.js');
