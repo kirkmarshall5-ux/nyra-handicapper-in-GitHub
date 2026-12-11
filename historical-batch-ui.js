@@ -32,6 +32,24 @@ export function initHistoricalBatch(root,pdfPages){
   const details=add('details','');add('summary','Stored race dates ('+unique.length+' race days)',details);
   for(const d of unique)add('div',d.date+' · '+d.track+' · '+d.races.size+' races · '+(d.races.size-d.official.size)+' pending',details);
   const norm=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const retainedByDay=new Map();
+  for(const chart of coverageCharts)for(const id of chart.parsed.identities||[]){
+   const key=norm(id.track)+'|'+id.date;
+   if(!retainedByDay.has(key))retainedByDay.set(key,[]);
+   retainedByDay.get(key).push({chart,id});
+  }
+  const pendingDays=unique.filter(d=>d.races.size>d.official.size);
+  const needs=add('details','');add('summary','Results needing attention ('+pendingDays.length+' race days)',needs);
+  for(const d of pendingDays){
+   const retained=retainedByDay.get(norm(d.track)+'|'+d.date)||[];
+   const line=add('div',d.date+' · '+d.track,needs);
+   for(const n of [...d.races].filter(n=>!d.official.has(n)).sort((a,b)=>a-b)){
+    const matches=retained.filter(x=>Number(x.id.race)===n);
+    const reasons=[...new Set(matches.flatMap(x=>(x.chart.parsed.pending||[]).filter(p=>Number(p.race)===n).map(p=>p.reason)))];
+    const readable=matches.some(x=>(x.chart.parsed.races||[]).some(p=>Number(p.race)===n&&p.verified));
+    add('div','Race '+n+' · '+(readable?'Retained official result; reconciliation needed':matches.length?'Retained chart; '+(reasons.join('; ')||'official result unavailable'):retained.length?'Retained chart does not cover this race':'No retained chart; locate Equibase PDF'),line);
+   }
+  }
   const missing=new Map();
   for(const chart of coverageCharts){const id=chart.parsed.identities[0];if(!id||(track&&norm(track)!==norm(id.track))||coverageCards.some(c=>norm(c.snapshot.track)===norm(id.track)&&c.snapshot.date===id.date))continue;missing.set(norm(id.track)+'|'+id.date,id);}
   const awaiting=add('details','');add('summary','Awaiting PPs ('+missing.size+' race days)',awaiting);
