@@ -18,12 +18,12 @@ export async function readEvidence(){
   q.onsuccess=()=>resolve(q.result||[]);q.onerror=()=>reject(q.error);
  });}finally{d.close();}
 }
-export async function appendEvidence(incoming){
+export async function appendEvidence(incoming,{rejectNewConflicts=false}={}){
  const d=await open();
  try{return await new Promise((resolve,reject)=>{
   const t=d.transaction('evidence','readwrite'),s=t.objectStore('evidence'),q=s.get('records');
   let result,error,changed=false;
-  q.onsuccess=()=>{try{const existing=q.result||[];result=mergeEvidence(existing,incoming);changed=JSON.stringify(existing)!==JSON.stringify(result.records);if(changed)s.put(result.records,'records');}catch(e){error=e;t.abort();}};
+  q.onsuccess=()=>{try{const existing=q.result||[];result=mergeEvidence(existing,incoming);if(rejectNewConflicts){const prior=new Set(mergeEvidence(existing,[]).conflicts.map(x=>JSON.stringify(x)));if(result.conflicts.some(x=>!prior.has(JSON.stringify(x))))throw Error('Recovery would introduce a new conflict; no records saved');}changed=JSON.stringify(existing)!==JSON.stringify(result.records);if(changed)s.put(result.records,'records');}catch(e){error=e;t.abort();}};
   t.oncomplete=()=>{resolve(result);if(changed&&typeof window!=='undefined')window.dispatchEvent(new Event('historical-evidence-changed'));};
   t.onabort=()=>reject(error||t.error||Error('Evidence transaction aborted'));
   t.onerror=()=>reject(t.error||Error('Evidence transaction failed'));
