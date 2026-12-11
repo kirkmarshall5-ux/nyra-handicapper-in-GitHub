@@ -147,7 +147,15 @@ export function initHistoricalBatch(root,pdfPages){
      if(unique.size!==1){if(!unique.size){if(!recover){await appendPendingCharts(group);await refreshArchive();}issues.push({file:chart.file,reason:'Chart retained; awaiting matching PP'});}else issues.push({file:chart.file,reason:'Multiple pending PP source sets; manual review required'});continue;}
      const paired=pairHistoricalCards([...unique.values()][0],group,{allowPending:true});
      issues.push(...paired.issues);
-     for(const pair of paired.pairs){try{const c=reconcileBatchPair(pair,el('strategy').value);issues.push(...c.issues);if(c.snapshot&&(!recover||Object.values(c.officials||{}).some(o=>o.verified)))cards.push(c);}catch(e){issues.push({identity:pair.identity,reason:e.message});}}
+     for(const pair of paired.pairs){try{const c=reconcileBatchPair(pair,el('strategy').value);issues.push(...c.issues);if(c.snapshot){
+      if(recover){
+       const sourceKey=x=>JSON.stringify((x.snapshot.sources||[]).map(s=>[s.provider,s.sha256,s.parserVersion]).sort());
+       const prior=stored.filter(x=>norm(x.snapshot.track)===norm(c.snapshot.track)&&x.snapshot.date===c.snapshot.date&&sourceKey(x)===sourceKey(c));
+       const already=new Set(prior.flatMap(x=>Object.entries(x.officials||{}).filter(([,o])=>o.verified===true).map(([n])=>n)));
+       if(!Object.entries(c.officials||{}).some(([n,o])=>o.verified===true&&!already.has(n)))continue;
+      }
+      cards.push(c);
+     }}catch(e){issues.push({identity:pair.identity,reason:e.message});}}
     }
     if(!ppFiles.length){render();status(cards.length+' cards reconciled from retained PPs; '+issues.length+' issues. Review before selecting Add current batch to database.');return;}
     for(let i=charts.length-1;i>=0;i--){const ids=charts[i].parsed.identities||[];if(ids.length&&!pps.some(p=>ids.some(id=>norm(p.card.track)===norm(id.track)&&p.card.date===id.date)))charts.splice(i,1);}
