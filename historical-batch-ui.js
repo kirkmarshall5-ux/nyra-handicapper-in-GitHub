@@ -78,8 +78,8 @@ export function initHistoricalBatch(root,pdfPages){
  window.addEventListener('pageshow',refreshVisible);
  window.addEventListener('focus',refreshVisible);
  document.addEventListener('visibilitychange',refreshVisible);
- async function archiveAdd(incoming){++inventoryEpoch;await migrateLegacyEvidence();const r=await appendEvidence(incoming);coverageCharts=await readPendingCharts();setCoverage(r.records);archiveStatus(r.records.length+' evidence records stored; '+r.conflicts.length+' conflicts retained without overwrite.');}
- el('append').onclick=async()=>{if(busy||!cards.length)return;lock(true);try{await archiveAdd(cards);}catch(e){archiveStatus(e.message);}finally{lock(false);}};
+ async function archiveAdd(incoming,{rejectNewConflicts=false}={}){++inventoryEpoch;await migrateLegacyEvidence();const r=await appendEvidence(incoming,{rejectNewConflicts});coverageCharts=await readPendingCharts();setCoverage(r.records);archiveStatus(r.records.length+' evidence records stored; '+r.conflicts.length+' conflicts retained without overwrite.');}
+ el('append').onclick=async()=>{if(busy||!cards.length)return;lock(true);try{await archiveAdd(cards,{rejectNewConflicts:recoveryPreview});}catch(e){archiveStatus(e.message);}finally{lock(false);}};
  el('archive-import').onchange=async()=>{if(busy)return;lock(true);try{const incoming=[];for(const f of el('archive-import').files){const v=JSON.parse(await f.text());if(['nyra-historical-batch-v1','nyra-historical-archive-v1'].includes(v.schema)&&Array.isArray(v.cards))incoming.push(...v.cards);else if(v.schema==='nyra-historical-archive-evidence-v1'&&Array.isArray(v.records)){await importEvidenceData(v);}else if(v.snapshot&&v.officials)incoming.push({snapshot:v.snapshot,officials:v.officials,...(v.pendingInputs?{pendingInputs:v.pendingInputs}:{})});else throw Error('Unsupported historical backup: '+f.name);}await archiveAdd(incoming);}catch(e){archiveStatus(e.message);}finally{el('archive-import').value='';lock(false);}};
  el('archive-export').onclick=async()=>{if(busy)return;lock(true);try{await migrateLegacyEvidence();const a=await downloadEvidenceData(),url=URL.createObjectURL(new Blob([JSON.stringify(a,null,2)],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download='Historical_Archive_'+new Date().toISOString().slice(0,10)+'.json';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){archiveStatus(e.message);}finally{lock(false);}};
  el('archive-open').onclick=async()=>{if(busy)return;lock(true);try{await migrateLegacyEvidence();location.href='./historical-comparison.html';}catch(e){archiveStatus(e.message);lock(false);}};
@@ -119,10 +119,11 @@ export function initHistoricalBatch(root,pdfPages){
   el('save').disabled=!result;
  }
  function lock(value){busy=value;for(const k of ['pp','chart','strategy','run','recover','open','append','archive-import','archive-export','archive-open'])el(k).disabled=value;el('save').disabled=value||!result;}
+ let recoveryPreview=false;
  async function runBatch(recover=false){
   if(busy)return;const ppFiles=recover?[]:[...el('pp').files],chartFiles=recover?[]:[...el('chart').files];
   if(!recover&&!ppFiles.length&&!chartFiles.length){status('Select PP files, Equibase charts, or both.');return;}
-  lock(true);cards=[];issues=[];result=null;el('report').replaceChildren();
+  lock(true);recoveryPreview=recover;cards=[];issues=[];result=null;el('report').replaceChildren();
   try{
    const pps=[],charts=[];
    for(const file of ppFiles){try{status('Reading PP '+file.name);const card=parsePPCard(await pdfPages(file,s=>status(file.name+': '+s)),{sourceName:file.name});card.source_sha256=await hash(file);pps.push({file:file.name,card});}catch(e){issues.push({file:file.name,reason:e.message});}}
@@ -176,5 +177,5 @@ export function initHistoricalBatch(root,pdfPages){
  el('recover').onclick=()=>runBatch(true);
  el('strategy').onchange=()=>{if(!busy)render();};
  el('save').onclick=()=>{if(!result||busy)return;const url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='Historical_Batch_'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};
- el('open').onchange=async()=>{const file=el('open').files[0];if(!file||busy)return;lock(true);try{const v=JSON.parse(await file.text());if(v.schema!=='nyra-historical-batch-v1')throw Error('Invalid batch backup');evaluateHistoricalBatch(v.cards,v.strategyId);cards=v.cards;issues=Array.isArray(v.importIssues)?v.importIssues:[];el('strategy').value=v.strategyId;render();status('Batch reopened and recalculated.');}catch(e){status(e.message);}finally{el('open').value='';lock(false);}};
+ el('open').onchange=async()=>{recoveryPreview=false;const file=el('open').files[0];if(!file||busy)return;lock(true);try{const v=JSON.parse(await file.text());if(v.schema!=='nyra-historical-batch-v1')throw Error('Invalid batch backup');evaluateHistoricalBatch(v.cards,v.strategyId);cards=v.cards;issues=Array.isArray(v.importIssues)?v.importIssues:[];el('strategy').value=v.strategyId;render();status('Batch reopened and recalculated.');}catch(e){status(e.message);}finally{el('open').value='';lock(false);}};
 }
