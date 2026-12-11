@@ -7,7 +7,8 @@ const timingRank=t=>Number.isFinite(Date.parse(t?.utc))?(t.verified===true?2:t.i
 // Normalize only explicitly recognized distance units; preserve unknown notation.
 export function distanceIdentity(value){
  const raw=String(value??'').trim().toUpperCase();
- const m=raw.match(/^(\d+(?:\.\d+)?)(?:\s+(\d+)\/(\d+))?\s*(M|F)$/);
+ const normalized=raw.replace(/\s*MILES?$/,'M').replace(/\s*FURLONGS?$/,'F').replace(/½/g,' 1/2').replace(/¼/g,' 1/4').replace(/¾/g,' 3/4').replace(/⅛/g,' 1/8').replace(/⅜/g,' 3/8').replace(/⅝/g,' 5/8').replace(/⅞/g,' 7/8');
+ const m=normalized.match(/^(\d+(?:\.\d+)?)(?:\s+(\d+)\/(\d+))?\s*(M|F)$/);
  if(!m)return 'raw:'+raw;
  const denominator=m[3]?Number(m[3]):1;
  if(!denominator)return 'raw:'+raw;
