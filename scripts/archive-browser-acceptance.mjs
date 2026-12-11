@@ -216,7 +216,7 @@ try{
  await dashboard.waitForFunction(()=>document.querySelector('[data-status]')?.textContent.includes('0 cards reconciled from retained PPs'));
  assert.match(await dashboard.locator('div[data-report]').textContent(),/awaiting matching PP/);
  assert.equal(await dashboard.locator('[data-append]').isDisabled(),true);
- assert.match(await dashboard.locator('[data-run]').textContent(),/Process selected files/);
+ assert.match(await dashboard.locator('.historical-batch-actions [data-run]').textContent(),/Process selected files/);
  assert.match(await dashboard.locator('[data-append]').textContent(),/Save batch to database/);
  assert.ok(await dashboard.locator('div[data-report] details summary').count()>0);
  console.log('PASS: empty recovery disables save and presents collapsible diagnostics with clear action labels');
