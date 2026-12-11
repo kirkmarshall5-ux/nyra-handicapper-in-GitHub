@@ -281,6 +281,16 @@ try{
  });
  assert.deepEqual(guarded,{rejected:true,unchanged:true,duplicate:true,previousCount:true});
  console.log('PASS: guarded recovery rejects conflicting payouts atomically and deduplicates identical evidence');
+ const savePanel=dashboard.locator('.historical-batch-actions');
+ const batchFixture={schema:'nyra-historical-batch-v1',strategyId:await savePanel.locator('[data-strategy]').inputValue(),cards:[chartBackup.records[0]],importIssues:[]};
+ await savePanel.locator('[data-open]').setInputFiles({name:'batch.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(batchFixture))});
+ await dashboard.waitForFunction(()=>document.querySelector('.historical-batch-actions [data-status]').textContent.includes('Batch reopened and recalculated'));
+ assert.equal(await savePanel.locator('[data-append]').isDisabled(),false);
+ await savePanel.locator('[data-append]').evaluate(button=>button.click());
+ await dashboard.waitForFunction(()=>document.querySelector('.historical-batch-actions [data-status]').textContent.includes('Batch saved successfully'));
+ assert.match(await savePanel.locator('[data-status]').textContent(),/No new evidence records/);
+ console.log('PASS: reopened duplicate batch displays explicit successful save and zero additions');
+
  const interned=await dashboard.evaluate(async()=>{
   const {internPendingInputs}=await import('/historical-evidence-storage.js');
   const a={card:{source_sha256:'same',horses:[{name:'A'}]}};
