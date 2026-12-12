@@ -136,7 +136,7 @@ export function initHistoricalBatch(root,pdfPages){
   try{
    const pps=[],charts=[];
    for(const file of ppFiles){try{status('Reading PP '+file.name);const card=parsePPCard(await pdfPages(file,s=>status(file.name+': '+s)),{sourceName:file.name});card.source_sha256=await hash(file);pps.push({file:file.name,card});}catch(e){issues.push({file:file.name,reason:e.message});}}
-   for(const file of chartFiles){try{status('Reading chart '+file.name);const pages=await pdfPages(file,s=>status(file.name+': '+s));let parsed;try{parsed=parseEquibaseResults(pages,{sourceRef:file.name});}catch(error){if(/No readable Equibase race headings/i.test(error.message)){let isPP=false;try{const candidate=parsePPCard(pages,{sourceName:file.name});isPP=!!candidate?.races?.length;}catch{}if(isPP)throw Error('This file is a past performance PDF. Select it under PP files, not Equibase charts.');}throw error;}charts.push({file:file.name,parsed,sha256:await hash(file)});}catch(e){issues.push({file:file.name,reason:e.message});}}
+   for(const file of chartFiles){try{status('Reading chart '+file.name);const pages=await pdfPages(file,s=>status(file.name+': '+s));let parsed;try{parsed=parseEquibaseResults(pages,{sourceRef:file.name});}catch(error){if(/No readable Equibase race headings/i.test(error.message)){let isPP=false;try{const candidate=parsePPCard(pages,{sourceName:file.name});isPP=Object.keys(candidate?.races||{}).length>0;}catch{}if(isPP)throw Error('This file is a past performance PDF. Select it under PP files, not Equibase charts.');}throw error;}charts.push({file:file.name,parsed,sha256:await hash(file)});}catch(e){issues.push({file:file.name,reason:e.message});}}
    const retained=await readPendingCharts();
    if(recover)charts.push(...retained);
    const normCard=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -174,7 +174,7 @@ export function initHistoricalBatch(root,pdfPages){
       cards.push(c);
      }}catch(e){issues.push({identity:pair.identity,reason:e.message});}}
     }
-    if(!ppFiles.length){render();status(cards.length+' cards reconciled from retained PPs; '+issues.length+' issues. Review before selecting Add current batch to database.');return;}
+    if(!ppFiles.length){render();status(cards.length+' cards reconciled from retained PPs; '+issues.length+' issues. '+(cards.length?'Review before selecting 3. Save batch to database.':'No batch to save; review diagnostics below.'));return;}
     for(let i=charts.length-1;i>=0;i--){const ids=charts[i].parsed.identities||[];if(ids.length&&!pps.some(p=>ids.some(id=>norm(p.card.track)===norm(id.track)&&p.card.date===id.date)))charts.splice(i,1);}
    }
    const paired=pairHistoricalCards(pps,charts,{allowPending:true});issues.push(...paired.issues);
