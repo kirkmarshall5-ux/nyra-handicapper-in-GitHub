@@ -439,6 +439,19 @@ window.addEventListener('historical-evidence-changed',async()=>{
 });
 window.addEventListener('pageshow',refreshRaceArchive);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshRaceArchive();});
+// Cache only derived historical aggregates, never current race rankings.
+let historyPerformanceSource=null;
+const historyPerformanceCache=new Map();
+function cachedArchivePerformance(cards,options){
+ if(cards!==historicalArchiveCards)return archivePerformance(cards,options);
+ if(historyPerformanceSource!==cards){historyPerformanceSource=cards;historyPerformanceCache.clear();}
+ const key=JSON.stringify(options);
+ if(historyPerformanceCache.has(key))return historyPerformanceCache.get(key);
+ const value=archivePerformance(cards,options);
+ if(historyPerformanceCache.size>=512)historyPerformanceCache.clear();
+ historyPerformanceCache.set(key,value);
+ return value;
+}
 function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCards,periodOverride=null){
  const host=target.querySelector('.dashboard-readiness');if(!host)return;
  const models=dashboardModels(d),date=d.race.date,track=d.race.track;
@@ -472,7 +485,7 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
   if(heading&&angles[m.id]){heading.textContent=displayNames[m.id]||m.label;const angle=document.createElement('small');angle.className='model-angle';angle.textContent=angles[m.id];heading.append(angle);}
   const section=add(box,'div','');section.className='historical-performance';
   if(historicalArchiveError||periodError||!cutoff||!track||d.demonstration){add(section,'small',historicalArchiveError||periodError||'No history');continue;}
-  const lifetime=archivePerformance(archiveCards,{track,model:m.id,version:m.model_id,surface:d.race.surface,distance,to:cutoff}).all.win;
+  const lifetime=cachedArchivePerformance(archiveCards,{track,model:m.id,version:m.model_id,surface:d.race.surface,distance,to:cutoff}).all.win;
   if(heading&&lifetime.races){
    const overall=document.createElement('span');overall.className='model-overall-win';
    overall.style.cssText='float:right;margin-left:8px;font-size:12px;white-space:nowrap;color:#f5cb72';
@@ -483,13 +496,13 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
    heading.style.paddingRight='48px';
    box.append(overall);
   }
-  const p=archivePerformance(archiveCards,{track,model:m.id,version:m.model_id,surface:d.race.surface,distance,from,to});
+  const p=cachedArchivePerformance(archiveCards,{track,model:m.id,version:m.model_id,surface:d.race.surface,distance,from,to});
   if(['brisResearch','brisAdaptive','brisContender','brisTapeta','brisTapetaNative','drfV44c','primePower','morningLine'].includes(m.id)&&m.available&&m.rankings?.length===d.field?.length&&new Set(m.rankings.map(h=>String(h.n))).size===d.field.length&&m.rankings.every(h=>d.field.some(f=>String(f.n)===String(h.n)))&&p.matched.win.races)winCandidates.push({m,stats:p.matched});
   const scopes=[['period',track+' · Selected period',p.all]];
   if(/synth|tapeta|all.weather/i.test(d.race.surface)){
    const band=Number(distance)<8?'Sprint':'Route';
    for(const s of ['Turf','Dirt']){
-    const other=archivePerformance(archiveCards,{track,model:m.id,version:m.model_id,surface:s,distance,from,to});
+    const other=cachedArchivePerformance(archiveCards,{track,model:m.id,version:m.model_id,surface:s,distance,from,to});
     scopes.push([s.toLowerCase(),s+' · '+band,other.matched]);
    }
   }
