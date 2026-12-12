@@ -502,9 +502,9 @@ try{
  const races=Array.from({length:9},(_,j)=>({race:{track:'Capacity Test',date,number:j+1,surface:'Dirt',distance:'6F'},field,models:['brisResearch','brisContender','drfV44c','primePower','morningLine'].map(id=>({id,model_id:'test-v1',available:true,decision:'RATEABLE',rankings:field.map((h,k)=>({...h,rank:k+1,score:100-k}))}))}));
  return {snapshot:{schema:'nyra-historical-results-v1',kind:'RETROSPECTIVE',track:'Capacity Test',date,capturedAt:date+'T23:00:00Z',races},officials:{}};
  });
- await m.appendEvidence(cards);const b=await m.downloadEvidenceData();return {count:b.records.length,bytes:new TextEncoder().encode(JSON.stringify(b)).length};
+ const start=performance.now();const added=await m.appendEvidence(cards);const appendMs=performance.now()-start;const repeatStart=performance.now();const repeat=await m.appendEvidence(cards);const duplicateMs=performance.now()-repeatStart;const b=await m.downloadEvidenceData();return {count:b.records.length,previous:added.previousRecordCount,duplicateCount:repeat.records.length,appendMs,duplicateMs,bytes:new TextEncoder().encode(JSON.stringify(b)).length};
  });
- assert.equal(realistic.count,251);await q.reload();await q.waitForFunction(()=>document.querySelector('#inventory').children.length>0);
+ assert.equal(realistic.count,251);assert.equal(realistic.previous,1);assert.equal(realistic.duplicateCount,251);await q.reload();await q.waitForFunction(()=>document.querySelector('#inventory').children.length>0);
  const count=await q.evaluate(async()=> (await (await import('/historical-evidence-storage.js')).readEvidence()).length);assert.equal(count,251);
  console.log('PASS: realistic full-field browser storage',realistic);
  console.log('PASS: migration, reload, actual download, clean restore, duplicate import, malformed import, restored record equality');
