@@ -303,6 +303,27 @@ try{
  await dashboard.waitForFunction(()=>document.querySelector('.historical-batch-actions [data-status]').textContent.includes('Database save could not be confirmed'));
  assert.deepEqual(await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData()),beforeFailedSave);
  console.log('PASS: rejected conflicting batch displays save failure and preserves archive');
+ await savePanel.locator('[data-open]').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{broken')});
+ await dashboard.waitForFunction(()=>document.querySelector('.historical-batch-actions [data-status]').textContent.includes('Batch could not be reopened'));
+ assert.equal(await savePanel.locator('[data-append]').isDisabled(),true);
+ assert.equal(await savePanel.locator('[data-save]').isDisabled(),true);
+ assert.equal(await savePanel.locator('[data-report]').textContent(),'');
+ assert.deepEqual(await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData()),beforeFailedSave);
+ const fresh=structuredClone(batchFixture);
+ const freshCard=fresh.cards[0],freshDate='2024-11-17';
+ freshCard.snapshot.date=freshDate;
+ for(const race of freshCard.snapshot.races)race.race.date=freshDate;
+ for(const official of Object.values(freshCard.officials||{}))official.date=freshDate;
+ await savePanel.locator('[data-open]').setInputFiles({name:'fresh.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fresh))});
+ await dashboard.waitForFunction(()=>document.querySelector('.historical-batch-actions [data-status]').textContent.includes('Batch reopened and recalculated'));
+ await savePanel.locator('[data-append]').evaluate(button=>button.click());
+ await dashboard.waitForFunction(()=>document.querySelector('.historical-batch-actions [data-status]').textContent.includes('Batch saved successfully'));
+ assert.match(await savePanel.locator('[data-status]').textContent(),/\(1 added\)/);
+ const afterRetry=await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData());
+ assert.equal(afterRetry.records.length,beforeFailedSave.records.length+1);
+ await dashboard.evaluate(async backup=>{await (await import('/historical-evidence-storage.js')).importEvidenceData(backup,{replace:true});},beforeFailedSave);
+ console.log('PASS: invalid reopen clears stale batch; subsequent valid batch saves exactly one new record');
+
 
 
  const interned=await dashboard.evaluate(async()=>{
