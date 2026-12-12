@@ -215,6 +215,11 @@ try{
  await dashboard.locator('[data-recover]').evaluate(button=>button.click());
  await dashboard.waitForFunction(()=>document.querySelector('[data-status]')?.textContent.includes('0 cards reconciled from retained PPs'));
  assert.match(await dashboard.locator('div[data-report]').textContent(),/awaiting matching PP/);
+ assert.equal(await dashboard.locator('[data-append]').isDisabled(),true);
+ assert.match(await dashboard.locator('.historical-batch-actions [data-run]').textContent(),/Process selected files/);
+ assert.match(await dashboard.locator('[data-append]').textContent(),/Save batch to database/);
+ assert.ok(await dashboard.locator('div[data-report] details summary').count()>0);
+ console.log('PASS: empty recovery disables save and presents collapsible diagnostics with clear action labels');
  assert.deepEqual(await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData()),chartBackup);
  console.log('PASS: retained chart preview requires no file selection and leaves unmatched evidence unchanged');
  const attention=await dashboard.evaluate(async backup=>{
@@ -272,10 +277,55 @@ try{
   try{await storage.appendEvidence([conflicting],{rejectNewConflicts:true});}catch(e){rejected=/new conflict/.test(e.message);}
   const after=await storage.downloadEvidenceData();
   const repeat=await storage.appendEvidence([source],{rejectNewConflicts:true});
-  return {rejected,unchanged:JSON.stringify(before)===JSON.stringify(after),duplicate:repeat.records.length===before.records.length};
+  return {rejected,unchanged:JSON.stringify(before)===JSON.stringify(after),duplicate:repeat.records.length===before.records.length,previousCount:repeat.previousRecordCount===before.records.length};
  });
- assert.deepEqual(guarded,{rejected:true,unchanged:true,duplicate:true});
+ assert.deepEqual(guarded,{rejected:true,unchanged:true,duplicate:true,previousCount:true});
  console.log('PASS: guarded recovery rejects conflicting payouts atomically and deduplicates identical evidence');
+ const savePanel=dashboard.locator('.historical-batch-actions');
+ const batchFixture={schema:'nyra-historical-batch-v1',strategyId:await savePanel.locator('[data-strategy]').inputValue(),cards:[chartBackup.records[0]],importIssues:[]};
+ await savePanel.locator('[data-open]').setInputFiles({name:'batch.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(batchFixture))});
+ await dashboard.waitForFunction(()=>document.querySelector('.historical-batch-actions [data-status]').textContent.includes('Batch reopened and recalculated'));
+ assert.equal(await savePanel.locator('[data-append]').isDisabled(),false);
+ await savePanel.locator('[data-append]').evaluate(button=>button.click());
+ await dashboard.waitForFunction(()=>document.querySelector('.historical-batch-actions [data-status]').textContent.includes('Batch saved successfully'));
+ assert.match(await savePanel.locator('[data-status]').textContent(),/No new evidence records/);
+ console.log('PASS: reopened duplicate batch displays explicit successful save and zero additions');
+ const failureFixture=structuredClone(batchFixture);
+ const verifiedSource=await dashboard.evaluate(async()=> (await (await import('/historical-evidence-storage.js')).downloadEvidenceData()).records.find(c=>Object.values(c.officials||{}).some(o=>o.verified&&Number(o.win2)>0)));
+ const badSource=structuredClone(verifiedSource);
+ const badOfficial=Object.values(badSource.officials).find(o=>o.verified&&Number(o.win2)>0);
+ badOfficial.win2=Number(badOfficial.win2)+2;
+ failureFixture.cards=[badSource];
+ const beforeFailedSave=await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData());
+ await savePanel.locator('[data-open]').setInputFiles({name:'conflict.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(failureFixture))});
+ await dashboard.waitForFunction(()=>document.querySelector('.historical-batch-actions [data-status]').textContent.includes('Batch reopened and recalculated'));
+ await savePanel.locator('[data-append]').evaluate(button=>button.click());
+ await dashboard.waitForFunction(()=>document.querySelector('.historical-batch-actions [data-status]').textContent.includes('Database save could not be confirmed'));
+ assert.deepEqual(await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData()),beforeFailedSave);
+ console.log('PASS: rejected conflicting batch displays save failure and preserves archive');
+ await savePanel.locator('[data-open]').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{broken')});
+ await dashboard.waitForFunction(()=>document.querySelector('.historical-batch-actions [data-status]').textContent.includes('Batch could not be reopened'));
+ assert.equal(await savePanel.locator('[data-append]').isDisabled(),true);
+ assert.equal(await savePanel.locator('[data-save]').isDisabled(),true);
+ assert.equal(await savePanel.locator('[data-report]').textContent(),'');
+ assert.deepEqual(await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData()),beforeFailedSave);
+ const fresh=structuredClone(batchFixture);
+ const freshCard=fresh.cards[0],freshDate='2024-11-17';
+ freshCard.snapshot.date=freshDate;
+ for(const race of freshCard.snapshot.races)race.race.date=freshDate;
+ for(const official of Object.values(freshCard.officials||{}))official.date=freshDate;
+ await savePanel.locator('[data-open]').setInputFiles({name:'fresh.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fresh))});
+ await dashboard.waitForFunction(()=>document.querySelector('.historical-batch-actions [data-status]').textContent.includes('Batch reopened and recalculated'));
+ await savePanel.locator('[data-append]').evaluate(button=>button.click());
+ await dashboard.waitForFunction(()=>document.querySelector('.historical-batch-actions [data-status]').textContent.includes('Batch saved successfully'));
+ assert.match(await savePanel.locator('[data-status]').textContent(),/\(1 added\)/);
+ const afterRetry=await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData());
+ assert.equal(afterRetry.records.length,beforeFailedSave.records.length+1);
+ await dashboard.evaluate(async backup=>{await (await import('/historical-evidence-storage.js')).importEvidenceData(backup,{replace:true});},beforeFailedSave);
+ console.log('PASS: invalid reopen clears stale batch; subsequent valid batch saves exactly one new record');
+
+
+
  const interned=await dashboard.evaluate(async()=>{
   const {internPendingInputs}=await import('/historical-evidence-storage.js');
   const a={card:{source_sha256:'same',horses:[{name:'A'}]}};
@@ -473,9 +523,9 @@ try{
  const races=Array.from({length:9},(_,j)=>({race:{track:'Capacity Test',date,number:j+1,surface:'Dirt',distance:'6F'},field,models:['brisResearch','brisContender','drfV44c','primePower','morningLine'].map(id=>({id,model_id:'test-v1',available:true,decision:'RATEABLE',rankings:field.map((h,k)=>({...h,rank:k+1,score:100-k}))}))}));
  return {snapshot:{schema:'nyra-historical-results-v1',kind:'RETROSPECTIVE',track:'Capacity Test',date,capturedAt:date+'T23:00:00Z',races},officials:{}};
  });
- await m.appendEvidence(cards);const b=await m.downloadEvidenceData();return {count:b.records.length,bytes:new TextEncoder().encode(JSON.stringify(b)).length};
+ const start=performance.now();const added=await m.appendEvidence(cards);const appendMs=performance.now()-start;const repeatStart=performance.now();const repeat=await m.appendEvidence(cards);const duplicateMs=performance.now()-repeatStart;const b=await m.downloadEvidenceData();return {count:b.records.length,previous:added.previousRecordCount,duplicateCount:repeat.records.length,appendMs,duplicateMs,bytes:new TextEncoder().encode(JSON.stringify(b)).length};
  });
- assert.equal(realistic.count,251);await q.reload();await q.waitForFunction(()=>document.querySelector('#inventory').children.length>0);
+ assert.equal(realistic.count,251);assert.equal(realistic.previous,1);assert.equal(realistic.duplicateCount,251);await q.reload();await q.waitForFunction(()=>document.querySelector('#inventory').children.length>0);
  const count=await q.evaluate(async()=> (await (await import('/historical-evidence-storage.js')).readEvidence()).length);assert.equal(count,251);
  console.log('PASS: realistic full-field browser storage',realistic);
  console.log('PASS: migration, reload, actual download, clean restore, duplicate import, malformed import, restored record equality');
