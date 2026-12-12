@@ -439,6 +439,19 @@ window.addEventListener('historical-evidence-changed',async()=>{
 });
 window.addEventListener('pageshow',refreshRaceArchive);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshRaceArchive();});
+// Cache only derived historical aggregates, never current race rankings.
+let historyPerformanceSource=null;
+const historyPerformanceCache=new Map();
+function cachedArchivePerformance(cards,options){
+ if(cards!==historicalArchiveCards)return archivePerformance(cards,options);
+ if(historyPerformanceSource!==cards){historyPerformanceSource=cards;historyPerformanceCache.clear();}
+ const key=JSON.stringify(options);
+ if(historyPerformanceCache.has(key))return historyPerformanceCache.get(key);
+ const value=archivePerformance(cards,options);
+ if(historyPerformanceCache.size>=512)historyPerformanceCache.clear();
+ historyPerformanceCache.set(key,value);
+ return value;
+}
 function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCards,periodOverride=null){
  const host=target.querySelector('.dashboard-readiness');if(!host)return;
  const models=dashboardModels(d),date=d.race.date,track=d.race.track;
@@ -472,7 +485,7 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
   if(heading&&angles[m.id]){heading.textContent=displayNames[m.id]||m.label;const angle=document.createElement('small');angle.className='model-angle';angle.textContent=angles[m.id];heading.append(angle);}
   const section=add(box,'div','');section.className='historical-performance';
   if(historicalArchiveError||periodError||!cutoff||!track||d.demonstration){add(section,'small',historicalArchiveError||periodError||'No history');continue;}
-  const lifetime=archivePerformance(archiveCards,{track,model:m.id,version:m.model_id,surface:d.race.surface,distance,to:cutoff}).all.win;
+  const lifetime=cachedArchivePerformance(archiveCards,{track,model:m.id,version:m.model_id,surface:d.race.surface,distance,to:cutoff}).all.win;
   if(heading&&lifetime.races){
    const overall=document.createElement('span');overall.className='model-overall-win';
    overall.style.cssText='float:right;margin-left:8px;font-size:12px;white-space:nowrap;color:#f5cb72';
@@ -483,13 +496,13 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
    heading.style.paddingRight='48px';
    box.append(overall);
   }
-  const p=archivePerformance(archiveCards,{track,model:m.id,version:m.model_id,surface:d.race.surface,distance,from,to});
+  const p=cachedArchivePerformance(archiveCards,{track,model:m.id,version:m.model_id,surface:d.race.surface,distance,from,to});
   if(['brisResearch','brisAdaptive','brisContender','brisTapeta','brisTapetaNative','drfV44c','primePower','morningLine'].includes(m.id)&&m.available&&m.rankings?.length===d.field?.length&&new Set(m.rankings.map(h=>String(h.n))).size===d.field.length&&m.rankings.every(h=>d.field.some(f=>String(f.n)===String(h.n)))&&p.matched.win.races)winCandidates.push({m,stats:p.matched});
   const scopes=[['period',track+' · Selected period',p.all]];
   if(/synth|tapeta|all.weather/i.test(d.race.surface)){
    const band=Number(distance)<8?'Sprint':'Route';
    for(const s of ['Turf','Dirt']){
-    const other=archivePerformance(archiveCards,{track,model:m.id,version:m.model_id,surface:s,distance,from,to});
+    const other=cachedArchivePerformance(archiveCards,{track,model:m.id,version:m.model_id,surface:s,distance,from,to});
     scopes.push([s.toLowerCase(),s+' · '+band,other.matched]);
    }
   }
@@ -540,10 +553,10 @@ if(new URLSearchParams(location.search).get('qa')==='1'){
  window.qaRenderHistoricalPerformance=renderHistoricalPerformance;
  window.qaSetHistoricalFixture=async d=>{qaHistoricalFixture=d;await refreshRaceArchive();renderDashboard();};
 }
-function renderDashboard(){
+function renderDashboard(dashboardOverride=null){
  const target=document.getElementById('raceDayDashboard'),openDetails=[...target.querySelectorAll('details[open]')].map(el=>el.className);
  if(qaHistoricalFixture){target.replaceChildren();const host=document.createElement('div');host.className='dashboard-readiness';target.append(host);for(const m of qaHistoricalFixture.models){const box=document.createElement('div'),heading=document.createElement('b');heading.textContent=m.label;box.append(heading);host.append(box);}renderHistoricalPerformance(target,qaHistoricalFixture);return;}
- const dashboard=currentDashboard();target.innerHTML=dashboardHtml(dashboard,dashboardPaperSource);renderHistoricalPerformance(target,dashboard);const explanations=document.getElementById('raceDayExplanations');explanations.replaceChildren(...target.querySelectorAll('.race-day-explanation'));
+ const dashboard=dashboardOverride||currentDashboard();target.innerHTML=dashboardHtml(dashboard,dashboardPaperSource);renderHistoricalPerformance(target,dashboard);const explanations=document.getElementById('raceDayExplanations');explanations.replaceChildren(...target.querySelectorAll('.race-day-explanation'));
  try{picksPreview.refresh();}catch(e){document.getElementById('printPicksStatus').textContent='PDF refresh failed: '+e.message+'. Print Picks again after checking the loaded card.';}
  for(const el of target.querySelectorAll('details'))el.open=openDetails.includes(el.className);
  target.querySelector('#dashboardFreeze')?.closest('.dashboard-plan-controls')?.remove();
@@ -652,18 +665,19 @@ document.getElementById('applyRaceConditions').onclick=async()=>{
 };
 function renderRaceInsights(){
  renderManualConditions();
- renderDashboard();
+ const dashboard=currentDashboard();
+ renderDashboard(dashboard);
  const researchSource=providerRace('BRISNET'),research=researchSource.race?rankBrisnetResearch(researchSource.race):null;
  document.getElementById('brisResearchCandidates').innerHTML=research?brisnetRankingHtml(research,'contender',researchSource.race).replace('Contender-Brisnet · experimental','Brisnet RR'):'<div class="note small">'+escapeText(researchSource.reason)+'</div>';
  const tapetaCard=document.getElementById('tapetaModelCard');
  tapetaCard.hidden=race.surface!=='Synth';
  tapetaCard.style.display=tapetaCard.hidden?'none':'';
- const tapeta=tapetaCard.hidden?null:currentDashboard().models.find(m=>m.id==='brisTapeta');
+ const tapeta=tapetaCard.hidden?null:dashboard.models.find(m=>m.id==='brisTapeta');
  document.getElementById('tapetaCandidates').innerHTML=tapeta?'<b>'+escapeText(tapeta.decision)+'</b><div class="tiny muted">Synthetic evidence: '+escapeText(tapeta.syntheticCoverage??'unavailable')+'/'+escapeText(tapeta.eligible)+'</div>'+ (tapeta.reason?'<div>'+escapeText(tapeta.reason)+'</div>':'')+tapeta.rankings.slice(0,4).map(h=>'<div>'+h.rank+'. #'+escapeText(h.n)+' '+escapeText(h.name)+'</div>').join(''):'';
  const nativeCard=document.getElementById('nativeModelCard');
  nativeCard.hidden=race.surface!=='Synth';
  nativeCard.style.display=nativeCard.hidden?'none':'';
- const native=nativeCard.hidden?null:currentDashboard().models.find(m=>m.id==='brisTapetaNative');
+ const native=nativeCard.hidden?null:dashboard.models.find(m=>m.id==='brisTapetaNative');
  document.getElementById('nativeCandidates').innerHTML=native?'<b>'+escapeText(native.decision)+'</b><div class="tiny muted">Research V0.1 · '+escapeText(native.ranked)+'/'+escapeText(native.eligible)+' ranked</div>'+(native.reason?'<div>'+escapeText(native.reason)+'</div>':'')+native.rankings.slice(0,4).map(h=>'<div>'+h.rank+'. #'+escapeText(h.n)+' '+escapeText(h.name)+'</div>').join(''):'';
  const ids={BRISNET:['brisTopContenders','brisContenderCandidates'],DRF:['topContenders','contenderCandidates']};
  for(const provider of ['BRISNET','DRF']){const source=providerRace(provider);if(source.race)renderModelRow(source.race,ids[provider]);else for(const id of ids[provider])document.getElementById(id).innerHTML='<div class="note small">'+escapeText(source.reason)+'</div>';}
@@ -1107,7 +1121,7 @@ function renderConnections(){
 function renderWeights(){weightsDiv()}
 function weightsDiv(){if(brisnetPaceDisplay(race).available){document.getElementById("weights").textContent=BRISNET_METHODS.v44c+" Pace has no weight in this native base version. No calibrated winning probabilities.";resetWeights.disabled=true;resetWeights.textContent="Brisnet research weights locked";return;}document.getElementById("weights").innerHTML='<div class="small">Last verified Beyer: 40 · best of latest 3: 22 · PP jockey: 7 · PP trainer: 8 · trainer context for ≤2 starts: 12. Verified zero figures remain included; only missing components are omitted. Figure values require source verification. V4.4c adjustments are capped at ±6. Rank unrounded totals, then horse name.</div>';resetWeights.disabled=true;resetWeights.textContent="V4.4c weights locked"}
 
-document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));b.classList.add("active");document.getElementById("raceContext").classList.toggle("hidden",b.dataset.tab==="knowledge");if(b.dataset.tab==="pace"){preferBrisnetPaceCard();renderAll();}["raceday","activecard","pace","connections","public","historical","knowledge"].forEach(id=>document.getElementById(id).classList.toggle("hidden",id!==b.dataset.tab));if(b.dataset.tab==="activecard")showActivePdf();});
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));b.classList.add("active");document.getElementById("raceContext").classList.toggle("hidden",b.dataset.tab==="knowledge");if(b.dataset.tab==="pace"){const previousCard=activeCard,previousRace=race;preferBrisnetPaceCard();if(activeCard!==previousCard||race!==previousRace)renderAll();}["raceday","activecard","pace","connections","public","historical","knowledge"].forEach(id=>document.getElementById(id).classList.toggle("hidden",id!==b.dataset.tab));if(b.dataset.tab==="activecard")showActivePdf();});
 raceNotes.oninput=e=>{const cs=state.cards[activeCard.id]||(state.cards[activeCard.id]={runners:{},notes:{}});cs.notes=cs.notes||{};cs.notes[race.race]=e.target.value;save()};
 
 let nyraUpdatePending=false,equibaseUpdatePending=false;
