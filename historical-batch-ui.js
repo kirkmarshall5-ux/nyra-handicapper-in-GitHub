@@ -119,7 +119,7 @@ export function initHistoricalBatch(root,pdfPages){
   }
   const diagnostics=[...issues,...(result?.pending||[])];
   const waiting=issue=>/^(Official result not yet entered|Chart retained; awaiting matching PP)/i.test(String(issue.reason||''));
-  const describe=issue=>{const location=[issue.track,issue.date,issue.race!=null?'Race '+issue.race:null,issue.file].filter(Boolean).join(' · ');return (location?location+': ':'')+(issue.reason||'Review required');};
+  const describe=issue=>{const location=[issue.track,issue.date,issue.race!=null?'Race '+issue.race:null,issue.file,(!issue.track&&!issue.date?issue.identity:null)].filter(Boolean).join(' · ');return (location?location+': ':'')+(issue.reason||'Review required');};
   for(const [label,entries] of [['Import and reconciliation issues',diagnostics.filter(i=>!waiting(i))],['Awaiting PPs or official results',diagnostics.filter(waiting)]]){
    if(!entries.length)continue;
    const section=add('details','');add('summary',label+' ('+entries.length+')',section);
@@ -186,5 +186,5 @@ export function initHistoricalBatch(root,pdfPages){
  el('recover').onclick=()=>runBatch(true);
  el('strategy').onchange=()=>{if(!busy)render();};
  el('save').onclick=()=>{if(!result||busy)return;const url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='Historical_Batch_'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};
- el('open').onchange=async()=>{const file=el('open').files[0];if(!file||busy)return;lock(true);try{const v=JSON.parse(await file.text());if(v.schema!=='nyra-historical-batch-v1')throw Error('Invalid batch backup');evaluateHistoricalBatch(v.cards,v.strategyId);recoveryPreview=true;cards=v.cards;issues=Array.isArray(v.importIssues)?v.importIssues:[];el('strategy').value=v.strategyId;render();status('Batch reopened and recalculated.');}catch(e){status(e.message);}finally{el('open').value='';lock(false);}};
+ el('open').onchange=async()=>{const file=el('open').files[0];if(!file||busy)return;lock(true);try{const v=JSON.parse(await file.text());if(v.schema!=='nyra-historical-batch-v1')throw Error('Invalid batch backup');evaluateHistoricalBatch(v.cards,v.strategyId);recoveryPreview=true;cards=v.cards;issues=Array.isArray(v.importIssues)?v.importIssues:[];el('strategy').value=v.strategyId;render();status('Batch reopened and recalculated.');}catch(e){cards=[];issues=[];result=null;recoveryPreview=false;el('report').replaceChildren();status('Batch could not be reopened: '+e.message);}finally{el('open').value='';lock(false);}};
 }
