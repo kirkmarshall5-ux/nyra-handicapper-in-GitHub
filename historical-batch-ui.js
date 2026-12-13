@@ -34,7 +34,7 @@ export function initHistoricalBatch(root,pdfPages){
   add('p',unique.length?'Coverage: '+unique[0].date+' through '+unique.at(-1).date:'No stored cards for this selection.');
   const details=add('details','');add('summary','Stored race dates ('+unique.length+' race days)',details);
   for(const d of unique)add('div',d.date+' · '+d.track+' · '+d.races.size+' races · '+(d.races.size-d.official.size)+' pending',details);
-  const norm=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const norm=s=>{const k=String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');return k==='losalamitostb'?'losalamitosracecourse':k;};
   const retainedByDay=new Map();
   for(const chart of coverageCharts)for(const id of chart.parsed.identities||[]){
    const key=norm(id.track)+'|'+id.date;
@@ -143,7 +143,7 @@ export function initHistoricalBatch(root,pdfPages){
    for(const p of pps){const matching=retained.filter(c=>c.parsed.identities.some(i=>normCard(i.track)===normCard(p.card.track)&&i.date===p.card.date));for(const c of matching){if(!charts.some(x=>x.sha256===c.sha256))charts.push(c);}}
    if(charts.length){
     const stored=await readArchive();
-    const norm=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
+    const norm=s=>{const k=String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');return k==='losalamitostb'?'losalamitosracecourse':k;};
     const seenCharts=new Set();
     for(const chart of charts){
      const ids=chart.parsed.identities||[],id=ids[0];
