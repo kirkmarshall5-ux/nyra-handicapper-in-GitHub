@@ -156,7 +156,7 @@ export function initHistoricalBatch(root,pdfPages){
      const group=charts.filter(x=>x.parsed.identities?.some(y=>norm(y.track)===norm(id.track)&&y.date===id.date));
      const candidates=stored.filter(c=>norm(c.snapshot.track)===norm(id.track)&&c.snapshot.date===id.date&&c.pendingInputs?.length);
      const unique=new Map(candidates.map(c=>[JSON.stringify(c.pendingInputs.map(p=>[p.card.source_sha256,p.card.parser_version]).sort()),c.pendingInputs]));
-     if(unique.size!==1){if(!unique.size){if(!recover){await appendPendingCharts(group);await refreshArchive();}issues.push({file:chart.file,reason:'Chart retained; awaiting matching PP'});}else issues.push({file:chart.file,reason:'Multiple pending PP source sets; manual review required'});continue;}
+     if(unique.size!==1){if(!unique.size){if(!recover){await appendPendingCharts(group);await refreshArchive();}issues.push({file:chart.file,identity,reason:'Chart retained; awaiting matching PP'});}else issues.push({file:chart.file,identity,reason:'Multiple pending PP source sets ('+unique.size+'); manual review required'});continue;}
      const paired=pairHistoricalCards([...unique.values()][0],group,{allowPending:true});
      issues.push(...paired.issues);
      for(const pair of paired.pairs){try{const c=reconcileBatchPair(pair,el('strategy').value);issues.push(...c.issues);if(c.snapshot){
@@ -169,8 +169,8 @@ export function initHistoricalBatch(root,pdfPages){
        const existingConflicts=new Set(before.conflicts.map(x=>JSON.stringify(x)));
        const newConflicts=after.conflicts.filter(x=>!existingConflicts.has(JSON.stringify(x)));
        if(newConflicts.length)issues.push({identity:pair.identity,reason:'Recovery conflicts with stored evidence; manual review required',conflicts:newConflicts});
-       if(!newlyVerified&&!newConflicts.length)continue;
-       if(after.records.length===before.records.length)continue;
+       if(!newlyVerified&&!newConflicts.length){if(!Object.keys(c.officials||{}).length)issues.push({identity:pair.identity,reason:'Recovery produced no verified official races'});continue;}
+       if(after.records.length===before.records.length){issues.push({identity:pair.identity,reason:'Recovery produced no new archive record'});continue;}
       }
       cards.push(c);
      }}catch(e){issues.push({identity:pair.identity,reason:e.message});}}
