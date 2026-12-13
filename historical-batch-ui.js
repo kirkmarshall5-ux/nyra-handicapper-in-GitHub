@@ -124,6 +124,7 @@ export function initHistoricalBatch(root,pdfPages){
    if(!entries.length)continue;
    const section=add('details','');add('summary',label+' ('+entries.length+')',section);
    for(const issue of entries)add('p',describe(issue),section);
+   const copy=add('button','Copy '+label.toLowerCase(),section);copy.type='button';copy.onclick=async()=>{try{await navigator.clipboard.writeText(entries.map(describe).join('\n'));copy.textContent='Copied';}catch{copy.textContent='Copy unavailable; select diagnostic text instead';}};
   }
   el('save').disabled=!result;el('append').disabled=busy||!cards.length;
  }
@@ -139,7 +140,7 @@ export function initHistoricalBatch(root,pdfPages){
    for(const file of chartFiles){try{status('Reading chart '+file.name);const pages=await pdfPages(file,s=>status(file.name+': '+s));let parsed;try{parsed=parseEquibaseResults(pages,{sourceRef:file.name});}catch(error){if(/No readable Equibase race headings/i.test(error.message)){let isPP=false;try{const candidate=parsePPCard(pages,{sourceName:file.name});isPP=Object.keys(candidate?.races||{}).length>0;}catch{}if(isPP)throw Error('This file is a past performance PDF. Select it under PP files, not Equibase charts.');}throw error;}charts.push({file:file.name,parsed,sha256:await hash(file)});}catch(e){issues.push({file:file.name,reason:e.message});}}
    const retained=await readPendingCharts();
    if(recover)charts.push(...retained);
-   const normCard=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
+   const normCard=s=>{const k=String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');return k==='losalamitostb'?'losalamitosracecourse':k;};
    for(const p of pps){const matching=retained.filter(c=>c.parsed.identities.some(i=>normCard(i.track)===normCard(p.card.track)&&i.date===p.card.date));for(const c of matching){if(!charts.some(x=>x.sha256===c.sha256))charts.push(c);}}
    if(charts.length){
     const stored=await readArchive();
@@ -155,7 +156,7 @@ export function initHistoricalBatch(root,pdfPages){
      const group=charts.filter(x=>x.parsed.identities?.some(y=>norm(y.track)===norm(id.track)&&y.date===id.date));
      const candidates=stored.filter(c=>norm(c.snapshot.track)===norm(id.track)&&c.snapshot.date===id.date&&c.pendingInputs?.length);
      const unique=new Map(candidates.map(c=>[JSON.stringify(c.pendingInputs.map(p=>[p.card.source_sha256,p.card.parser_version]).sort()),c.pendingInputs]));
-     if(unique.size!==1){if(!unique.size){if(!recover){await appendPendingCharts(group);await refreshArchive();}issues.push({file:chart.file,reason:'Chart retained; awaiting matching PP'});}else issues.push({file:chart.file,reason:'Multiple pending PP source sets; manual review required'});continue;}
+     if(unique.size!==1){if(!unique.size){if(!recover){await appendPendingCharts(group);await refreshArchive();}issues.push({file:chart.file,identity,reason:'Chart retained; awaiting matching PP'});}else issues.push({file:chart.file,identity,reason:'Multiple pending PP source sets ('+unique.size+'); manual review required'});continue;}
      const paired=pairHistoricalCards([...unique.values()][0],group,{allowPending:true});
      issues.push(...paired.issues);
      for(const pair of paired.pairs){try{const c=reconcileBatchPair(pair,el('strategy').value);issues.push(...c.issues);if(c.snapshot){
@@ -168,8 +169,8 @@ export function initHistoricalBatch(root,pdfPages){
        const existingConflicts=new Set(before.conflicts.map(x=>JSON.stringify(x)));
        const newConflicts=after.conflicts.filter(x=>!existingConflicts.has(JSON.stringify(x)));
        if(newConflicts.length)issues.push({identity:pair.identity,reason:'Recovery conflicts with stored evidence; manual review required',conflicts:newConflicts});
-       if(!newlyVerified&&!newConflicts.length)continue;
-       if(after.records.length===before.records.length)continue;
+       if(!newlyVerified&&!newConflicts.length){if(!Object.keys(c.officials||{}).length)issues.push({identity:pair.identity,reason:'Recovery produced no verified official races'});continue;}
+       if(after.records.length===before.records.length){issues.push({identity:pair.identity,reason:'Recovery produced no new archive record'});continue;}
       }
       cards.push(c);
      }}catch(e){issues.push({identity:pair.identity,reason:e.message});}}
