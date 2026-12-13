@@ -6,6 +6,7 @@ import {buildRaceDashboard} from './race-day-dashboard.js?v=20261207-adaptive';
 import {historicalSnapshot} from './historical-results.js?v=20261207-adaptive';
 import {matchEquibaseResults} from './equibase-results-parser.js';
 
+const trackKey=s=>{const k=String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');return k==='losalamitostb'?'losalamitosracecourse':k;};
 export function reconcileBatchPair(pair,strategyId='WIN_EXACTA'){
  const card=pair.pp.card,provider=cardProvider(card),charts=pair.charts??(pair.chart?[pair.chart]:[]);
  const dashboards=[],issues=[],officials={};
@@ -20,7 +21,7 @@ export function reconcileBatchPair(pair,strategyId='WIN_EXACTA'){
     dashboards.push(dashboard);continue;
    }
    if(!o)throw Error(parsed.pending.find(x=>x.race===number)?.reason||'Official race unavailable');
-   if(!parsed.identities.some(x=>x.race===number&&x.date===card.date&&String(x.track).toLowerCase().replace(/[^a-z0-9]/g,'')===String(card.track).toLowerCase().replace(/[^a-z0-9]/g,'')))throw Error('Chart identity mismatch');
+   if(!parsed.identities.some(x=>x.race===number&&x.date===card.date&&trackKey(x.track)===trackKey(card.track)))throw Error('Chart identity mismatch');
    const checked=reconcileChartStarters(original.horses,o.field);
    if(!checked.ok)throw Error(checked.reason);
    const slots={};
