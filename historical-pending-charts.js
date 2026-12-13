@@ -41,7 +41,8 @@ export function combineComplementaryCharts(charts){
     if(prior?.verified!==true||race?.verified!==true||evidence(prior)!==evidence(race))throw Error('Overlapping chart evidence requires review');
    }else{seen.set(n,race);keep.add(n);}
   }
-  if(keep.size)selected.push({...chart,parsed:{...chart.parsed,identities:chart.parsed.identities.filter(i=>keep.has(Number(i.race))),races:(chart.parsed.races||[]).filter(i=>keep.has(Number(i.race))),pending:(chart.parsed.pending||[]).filter(i=>keep.has(Number(i.race)))}});
+  if(keep.size===chart.parsed.identities.length)selected.push(chart);
+  else if(keep.size)selected.push({...chart,parsed:{...chart.parsed,identities:chart.parsed.identities.filter(i=>keep.has(Number(i.race))),races:(chart.parsed.races||[]).filter(i=>keep.has(Number(i.race))),pending:(chart.parsed.pending||[]).filter(i=>keep.has(Number(i.race)))}});
  }
  return {identity:chartIdentity(unique[0]),charts:selected,raceNumbers:[...seen.keys()].sort((a,b)=>a-b)};
 }
