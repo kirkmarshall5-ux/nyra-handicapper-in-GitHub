@@ -21,6 +21,10 @@ const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fro
 function evidence(r){
  const {track,sourceRef,sourcePages,recordedAt,sourceSha256,...rest}=r;
  // Deliberately retain all other fields, including post-time metadata.
+ if(rest.actualPostTime && typeof rest.actualPostTime==='object'){
+  const {sourceRef:timeSource,...time}=rest.actualPostTime;
+  rest.actualPostTime=time;
+ }
  return JSON.stringify(stable(rest));
 }
 export function combineComplementaryCharts(charts){
