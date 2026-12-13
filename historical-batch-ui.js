@@ -124,6 +124,7 @@ export function initHistoricalBatch(root,pdfPages){
    if(!entries.length)continue;
    const section=add('details','');add('summary',label+' ('+entries.length+')',section);
    for(const issue of entries)add('p',describe(issue),section);
+   const copy=add('button','Copy '+label.toLowerCase(),section);copy.type='button';copy.onclick=async()=>{try{await navigator.clipboard.writeText(entries.map(describe).join('\n'));copy.textContent='Copied';}catch{copy.textContent='Copy unavailable; select diagnostic text instead';}};
   }
   el('save').disabled=!result;el('append').disabled=busy||!cards.length;
  }
@@ -139,7 +140,7 @@ export function initHistoricalBatch(root,pdfPages){
    for(const file of chartFiles){try{status('Reading chart '+file.name);const pages=await pdfPages(file,s=>status(file.name+': '+s));let parsed;try{parsed=parseEquibaseResults(pages,{sourceRef:file.name});}catch(error){if(/No readable Equibase race headings/i.test(error.message)){let isPP=false;try{const candidate=parsePPCard(pages,{sourceName:file.name});isPP=Object.keys(candidate?.races||{}).length>0;}catch{}if(isPP)throw Error('This file is a past performance PDF. Select it under PP files, not Equibase charts.');}throw error;}charts.push({file:file.name,parsed,sha256:await hash(file)});}catch(e){issues.push({file:file.name,reason:e.message});}}
    const retained=await readPendingCharts();
    if(recover)charts.push(...retained);
-   const normCard=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
+   const normCard=s=>{const k=String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');return k==='losalamitostb'?'losalamitosracecourse':k;};
    for(const p of pps){const matching=retained.filter(c=>c.parsed.identities.some(i=>normCard(i.track)===normCard(p.card.track)&&i.date===p.card.date));for(const c of matching){if(!charts.some(x=>x.sha256===c.sha256))charts.push(c);}}
    if(charts.length){
     const stored=await readArchive();
