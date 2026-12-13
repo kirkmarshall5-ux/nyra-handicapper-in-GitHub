@@ -16,16 +16,33 @@ export function mergePendingCharts(existing,incoming){
  return [...records.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([,chart])=>chart);
 }
 
- // Combine only disjoint race inventories. Overlapping distinct sources require review.
+// Accept overlapping verified races only when all substantive evidence agrees.
+const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
+function evidence(r){
+ const {track,sourceRef,sourcePages,recordedAt,sourceSha256,...rest}=r;
+ // Deliberately retain all other fields, including post-time metadata.
+ if(rest.actualPostTime && typeof rest.actualPostTime==='object'){
+  const {sourceRef:timeSource,...time}=rest.actualPostTime;
+  rest.actualPostTime=time;
+ }
+ return JSON.stringify(stable(rest));
+}
 export function combineComplementaryCharts(charts){
  const unique=mergePendingCharts([],charts);
  if(!unique.length)throw Error('No chart evidence');
  if(new Set(unique.map(chartIdentity)).size!==1)throw Error('Chart dates or tracks differ');
- const seen=new Set();
- for(const chart of unique)for(const id of chart.parsed.identities){
-  const n=Number(id.race);
-  if(seen.has(n))throw Error('Overlapping chart evidence requires review');
-  seen.add(n);
+ const seen=new Map(),selected=[];
+ for(const chart of unique){
+  const keep=new Set();
+  for(const id of chart.parsed.identities){
+   const n=Number(id.race),race=chart.parsed.races?.find(r=>Number(r.race)===n);
+   if(seen.has(n)){
+    const prior=seen.get(n);
+    if(prior?.verified!==true||race?.verified!==true||evidence(prior)!==evidence(race))throw Error('Overlapping chart evidence requires review');
+   }else{seen.set(n,race);keep.add(n);}
+  }
+  if(keep.size===chart.parsed.identities.length)selected.push(chart);
+  else if(keep.size)selected.push({...chart,parsed:{...chart.parsed,identities:chart.parsed.identities.filter(i=>keep.has(Number(i.race))),races:(chart.parsed.races||[]).filter(i=>keep.has(Number(i.race))),pending:(chart.parsed.pending||[]).filter(i=>keep.has(Number(i.race)))}});
  }
- return {identity:chartIdentity(unique[0]),charts:unique,raceNumbers:[...seen].sort((a,b)=>a-b)};
+ return {identity:chartIdentity(unique[0]),charts:selected,raceNumbers:[...seen.keys()].sort((a,b)=>a-b)};
 }

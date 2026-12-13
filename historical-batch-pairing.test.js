@@ -39,3 +39,29 @@ test('complementary charts pair once with original source fingerprints',()=>{
  assert.equal(pairHistoricalCards([p],[a,b]).pairs.length,0);
  assert.equal(pairHistoricalCards([p],[a,{...a,sha256:'c'.repeat(64)}],{allowPending:true}).pairs.length,0);
 });
+
+test('verified overlap preserves extra races and rejects substantive conflicts',()=>{
+ const date='2026-12-06',p=pp(date),full=chart(date);
+ const race={race:1,verified:true,finish:['1','2'],win2:8,actualPostTime:{verified:false,sourceRef:'a.pdf'}};
+ const a={...full,sha256:'a'.repeat(64),parsed:{identities:[full.parsed.identities[0]],races:[race],pending:[]}};
+ const b={...full,sha256:'b'.repeat(64),parsed:{...full.parsed,races:[{...race,actualPostTime:{verified:false,sourceRef:'b.pdf'}},{...race,race:2}],pending:[]}};
+ const original=structuredClone(b);
+ for(const charts of [[a,b],[b,a]]){
+  const out=pairHistoricalCards([p],charts,{allowPending:true});
+  assert.equal(out.issues.length,0);assert.equal(out.pairs.length,1);
+  assert.deepEqual(out.pairs[0].charts.map(c=>c.parsed.identities.map(i=>i.race)),[[1],[2]]);
+ }
+ assert.deepEqual(b,original);
+ for(const change of [{win2:10},{finish:['2','1']},{verified:false},{actualPostTime:{verified:true}}]){
+  const bad=structuredClone(b);Object.assign(bad.parsed.races[0],change);
+  assert.equal(pairHistoricalCards([p],[a,bad],{allowPending:true}).pairs.length,0);
+ }
+});
+test('Los Alamitos thoroughbred alias does not match separate Los Alamitos program',()=>{
+ const date='2026-12-06',p=pp(date),c=chart(date);
+ p.card.track='Los Alamitos TB';
+ c.parsed.identities.forEach(i=>i.track='LOS ALAMITOS * RACE COURSE');
+ assert.equal(pairHistoricalCards([p],[c]).pairs.length,1);
+ c.parsed.identities.forEach(i=>i.track='LOS ALAMITOS');
+ assert.equal(pairHistoricalCards([p],[c]).pairs.length,0);
+});
