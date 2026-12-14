@@ -27,6 +27,18 @@ function open(){
  });
 }
 // Missing revision on a legacy database means derived caches cannot be reused.
+// Initialize legacy revisions without rewriting the historical records.
+export async function ensureEvidenceRevision(){
+ const d=await open();
+ try{return await new Promise((resolve,reject)=>{
+  const t=d.transaction('evidence','readwrite'),s=t.objectStore('evidence'),q=s.get('recordsRevision');
+  let revision;
+  q.onsuccess=()=>{revision=typeof q.result==='string'&&q.result?q.result:crypto.randomUUID();if(revision!==q.result)s.put(revision,'recordsRevision');};
+  t.oncomplete=()=>resolve(revision);
+  t.onerror=()=>reject(t.error||Error('Revision initialization failed'));
+  t.onabort=()=>reject(t.error||Error('Revision initialization aborted'));
+ });}finally{d.close();}
+}
 export async function readEvidenceRevision(){
  const d=await open();
  try{return await new Promise((resolve,reject)=>{
