@@ -81,7 +81,12 @@ export function initHistoricalBatch(root,pdfPages){
  el('coverage-track').onchange=renderCoverage;
  let inventoryEpoch=0;
  async function refreshArchive(){const epoch=++inventoryEpoch;try{const a=await readArchive(),charts=await readPendingCharts();if(epoch!==inventoryEpoch)return;coverageCharts=charts;setCoverage(a);archiveStatus(a.length+' evidence records stored locally. Export backups regularly.');}catch(e){if(epoch===inventoryEpoch)archiveStatus('Database unavailable: '+e.message);}}
- const refreshVisible=()=>{if(panel.isConnected&&!document.hidden&&!busy)void refreshArchive();};
+ let visibleRefreshTimer=null;
+ const refreshVisible=()=>{
+  if(!panel.isConnected||document.hidden||busy)return;
+  if(visibleRefreshTimer!==null)clearTimeout(visibleRefreshTimer);
+  visibleRefreshTimer=setTimeout(()=>{visibleRefreshTimer=null;if(panel.isConnected&&!document.hidden&&!busy)void refreshArchive();},100);
+ };
  window.addEventListener('historical-evidence-changed',refreshVisible);
  window.addEventListener('pageshow',refreshVisible);
  window.addEventListener('focus',refreshVisible);
