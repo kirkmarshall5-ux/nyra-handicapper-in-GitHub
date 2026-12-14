@@ -63,6 +63,7 @@ try{
  return s.models.map(m=>m.roi===null?'—':m.roi.toFixed(2)+'%');
  });
  assert.deepEqual(expected,['300.00%','300.00%']);
+ {
  // Consolidated research uses the same browser database and preserves it.
  const researchBackup=structuredClone(comparisonBackup);
  const rr=researchBackup.records[0].snapshot.races[0];
@@ -104,6 +105,7 @@ try{
  await researchContext.close();
  console.log('PASS: consolidated presets, retired model selection, saved custom strategy and database preservation');
 
+ }
  const dashboardContext=await browser.newContext({viewport:{width:768,height:1024},hasTouch:true});
  const dashboard=await dashboardContext.newPage();
  await dashboard.goto(base+'index.html?qa=1');
