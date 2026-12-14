@@ -10,6 +10,8 @@ try{
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto('http://127.0.0.1:8765/',{waitUntil:'networkidle'});
   await page.locator('.tab[data-tab="historical"]').click();
+  assert.equal(await page.locator('#historicalLegacyWorkspace').getAttribute('open'),null);
+  await page.locator('#historicalLegacyWorkspace > summary').click();
   await page.locator('#historicalJson').setInputFiles({name:'synthetic-historical.json',mimeType:'application/json',buffer:snapshot});
   await page.locator('#historicalIdentity').waitFor({state:'visible'});
   await page.waitForFunction(()=>document.querySelector('#historicalStatus').textContent.includes('imported'));
@@ -51,6 +53,8 @@ try{
   await page.screenshot({path:'browser-qa-artifacts/historical-'+name+'.png',fullPage:true});
   await page.reload({waitUntil:'networkidle'});
   await page.locator('.tab[data-tab="historical"]').click();
+  assert.equal(await page.locator('#historicalLegacyWorkspace').getAttribute('open'),null);
+  await page.locator('#historicalLegacyWorkspace > summary').click();
   await page.locator('#historicalSaved').selectOption({index:1});
   await page.locator('#historicalOpen').click();
   assert.match(await page.locator('#historicalReport').innerText(),/\$8\.00/);
