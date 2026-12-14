@@ -57,8 +57,13 @@ export function initHistoricalBatch(root,pdfPages){
     checklist.push([d.track,d.date,n,action,[...new Set(retained.map(x=>x.chart.file))].join('; ')]);
    }
   }
+  const storedDays=new Set(coverageCards.map(c=>norm(c.snapshot.track)+'|'+c.snapshot.date));
   const missing=new Map();
-  for(const chart of coverageCharts){const id=chart.parsed.identities[0];if(!id||(track&&norm(track)!==norm(id.track))||coverageCards.some(c=>norm(c.snapshot.track)===norm(id.track)&&c.snapshot.date===id.date))continue;missing.set(norm(id.track)+'|'+id.date,id);}
+  for(const chart of coverageCharts)for(const id of chart.parsed.identities||[]){
+   const key=norm(id.track)+'|'+id.date;
+   if((track&&norm(track)!==norm(id.track))||storedDays.has(key))continue;
+   missing.set(key,id);
+  }
   const awaiting=add('details','');add('summary','Awaiting PPs ('+missing.size+' race days)',awaiting);
   for(const id of [...missing.values()].sort((a,b)=>a.date.localeCompare(b.date)))add('div',id.date+' · '+id.track+' · Equibase retained',awaiting);
   for(const id of missing.values())checklist.push([id.track,id.date,'','Locate matching PP PDF',[...new Set((retainedByDay.get(norm(id.track)+'|'+id.date)||[]).map(x=>x.chart.file))].join('; ')]);
