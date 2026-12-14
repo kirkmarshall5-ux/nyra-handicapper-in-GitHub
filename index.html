@@ -457,7 +457,7 @@ function cachedArchivePerformance(cards,options){
  if(historyPerformanceSource!==cards){historyPerformanceSource=cards;historyPerformanceCache.clear();}
  const key=JSON.stringify(options);
  if(historyPerformanceCache.has(key))return historyPerformanceCache.get(key);
- const value=archivePerformance(cards,options);
+ const value=archivePerformance(cards,{...options,cacheSettlement:true});
  if(historyPerformanceCache.size>=512)historyPerformanceCache.clear();
  historyPerformanceCache.set(key,value);
  return value;
