@@ -52,3 +52,11 @@ test('PP60-D15 requires original anchor evidence and preserves fixed stakes',()=
  assert.equal(fallback.available,true);assert.equal(settleCustomWagers(race,o,model,fallback.config).stake,4);
  assert.equal(historicalPP60D15(r,model).available,false);
 });
+
+test('custom wagers exclude active FTS even with complete model rankings',()=>{
+ for(const config of [{win:5},{place:1},{exacta:2,tickets:[[1,2]]},{win:2,place:2,exacta:1,tickets:[[1,2],[2,1]]}]){
+ const x=settleCustomWagers({...r,fts_research:{alpha:{}}},o,model,config);
+ assert.equal(x.included,false);assert.equal(x.stake,0);assert.equal(x.returned,0);assert.match(x.reason,/First-time starter/);
+ assert.equal(settleCustomWagers({...r,fts_research:{scratchedhorse:{}}},o,model,config).included,true);
+ }
+});
