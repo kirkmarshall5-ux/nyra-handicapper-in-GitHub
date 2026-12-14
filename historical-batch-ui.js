@@ -157,6 +157,8 @@ export function initHistoricalBatch(root,pdfPages){
      const group=charts.filter(x=>x.parsed.identities?.some(y=>norm(y.track)===norm(id.track)&&y.date===id.date));
      const candidates=stored.filter(c=>norm(c.snapshot.track)===norm(id.track)&&c.snapshot.date===id.date&&c.pendingInputs?.length);
      const unique=new Map(candidates.map(c=>[JSON.stringify(c.pendingInputs.map(p=>[p.card.source_sha256,p.card.parser_version]).sort()),c.pendingInputs]));
+     const verifiedRaces=new Set(stored.filter(c=>norm(c.snapshot.track)===norm(id.track)&&c.snapshot.date===id.date).flatMap(c=>Object.entries(c.officials||{}).filter(([,o])=>o.verified===true).map(([n])=>Number(n))));
+     if(recover&&group.every(c=>c.parsed.identities.every(i=>verifiedRaces.has(Number(i.race))))&&!unique.size)continue;
      if(unique.size!==1){if(!unique.size){if(!recover){await appendPendingCharts(group);await refreshArchive();}issues.push({file:chart.file,identity,reason:'Chart retained; awaiting matching PP'});}else issues.push({file:chart.file,identity,reason:'Multiple pending PP source sets ('+unique.size+'); manual review required'});continue;}
      const paired=pairHistoricalCards([...unique.values()][0],group,{allowPending:true});
      issues.push(...paired.issues);
