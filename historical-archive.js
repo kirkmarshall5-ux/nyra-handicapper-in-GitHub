@@ -17,11 +17,23 @@ export function distanceBand(value){
 }
 const surface=v=>({synth:'tapeta',synthetic:'tapeta','all weather':'tapeta','all-weather':'tapeta',tapeta:'tapeta',dirt:'dirt',turf:'turf','inner turf':'turf'})[String(v??'').trim().toLowerCase()]||null;
 export function sprintRoute(value){const band=distanceBand(value);return band===null?null:band==='route'?'route':'sprint';}
-export function archivePerformance(cards,{track,model,version,surface:targetSurface,distance,from='',to='9999-12-31'}){
+// Cache settlement only for explicitly immutable Race Day archive arrays.
+const settlementCache=new WeakMap();
+export function archivePerformance(cards,{track,model,version,surface:targetSurface,distance,from='',to='9999-12-31',cacheSettlement=false}){
  const all=[],matched=[],issues=[];
  if(!version)return {all:metrics(all),matched:metrics(matched),issues};
  const selected=cards.filter(c=>c.snapshot.track===track&&c.snapshot.date>=from&&c.snapshot.date<=to);
- const settled=settleEvidence(selected);
+ let settled;
+ if(cacheSettlement){
+  let cache=settlementCache.get(cards);
+  if(!cache){cache=new Map();settlementCache.set(cards,cache);}
+  const key=JSON.stringify([track,from,to]);
+  if(!cache.has(key)){
+   if(cache.size>=16)cache.clear();
+   cache.set(key,settleEvidence(selected));
+  }
+  settled=cache.get(key);
+ }else settled=settleEvidence(selected);
  const conditions=new Map();
  for(const c of selected)for(const r of c.snapshot.races){
   const o=c.officials?.[r.race.number];if(o?.verified)conditions.set(JSON.stringify([c.snapshot.track,c.snapshot.date,Number(r.race.number)]),o);
