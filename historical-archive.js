@@ -30,7 +30,8 @@ export function archivePerformance(cards,{track,model,version,surface:targetSurf
   const key=JSON.stringify([track,from,to]);
   if(!cache.has(key)){
    if(cache.size>=16)cache.clear();
-   cache.set(key,settleEvidence(selected));
+   const {rows,issues,conflicts}=settleEvidence(selected);
+   cache.set(key,{rows,issues,conflicts});
   }
   settled=cache.get(key);
  }else settled=settleEvidence(selected);
