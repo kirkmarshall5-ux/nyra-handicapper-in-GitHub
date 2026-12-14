@@ -147,6 +147,7 @@ export function initHistoricalBatch(root,pdfPages){
     const stored=await readArchive();
     const norm=trackKey;
     const seenCharts=new Set();
+    let recoveryBaseline=null;
     for(const chart of charts){
      const ids=chart.parsed.identities||[],id=ids[0];
      if(!id||ids.some(x=>norm(x.track)!==norm(id.track)||x.date!==id.date)){issues.push({file:chart.file,reason:'Chart must contain one track/date'});continue;}
@@ -168,7 +169,7 @@ export function initHistoricalBatch(root,pdfPages){
        const prior=stored.filter(x=>norm(x.snapshot.track)===norm(c.snapshot.track)&&x.snapshot.date===c.snapshot.date&&sourceKey(x)===sourceKey(c));
        const already=new Set(prior.flatMap(x=>Object.entries(x.officials||{}).filter(([,o])=>o.verified===true).map(([n])=>n)));
        const newlyVerified=Object.entries(c.officials||{}).some(([n,o])=>o.verified===true&&!already.has(n));
-       const before=mergeEvidence(stored,[]),after=mergeEvidence(stored,[c]);
+       const before=recoveryBaseline??(recoveryBaseline=mergeEvidence(stored,[])),after=mergeEvidence(stored,[c]);
        const existingConflicts=new Set(before.conflicts.map(x=>JSON.stringify(x)));
        const newConflicts=after.conflicts.filter(x=>!existingConflicts.has(JSON.stringify(x)));
        if(newConflicts.length)issues.push({identity:pair.identity,reason:'Recovery conflicts with stored evidence; manual review required',conflicts:newConflicts});
