@@ -6,7 +6,7 @@ import {pairHistoricalCards} from './historical-batch-pairing.js';
 import {reconcileBatchPair} from './historical-batch-reconcile.js?v=20261207-adaptive';
 import {evaluateHistoricalBatch} from './historical-batch.js?v=20261207-adaptive';
 import {STRATEGIES} from './historical-results.js?v=20261207-adaptive';
-import {readEvidence,migrateLegacyEvidence,appendEvidence,downloadEvidenceData,readPendingCharts,appendPendingCharts,importEvidenceData} from './historical-evidence-storage.js';
+import {readEvidence,readConflictSummary,migrateLegacyEvidence,appendEvidence,downloadEvidenceData,readPendingCharts,appendPendingCharts,importEvidenceData} from './historical-evidence-storage.js';
 import {mergeEvidence} from './historical-archive-evidence.js';
 // Validate legacy migration once per page lifetime; subsequent inventory reads
 // use the committed evidence store, not the full merge/validation engine.
@@ -26,10 +26,19 @@ export function initHistoricalBatch(root,pdfPages){
  for(const [id,s] of Object.entries(STRATEGIES))el('strategy').add(new Option(s.label,id));
  let cards=[],issues=[],result=null,busy=false;
  const archiveStatus=s=>el('archive-status').textContent=s;
- let coverageCards=[],coverageCharts=[];
+ let coverageCards=[],coverageCharts=[],conflictSummary=null;
  function renderCoverage(){
   const select=el('coverage-track'),track=select.value,subset=coverageCards.filter(c=>!track||c.snapshot.track===track),out=el('coverage');out.replaceChildren();
   const add=(tag,value,parent=out)=>{const n=document.createElement(tag);n.textContent=value;parent.append(n);return n;};
+  if(conflictSummary){
+   const details=add('details','');
+   add('summary','Database-wide conflicts: '+conflictSummary.uniqueRaces+' races · '+conflictSummary.notices+' notices',details);
+   for(const item of conflictSummary.byType)add('div',item.type.replaceAll('_',' ')+' · '+item.races+' races',details);
+   for(const item of conflictSummary.races){
+    let label=item.race;try{label=JSON.parse(item.race).join(' · ');}catch{}
+    add('div',label+' · '+item.details.map(d=>d.type.replaceAll('_',' ')+(d.model?' '+d.model+' '+d.version:'')+' ('+d.occurrences+')').join('; '),details);
+   }
+  }
   const days=new Map();
   for(const c of subset){
    const key=JSON.stringify([c.snapshot.track,c.snapshot.date]);
@@ -88,7 +97,7 @@ export function initHistoricalBatch(root,pdfPages){
  function setCoverage(a){coverageCards=a;const select=el('coverage-track'),previous=select.value;select.replaceChildren(new Option('All tracks',''));for(const track of [...new Set([...a.map(c=>c.snapshot.track),...coverageCharts.map(c=>c.parsed.identities[0].track)])].sort())select.add(new Option(track,track));if([...select.options].some(o=>o.value===previous))select.value=previous;renderCoverage();}
  el('coverage-track').onchange=renderCoverage;
  let inventoryEpoch=0;
- async function refreshArchive(){const epoch=++inventoryEpoch;try{const a=await readArchive(),charts=await readPendingCharts();if(epoch!==inventoryEpoch)return;coverageCharts=charts;setCoverage(a);archiveStatus(a.length+' evidence records stored locally. Export backups regularly.');}catch(e){if(epoch===inventoryEpoch)archiveStatus('Database unavailable: '+e.message);}}
+ async function refreshArchive(){const epoch=++inventoryEpoch;try{const a=await readArchive(),charts=await readPendingCharts(),summary=await readConflictSummary();if(epoch!==inventoryEpoch)return;coverageCharts=charts;conflictSummary=summary;setCoverage(a);archiveStatus(a.length+' evidence records stored locally. Export backups regularly.');}catch(e){if(epoch===inventoryEpoch)archiveStatus('Database unavailable: '+e.message);}}
  let visibleRefreshTimer=null;
  const refreshVisible=()=>{
   if(!panel.isConnected||document.hidden||busy)return;
