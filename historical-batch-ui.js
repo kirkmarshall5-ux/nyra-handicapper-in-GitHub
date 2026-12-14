@@ -1,12 +1,21 @@
+import {trackKey} from './historical-track-identity.js';
+import {inventoryTrackLabel} from './historical-track-identity.js';
 import {parsePPCard} from './pp-format-router.js?v=20261115-beyer';
 import {parseEquibaseResults} from './equibase-results-parser.js';
 import {pairHistoricalCards} from './historical-batch-pairing.js';
 import {reconcileBatchPair} from './historical-batch-reconcile.js?v=20261207-adaptive';
 import {evaluateHistoricalBatch} from './historical-batch.js?v=20261207-adaptive';
 import {STRATEGIES} from './historical-results.js?v=20261207-adaptive';
-import {migrateLegacyEvidence,appendEvidence,downloadEvidenceData,readPendingCharts,appendPendingCharts,importEvidenceData} from './historical-evidence-storage.js';
+import {readEvidence,readConflictSummary,migrateLegacyEvidence,appendEvidence,downloadEvidenceData,readPendingCharts,appendPendingCharts,importEvidenceData} from './historical-evidence-storage.js';
 import {mergeEvidence} from './historical-archive-evidence.js';
-const readArchive=async()=> (await migrateLegacyEvidence()).records;
+// Validate legacy migration once per page lifetime; subsequent inventory reads
+// use the committed evidence store, not the full merge/validation engine.
+let initialMigration=null;
+const readArchive=async()=>{
+ if(!initialMigration)initialMigration=migrateLegacyEvidence().catch(error=>{initialMigration=null;throw error;});
+ await initialMigration;
+ return readEvidence();
+};
 const hash=async file=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))).map(b=>b.toString(16).padStart(2,'0')).join('');
 export function initHistoricalBatch(root,pdfPages){
  const panel=document.createElement('section');panel.className='card span12';
@@ -17,10 +26,19 @@ export function initHistoricalBatch(root,pdfPages){
  for(const [id,s] of Object.entries(STRATEGIES))el('strategy').add(new Option(s.label,id));
  let cards=[],issues=[],result=null,busy=false;
  const archiveStatus=s=>el('archive-status').textContent=s;
- let coverageCards=[],coverageCharts=[];
+ let coverageCards=[],coverageCharts=[],conflictSummary=null;
  function renderCoverage(){
   const select=el('coverage-track'),track=select.value,subset=coverageCards.filter(c=>!track||c.snapshot.track===track),out=el('coverage');out.replaceChildren();
   const add=(tag,value,parent=out)=>{const n=document.createElement(tag);n.textContent=value;parent.append(n);return n;};
+  if(conflictSummary){
+   const details=add('details','');
+   add('summary','Database-wide conflicts: '+conflictSummary.uniqueRaces+' races · '+conflictSummary.notices+' notices',details);
+   for(const item of conflictSummary.byType)add('div',item.type.replaceAll('_',' ')+' · '+item.races+' races',details);
+   for(const item of conflictSummary.races){
+    let label=item.race;try{label=JSON.parse(item.race).join(' · ');}catch{}
+    add('div',label+' · '+item.details.map(d=>d.type.replaceAll('_',' ')+(d.model?' '+d.model+' '+d.version:'')+' ('+d.occurrences+')').join('; '),details);
+   }
+  }
   const days=new Map();
   for(const c of subset){
    const key=JSON.stringify([c.snapshot.track,c.snapshot.date]);
@@ -34,7 +52,7 @@ export function initHistoricalBatch(root,pdfPages){
   add('p',unique.length?'Coverage: '+unique[0].date+' through '+unique.at(-1).date:'No stored cards for this selection.');
   const details=add('details','');add('summary','Stored race dates ('+unique.length+' race days)',details);
   for(const d of unique)add('div',d.date+' · '+d.track+' · '+d.races.size+' races · '+(d.races.size-d.official.size)+' pending',details);
-  const norm=s=>{const k=String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');return k==='losalamitostb'?'losalamitosracecourse':k;};
+  const norm=trackKey;
   const retainedByDay=new Map();
   for(const chart of coverageCharts)for(const id of chart.parsed.identities||[]){
    const key=norm(id.track)+'|'+id.date;
@@ -46,21 +64,26 @@ export function initHistoricalBatch(root,pdfPages){
   const needs=add('details','');add('summary','Results needing attention ('+pendingDays.length+' race days)',needs);
   for(const d of pendingDays){
    const retained=retainedByDay.get(norm(d.track)+'|'+d.date)||[];
-   const line=add('div',d.date+' · '+d.track,needs);
+   const line=add('div',d.date+' · '+inventoryTrackLabel(d.track),needs);
    for(const n of [...d.races].filter(n=>!d.official.has(n)).sort((a,b)=>a-b)){
     const matches=retained.filter(x=>Number(x.id.race)===n);
     const reasons=[...new Set(matches.flatMap(x=>(x.chart.parsed.pending||[]).filter(p=>Number(p.race)===n).map(p=>p.reason)))];
     const readable=matches.some(x=>(x.chart.parsed.races||[]).some(p=>Number(p.race)===n));
     const action=(readable?'Retained official result; reconciliation needed':matches.length?'Retained chart; '+(reasons.join('; ')||'official result unavailable'):retained.length?'Retained chart does not cover this race':'No retained chart; locate Equibase PDF');
     add('div','Race '+n+' · '+action,line);
-    checklist.push([d.track,d.date,n,action,[...new Set(retained.map(x=>x.chart.file))].join('; ')]);
+    checklist.push([inventoryTrackLabel(d.track),d.date,n,action,[...new Set(retained.map(x=>x.chart.file))].join('; ')]);
    }
   }
+  const storedDays=new Set(coverageCards.map(c=>norm(c.snapshot.track)+'|'+c.snapshot.date));
   const missing=new Map();
-  for(const chart of coverageCharts){const id=chart.parsed.identities[0];if(!id||(track&&norm(track)!==norm(id.track))||coverageCards.some(c=>norm(c.snapshot.track)===norm(id.track)&&c.snapshot.date===id.date))continue;missing.set(norm(id.track)+'|'+id.date,id);}
+  for(const chart of coverageCharts)for(const id of chart.parsed.identities||[]){
+   const key=norm(id.track)+'|'+id.date;
+   if((track&&norm(track)!==norm(id.track))||storedDays.has(key))continue;
+   missing.set(key,id);
+  }
   const awaiting=add('details','');add('summary','Awaiting PPs ('+missing.size+' race days)',awaiting);
-  for(const id of [...missing.values()].sort((a,b)=>a.date.localeCompare(b.date)))add('div',id.date+' · '+id.track+' · Equibase retained',awaiting);
-  for(const id of missing.values())checklist.push([id.track,id.date,'','Locate matching PP PDF',[...new Set((retainedByDay.get(norm(id.track)+'|'+id.date)||[]).map(x=>x.chart.file))].join('; ')]);
+  for(const id of [...missing.values()].sort((a,b)=>a.date.localeCompare(b.date)))add('div',id.date+' · '+inventoryTrackLabel(id.track)+' · Equibase retained',awaiting);
+  for(const id of missing.values())checklist.push([inventoryTrackLabel(id.track),id.date,'','Locate matching PP PDF',[...new Set((retainedByDay.get(norm(id.track)+'|'+id.date)||[]).map(x=>x.chart.file))].join('; ')]);
   const download=add('button','Download missing-files checklist (CSV)');
   download.type='button';download.disabled=checklist.length===1;
   download.onclick=()=>{
@@ -74,8 +97,13 @@ export function initHistoricalBatch(root,pdfPages){
  function setCoverage(a){coverageCards=a;const select=el('coverage-track'),previous=select.value;select.replaceChildren(new Option('All tracks',''));for(const track of [...new Set([...a.map(c=>c.snapshot.track),...coverageCharts.map(c=>c.parsed.identities[0].track)])].sort())select.add(new Option(track,track));if([...select.options].some(o=>o.value===previous))select.value=previous;renderCoverage();}
  el('coverage-track').onchange=renderCoverage;
  let inventoryEpoch=0;
- async function refreshArchive(){const epoch=++inventoryEpoch;try{const a=await readArchive(),charts=await readPendingCharts();if(epoch!==inventoryEpoch)return;coverageCharts=charts;setCoverage(a);archiveStatus(a.length+' evidence records stored locally. Export backups regularly.');}catch(e){if(epoch===inventoryEpoch)archiveStatus('Database unavailable: '+e.message);}}
- const refreshVisible=()=>{if(panel.isConnected&&!document.hidden&&!busy)void refreshArchive();};
+ async function refreshArchive(){const epoch=++inventoryEpoch;try{const a=await readArchive(),charts=await readPendingCharts(),summary=await readConflictSummary();if(epoch!==inventoryEpoch)return;coverageCharts=charts;conflictSummary=summary;setCoverage(a);archiveStatus(a.length+' evidence records stored locally. Export backups regularly.');}catch(e){if(epoch===inventoryEpoch)archiveStatus('Database unavailable: '+e.message);}}
+ let visibleRefreshTimer=null;
+ const refreshVisible=()=>{
+  if(!panel.isConnected||document.hidden||busy)return;
+  if(visibleRefreshTimer!==null)clearTimeout(visibleRefreshTimer);
+  visibleRefreshTimer=setTimeout(()=>{visibleRefreshTimer=null;if(panel.isConnected&&!document.hidden&&!busy)void refreshArchive();},100);
+ };
  window.addEventListener('historical-evidence-changed',refreshVisible);
  window.addEventListener('pageshow',refreshVisible);
  window.addEventListener('focus',refreshVisible);
@@ -140,12 +168,13 @@ export function initHistoricalBatch(root,pdfPages){
    for(const file of chartFiles){try{status('Reading chart '+file.name);const pages=await pdfPages(file,s=>status(file.name+': '+s));let parsed;try{parsed=parseEquibaseResults(pages,{sourceRef:file.name});}catch(error){if(/No readable Equibase race headings/i.test(error.message)){let isPP=false;try{const candidate=parsePPCard(pages,{sourceName:file.name});isPP=Object.keys(candidate?.races||{}).length>0;}catch{}if(isPP)throw Error('This file is a past performance PDF. Select it under PP files, not Equibase charts.');}throw error;}charts.push({file:file.name,parsed,sha256:await hash(file)});}catch(e){issues.push({file:file.name,reason:e.message});}}
    const retained=await readPendingCharts();
    if(recover)charts.push(...retained);
-   const normCard=s=>{const k=String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');return k==='losalamitostb'?'losalamitosracecourse':k;};
+   const normCard=trackKey;
    for(const p of pps){const matching=retained.filter(c=>c.parsed.identities.some(i=>normCard(i.track)===normCard(p.card.track)&&i.date===p.card.date));for(const c of matching){if(!charts.some(x=>x.sha256===c.sha256))charts.push(c);}}
    if(charts.length){
     const stored=await readArchive();
-    const norm=s=>{const k=String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');return k==='losalamitostb'?'losalamitosracecourse':k;};
+    const norm=trackKey;
     const seenCharts=new Set();
+    let recoveryBaseline=null;
     for(const chart of charts){
      const ids=chart.parsed.identities||[],id=ids[0];
      if(!id||ids.some(x=>norm(x.track)!==norm(id.track)||x.date!==id.date)){issues.push({file:chart.file,reason:'Chart must contain one track/date'});continue;}
@@ -156,6 +185,8 @@ export function initHistoricalBatch(root,pdfPages){
      const group=charts.filter(x=>x.parsed.identities?.some(y=>norm(y.track)===norm(id.track)&&y.date===id.date));
      const candidates=stored.filter(c=>norm(c.snapshot.track)===norm(id.track)&&c.snapshot.date===id.date&&c.pendingInputs?.length);
      const unique=new Map(candidates.map(c=>[JSON.stringify(c.pendingInputs.map(p=>[p.card.source_sha256,p.card.parser_version]).sort()),c.pendingInputs]));
+     const verifiedRaces=new Set(stored.filter(c=>norm(c.snapshot.track)===norm(id.track)&&c.snapshot.date===id.date).flatMap(c=>Object.entries(c.officials||{}).filter(([,o])=>o.verified===true).map(([n])=>Number(n))));
+     if(recover&&group.every(c=>c.parsed.identities.every(i=>verifiedRaces.has(Number(i.race))))&&!unique.size){issues.push({file:chart.file,identity,reason:'Stored results already verified; retained chart not revalidated without matching PP source. Manual review if results differ.'});continue;}
      if(unique.size!==1){if(!unique.size){if(!recover){await appendPendingCharts(group);await refreshArchive();}issues.push({file:chart.file,identity,reason:'Chart retained; awaiting matching PP'});}else issues.push({file:chart.file,identity,reason:'Multiple pending PP source sets ('+unique.size+'); manual review required'});continue;}
      const paired=pairHistoricalCards([...unique.values()][0],group,{allowPending:true});
      issues.push(...paired.issues);
@@ -165,7 +196,7 @@ export function initHistoricalBatch(root,pdfPages){
        const prior=stored.filter(x=>norm(x.snapshot.track)===norm(c.snapshot.track)&&x.snapshot.date===c.snapshot.date&&sourceKey(x)===sourceKey(c));
        const already=new Set(prior.flatMap(x=>Object.entries(x.officials||{}).filter(([,o])=>o.verified===true).map(([n])=>n)));
        const newlyVerified=Object.entries(c.officials||{}).some(([n,o])=>o.verified===true&&!already.has(n));
-       const before=mergeEvidence(stored,[]),after=mergeEvidence(stored,[c]);
+       const before=recoveryBaseline??(recoveryBaseline=mergeEvidence(stored,[])),after=mergeEvidence(stored,[c]);
        const existingConflicts=new Set(before.conflicts.map(x=>JSON.stringify(x)));
        const newConflicts=after.conflicts.filter(x=>!existingConflicts.has(JSON.stringify(x)));
        if(newConflicts.length)issues.push({identity:pair.identity,reason:'Recovery conflicts with stored evidence; manual review required',conflicts:newConflicts});

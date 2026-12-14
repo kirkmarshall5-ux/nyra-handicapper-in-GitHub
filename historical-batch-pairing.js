@@ -1,7 +1,8 @@
+import {trackKey} from './historical-track-identity.js';
 import {combineComplementaryCharts} from './historical-pending-charts.js';
 import {cardProvider} from './dual-pp-cards.js';
 const norm=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
-const trackKey=s=>{const k=String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');return k==='losalamitostb'?'losalamitosracecourse':k;};
+
 function key(track,date){if(!norm(track)||!/^\d{4}-\d{2}-\d{2}$/.test(date||''))throw Error('Missing card identity');return trackKey(track)+'|'+date;}
 export function pairHistoricalCards(pps,charts,{allowPending=false}={}){
  const groups=new Map(),issues=[],pairs=[];

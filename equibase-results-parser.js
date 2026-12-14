@@ -1,3 +1,4 @@
+import {trackKey} from './historical-track-identity.js';
 import {resolveChartMeridiem} from './historical-post-time-resolution.js';
 import {extractChartOffTime} from './historical-chart-off-time.js';
 // Browser-only, positioned-text Equibase chart intake. No model inputs are changed.
@@ -109,7 +110,7 @@ export function parseEquibaseResults(pages,{sourceRef='Equibase results PDF'}={}
  for(const g of groups){const key=norm(g.id.track)+'|'+g.id.date+'|'+g.id.race;if(seen.has(key))fail('Duplicate race charts found; use one official chart per race');seen.add(key);try{races.push(parseRace(g.rows,g.id,sourceRef));}catch(e){pending.push({...g.id,reason:e.message});}}
  return {races,pending,identities:groups.map(g=>g.id),parserVersion:CHART_PARSER_VERSION,sourceRef};
 }
-const trackKey=s=>{const k=String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');return k==='losalamitostb'?'losalamitosracecourse':k;};
+
 export function matchEquibaseResults(snapshot,parsed,strategyId,schedules={}){
  if(parsed.identities.some(id=>id.date!==snapshot.date||trackKey(id.track)!==trackKey(snapshot.track)))fail('Results PDF track/date differs from these saved rankings. Existing results were preserved.');
  const officials={},pending=[];
