@@ -6,3 +6,9 @@ export function trackKey(value) {
 export function cleanTrackLabel(value) {
  return String(value??'').trim().replace(/\s+[<?*\[/]\s+(?=[A-Za-z])/g,' ').replace(/\s+[<?*\[/]$/g,'').replace(/\s+/g,' ');
 }
+
+const displayNames=['Aqueduct','Belmont Park','Belmont at the Big A','Churchill Downs','Colonial Downs','Delaware Park','Del Mar','Fair Grounds','Finger Lakes','Gulfstream Park','Horseshoe Indianapolis','Keeneland','Kentucky Downs','Laurel Park','Los Alamitos','Los Alamitos Race Course','Meadowlands','Parx Racing','Saratoga','Tampa Bay Downs','Turf Paradise','Turfway Park','Woodbine'];
+const displayByKey=new Map(displayNames.map(name=>[trackKey(name),name]));
+export function inventoryTrackLabel(value){
+ return displayByKey.get(trackKey(value))||String(value??'').trim();
+}
