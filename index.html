@@ -271,7 +271,7 @@ import {researchRace} from "./jockey-research.js?v=20261008-qa1";
 import {evidenceProfile} from "./scoring-engine.js?v=20261008-qa1";
 import {estimatedWinLine,winLineFields,winLineNote} from "./fair-odds.js?v=20261015-mix1-line1";
 import {readArchive,archivePerformance,distanceBand} from "./historical-archive.js";
-import {migrateLegacyEvidence,readEvidence} from "./historical-evidence-storage.js";
+import {migrateLegacyEvidence,readEvidenceRevision,readEvidenceSnapshot} from "./historical-evidence-storage.js";
 import {dashboardModels} from "./historical-results.js?v=20261207-adaptive";
 import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261207-compact";
 import {rankContenders} from "./contender-rankings.js?v=20261115-beyer";
@@ -425,19 +425,24 @@ function currentDashboard(){
 let historicalArchiveCards=[],historicalArchiveError='',historicalArchiveEpoch=0;
 const historicalPeriods=new Map();
 try{for(const [k,v] of JSON.parse(localStorage.getItem('nyra-history-periods-v1')||'[]'))historicalPeriods.set(k,v);}catch{}
-let raceArchiveInitialized=false;
+let raceArchiveInitialized=false,raceArchiveRevision=null;
 async function refreshRaceArchive({validate=true}={}){
  const epoch=++historicalArchiveEpoch;
- try{const cards=validate||!raceArchiveInitialized?(await migrateLegacyEvidence()).records:await readEvidence();if(epoch!==historicalArchiveEpoch)return;raceArchiveInitialized=true;historicalArchiveCards=cards;historicalArchiveError='';}
- catch(e){if(epoch!==historicalArchiveEpoch)return;historicalArchiveError='Historical database unavailable';}
+ try{
+  if(validate||!raceArchiveInitialized)await migrateLegacyEvidence();
+  else {
+   const revision=await readEvidenceRevision();
+   if(epoch!==historicalArchiveEpoch)return;
+   if(revision!==null&&revision===raceArchiveRevision&&!historicalArchiveError)return;
+  }
+  const {records,revision}=await readEvidenceSnapshot();
+  if(epoch!==historicalArchiveEpoch)return;
+  raceArchiveInitialized=true;historicalArchiveCards=records;raceArchiveRevision=revision;historicalArchiveError='';
+ }catch(e){if(epoch!==historicalArchiveEpoch)return;historicalArchiveError='Historical database unavailable';}
  const target=document.getElementById('raceDayDashboard');if(target?.querySelector('.dashboard-readiness'))renderDashboard();
 }
 window.addEventListener('historical-archive-changed',()=>refreshRaceArchive());
-window.addEventListener('historical-evidence-changed',async()=>{
- const epoch=++historicalArchiveEpoch;
- try{const {readEvidence}=await import('./historical-evidence-storage.js');const cards=await readEvidence();if(epoch!==historicalArchiveEpoch)return;historicalArchiveCards=cards;historicalArchiveError='';}catch(e){if(epoch!==historicalArchiveEpoch)return;historicalArchiveError='Historical database unavailable';}
- if(document.getElementById('raceDayDashboard')?.querySelector('.dashboard-readiness'))renderDashboard();
-});
+window.addEventListener('historical-evidence-changed',()=>refreshRaceArchive({validate:false}));
 // Visibility events can arrive together; refresh once for the cluster.
 let raceArchiveVisibilityTimer=null;
 function scheduleRaceArchiveRefresh(){
