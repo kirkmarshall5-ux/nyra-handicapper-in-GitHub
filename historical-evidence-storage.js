@@ -35,6 +35,17 @@ export async function readEvidenceRevision(){
   q.onerror=()=>reject(q.error);
  });}finally{d.close();}
 }
+// Read the revision and records from one consistent IndexedDB transaction.
+export async function readEvidenceSnapshot(){
+ const d=await open();
+ try{return await new Promise((resolve,reject)=>{
+  const t=d.transaction('evidence'),s=t.objectStore('evidence');
+  const records=s.get('records'),revision=s.get('recordsRevision');
+  t.oncomplete=()=>resolve({records:records.result||[],revision:typeof revision.result==='string'?revision.result:null});
+  t.onerror=()=>reject(t.error||Error('Evidence snapshot read failed'));
+  t.onabort=()=>reject(t.error||Error('Evidence snapshot read aborted'));
+ });}finally{d.close();}
+}
 export async function readEvidence(){
  const d=await open();
  try{return await new Promise((resolve,reject)=>{
