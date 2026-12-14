@@ -1,4 +1,5 @@
 import {trackKey} from './historical-track-identity.js';
+import {inventoryTrackLabel} from './historical-track-identity.js';
 import {parsePPCard} from './pp-format-router.js?v=20261115-beyer';
 import {parseEquibaseResults} from './equibase-results-parser.js';
 import {pairHistoricalCards} from './historical-batch-pairing.js';
@@ -54,14 +55,14 @@ export function initHistoricalBatch(root,pdfPages){
   const needs=add('details','');add('summary','Results needing attention ('+pendingDays.length+' race days)',needs);
   for(const d of pendingDays){
    const retained=retainedByDay.get(norm(d.track)+'|'+d.date)||[];
-   const line=add('div',d.date+' · '+d.track,needs);
+   const line=add('div',d.date+' · '+inventoryTrackLabel(d.track),needs);
    for(const n of [...d.races].filter(n=>!d.official.has(n)).sort((a,b)=>a-b)){
     const matches=retained.filter(x=>Number(x.id.race)===n);
     const reasons=[...new Set(matches.flatMap(x=>(x.chart.parsed.pending||[]).filter(p=>Number(p.race)===n).map(p=>p.reason)))];
     const readable=matches.some(x=>(x.chart.parsed.races||[]).some(p=>Number(p.race)===n));
     const action=(readable?'Retained official result; reconciliation needed':matches.length?'Retained chart; '+(reasons.join('; ')||'official result unavailable'):retained.length?'Retained chart does not cover this race':'No retained chart; locate Equibase PDF');
     add('div','Race '+n+' · '+action,line);
-    checklist.push([d.track,d.date,n,action,[...new Set(retained.map(x=>x.chart.file))].join('; ')]);
+    checklist.push([inventoryTrackLabel(d.track),d.date,n,action,[...new Set(retained.map(x=>x.chart.file))].join('; ')]);
    }
   }
   const storedDays=new Set(coverageCards.map(c=>norm(c.snapshot.track)+'|'+c.snapshot.date));
@@ -72,8 +73,8 @@ export function initHistoricalBatch(root,pdfPages){
    missing.set(key,id);
   }
   const awaiting=add('details','');add('summary','Awaiting PPs ('+missing.size+' race days)',awaiting);
-  for(const id of [...missing.values()].sort((a,b)=>a.date.localeCompare(b.date)))add('div',id.date+' · '+id.track+' · Equibase retained',awaiting);
-  for(const id of missing.values())checklist.push([id.track,id.date,'','Locate matching PP PDF',[...new Set((retainedByDay.get(norm(id.track)+'|'+id.date)||[]).map(x=>x.chart.file))].join('; ')]);
+  for(const id of [...missing.values()].sort((a,b)=>a.date.localeCompare(b.date)))add('div',id.date+' · '+inventoryTrackLabel(id.track)+' · Equibase retained',awaiting);
+  for(const id of missing.values())checklist.push([inventoryTrackLabel(id.track),id.date,'','Locate matching PP PDF',[...new Set((retainedByDay.get(norm(id.track)+'|'+id.date)||[]).map(x=>x.chart.file))].join('; ')]);
   const download=add('button','Download missing-files checklist (CSV)');
   download.type='button';download.disabled=checklist.length===1;
   download.onclick=()=>{
