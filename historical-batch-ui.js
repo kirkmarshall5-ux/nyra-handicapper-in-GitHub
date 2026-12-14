@@ -5,9 +5,16 @@ import {pairHistoricalCards} from './historical-batch-pairing.js';
 import {reconcileBatchPair} from './historical-batch-reconcile.js?v=20261207-adaptive';
 import {evaluateHistoricalBatch} from './historical-batch.js?v=20261207-adaptive';
 import {STRATEGIES} from './historical-results.js?v=20261207-adaptive';
-import {migrateLegacyEvidence,appendEvidence,downloadEvidenceData,readPendingCharts,appendPendingCharts,importEvidenceData} from './historical-evidence-storage.js';
+import {readEvidence,migrateLegacyEvidence,appendEvidence,downloadEvidenceData,readPendingCharts,appendPendingCharts,importEvidenceData} from './historical-evidence-storage.js';
 import {mergeEvidence} from './historical-archive-evidence.js';
-const readArchive=async()=> (await migrateLegacyEvidence()).records;
+// Validate legacy migration once per page lifetime; subsequent inventory reads
+// use the committed evidence store, not the full merge/validation engine.
+let initialMigration=null;
+const readArchive=async()=>{
+ if(!initialMigration)initialMigration=migrateLegacyEvidence().catch(error=>{initialMigration=null;throw error;});
+ await initialMigration;
+ return readEvidence();
+};
 const hash=async file=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))).map(b=>b.toString(16).padStart(2,'0')).join('');
 export function initHistoricalBatch(root,pdfPages){
  const panel=document.createElement('section');panel.className='card span12';
