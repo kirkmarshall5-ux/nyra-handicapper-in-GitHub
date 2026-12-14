@@ -437,8 +437,17 @@ window.addEventListener('historical-evidence-changed',async()=>{
  try{const {readEvidence}=await import('./historical-evidence-storage.js');const cards=await readEvidence();if(epoch!==historicalArchiveEpoch)return;historicalArchiveCards=cards;historicalArchiveError='';}catch(e){if(epoch!==historicalArchiveEpoch)return;historicalArchiveError='Historical database unavailable';}
  if(document.getElementById('raceDayDashboard')?.querySelector('.dashboard-readiness'))renderDashboard();
 });
-window.addEventListener('pageshow',refreshRaceArchive);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshRaceArchive();});
+// Visibility events can arrive together; refresh once for the cluster.
+let raceArchiveVisibilityTimer=null;
+function scheduleRaceArchiveRefresh(){
+ if(raceArchiveVisibilityTimer!==null)clearTimeout(raceArchiveVisibilityTimer);
+ raceArchiveVisibilityTimer=setTimeout(()=>{
+  raceArchiveVisibilityTimer=null;
+  if(document.visibilityState==='visible')void refreshRaceArchive();
+ },100);
+}
+window.addEventListener('pageshow',scheduleRaceArchiveRefresh);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')scheduleRaceArchiveRefresh();});
 // Cache only derived historical aggregates, never current race rankings.
 let historyPerformanceSource=null;
 const historyPerformanceCache=new Map();
