@@ -271,7 +271,7 @@ import {researchRace} from "./jockey-research.js?v=20261008-qa1";
 import {evidenceProfile} from "./scoring-engine.js?v=20261008-qa1";
 import {estimatedWinLine,winLineFields,winLineNote} from "./fair-odds.js?v=20261015-mix1-line1";
 import {readArchive,archivePerformance,distanceBand} from "./historical-archive.js";
-import {migrateLegacyEvidence,readEvidenceRevision,readEvidenceSnapshot} from "./historical-evidence-storage.js";
+import {migrateLegacyEvidence,readEvidenceRevision,readEvidenceSnapshot,ensureEvidenceRevision} from "./historical-evidence-storage.js";
 import {dashboardModels} from "./historical-results.js?v=20261207-adaptive";
 import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261207-compact";
 import {rankContenders} from "./contender-rankings.js?v=20261115-beyer";
@@ -429,7 +429,7 @@ let raceArchiveInitialized=false,raceArchiveRevision=null;
 async function refreshRaceArchive({validate=true}={}){
  const epoch=++historicalArchiveEpoch;
  try{
-  if(validate||!raceArchiveInitialized)await migrateLegacyEvidence();
+  if(validate||!raceArchiveInitialized){await migrateLegacyEvidence();await ensureEvidenceRevision();}
   else {
    const revision=await readEvidenceRevision();
    if(epoch!==historicalArchiveEpoch)return;
