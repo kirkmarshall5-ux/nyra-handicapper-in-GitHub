@@ -39,6 +39,9 @@ filters.customSettlement=(r,o,m)=>{
  const x=settleCustomWagers(r,o,m,plan.config);
  return {...x,orderedTopTwo:m.rankings.slice(0,2).map(h=>String(h.n)).join(',')===o.finish.slice(0,2).map(String).join(',')};
 };
+// Exact standard wagers use the certified classic settlement path, including its pending-result accounting.
+const fixed=config.win===2&&kind==='box'&&config.exacta===1?(config.place===2?'WIN_PLACE_EXACTA':config.place===0?'WIN_EXACTA':null):kind==='none'&&config.win===2&&config.place===2?'WIN_PLACE':null;
+if(fixed){filters.strategy=fixed;delete filters.customSettlement;}
 const s=historicalComparison(records,models,filters);$('coverage').textContent=s.matchingRaces+' matching races · '+s.commonRaceKeys.length+' common eligible · '+s.unsettledRaces+' without settlement · '+(s.equalSpend?'Equal spend':'Unequal spend');
 const budget=Number($('budget').value);if(!Number.isFinite(budget)||budget<=0)throw Error('Enter a positive comparison budget.');
 const normalized=(m,v)=>filters.mode==='COMMON'&&s.commonRaceKeys.length&&m.stake>0?money(v*budget/m.stake):'—';
