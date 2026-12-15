@@ -81,6 +81,24 @@ try{
  const beforeResearch=await research.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData());
  const metric=async name=>research.locator('#results tr').filter({has:research.getByText(name,{exact:true})}).locator('td').allTextContents();
  assert.deepEqual(await metric('ROI'),expected);
+ assert.equal(await research.locator('#summaryCards article').count(),2);
+ assert.deepEqual(await research.locator('#summaryCards strong').allTextContents(),expected);
+ assert.equal(await research.locator('#bankroll svg polyline').count(),2);
+ await research.locator('#compareStrategies').click();
+ assert.equal(await research.locator('#strategyResults tr').count(),5);
+ const strategyRows=await research.locator('#strategyResults tr').allTextContents();
+ assert.match(strategyRows[1],/\$4\.00\$12\.00\$8\.00/);
+ assert.match(strategyRows[2],/\$4\.00\$20\.00\$16\.00/);
+ assert.match(strategyRows[3],/\$6\.00\$24\.00\$18\.00/);
+ await research.locator('#strategyWin').fill('5');
+ await research.locator('#strategyWin').press('Tab');
+ assert.equal(await research.locator('#strategyResults tr').count(),0);
+ await research.locator('#compareStrategies').click();
+ assert.equal(await research.locator('#strategyResults tr').count(),5);
+ await research.locator('#quickAmounts button[data-amount="5"]').click();
+ assert.equal(await research.locator('#win').inputValue(),'5');
+ assert.equal(await research.locator('#place').inputValue(),'5');
+ assert.equal(await research.locator('#exacta').inputValue(),'5');
  for(const [preset,stake,returned] of [['wbox','$4.00','$20.00'],['wp','$4.00','$12.00'],['wpbox','$6.00','$24.00']]){
   await research.locator('#preset').selectOption(preset);
   await research.locator('#compare').click();
@@ -91,10 +109,12 @@ try{
  await research.locator('#otherModels input').check();
  await research.locator('#win').fill('5');
  await research.locator('#compare').click();
+ await research.locator('summary').filter({hasText:'Saved strategies (this browser)'}).click();
  await research.locator('#saveName').fill('Custom research fixture');
  await research.locator('#saveStrategy').click();
  await research.reload();
  await research.waitForFunction(()=>document.querySelector('#results').rows.length>1);
+ await research.locator('summary').filter({hasText:'Saved strategies (this browser)'}).click();
  await research.locator('#saved').selectOption('Custom research fixture');
  await research.locator('#restoreStrategy').click();
  assert.equal(await research.locator('#win').inputValue(),'5');
