@@ -11,7 +11,7 @@
 <label>Win $<input id="win" type="number" min="0" step="0.01" value="2"></label><label>Place $<input id="place" type="number" min="0" step="0.01" value="2"></label><label>Exacta per ticket $<input id="exacta" type="number" min="0" step="0.01" value="1"></label><p><small>Locked PP60-D15 ignores custom amounts. Other structures use theoretical payout scaling, not track minimums.</small></p>
 <label>Track<select id="track"></select></label><label>Surface<select id="surface"></select></label><label>Distance<select id="distance"></select></label>
 <label>From<input id="from" type="date"></label><label>Through<input id="to" type="date"></label><button id="compare">Compare</button></fieldset>
-<fieldset><legend>Saved strategies (this browser)</legend><label>Name<input id="saveName" maxlength="80"></label><button id="saveStrategy">Save strategy</button><label>Saved<select id="saved"></select></label><button id="restoreStrategy">Restore</button><p id="saveStatus" role="status"></p></fieldset><label>Equal-spend reference budget ($)<input id="budget" type="number" min="1" step="0.01" value="100"></label><p><small>Common-race comparisons only. Proportional theoretical scaling; no ticket rounding or additional bets. ROI and losing streak are unchanged by scaling.</small></p><p id="coverage"></p><section id="dashboard" aria-label="Performance dashboard"><h2>Performance at a glance</h2><div id="summaryCards"></div><h2>Cumulative net profit</h2><div id="bankroll"></div></section><details open><summary>Detailed comparison</summary><div class="scroll"><table id="results"></table></div></details><p><small>Risk calculations use verified or inferred actual times where available; otherwise race order is approximate. Equal spend refers to actual total stake, not normalized stakes.</small></p>
+<fieldset><legend>Saved strategies (this browser)</legend><label>Name<input id="saveName" maxlength="80"></label><button id="saveStrategy">Save strategy</button><label>Saved<select id="saved"></select></label><button id="restoreStrategy">Restore</button><p id="saveStatus" role="status"></p></fieldset><label>Equal-spend reference budget ($)<input id="budget" type="number" min="1" step="0.01" value="100"></label><p><small>Common-race comparisons only. Proportional theoretical scaling; no ticket rounding or additional bets. ROI and losing streak are unchanged by scaling.</small></p><p id="coverage"></p><section aria-label="Wager strategy comparison"><h2>Compare wagering strategies</h2><p><small>Uses the first selected model and current race filters. Only races eligible for every strategy are included. Equal-budget net is theoretical proportional scaling.</small></p><button id="compareStrategies">Compare four strategies</button><p id="strategyStatus" role="status"></p><div class="scroll"><table id="strategyResults"></table></div></section><section id="dashboard" aria-label="Performance dashboard"><h2>Performance at a glance</h2><div id="summaryCards"></div><h2>Cumulative net profit</h2><div id="bankroll"></div></section><details open><summary>Detailed comparison</summary><div class="scroll"><table id="results"></table></div></details><p><small>Risk calculations use verified or inferred actual times where available; otherwise race order is approximate. Equal spend refers to actual total stake, not normalized stakes.</small></p>
 <details><summary>Evidence issues and conflicts</summary><pre id="issues" style="white-space:pre-wrap"></pre></details></main>
 <script type="module">
 import {settleCustomWagers,primePowerHybrid,historicalPP60D15} from './historical-wager-simulator.js';
@@ -28,6 +28,24 @@ if(!modelInputs(':checked').length&&modelInputs().length)modelInputs()[0].checke
 $('otherModelDetails').open=!!$('otherModels').querySelector(':checked');
 options('track',tracks);options('surface',surfaces);options('distance',distances);$('status').textContent=records.length?records.length+' archive evidence records loaded.':'Archive empty. Copy or import records using Historical Database Management first.';render();}catch(e){$('status').textContent=e.message;}}
 const money=v=>Number.isFinite(v)?'$'+v.toFixed(2):'—',pct=v=>Number.isFinite(v)?v.toFixed(2)+'%':'—';
+function compareStrategies(){
+ const table=$('strategyResults'),status=$('strategyStatus');table.replaceChildren();
+ try{
+ const selected=modelInputs(':checked')[0];if(!selected)throw Error('Select a model first.');
+ const [model,modelVersion]=JSON.parse(selected.value),models=[{model,modelVersion}];
+ const filters=Object.fromEntries(['track','surface','distance','from','to'].map(k=>[k,$(k).value]));
+ if(filters.from&&filters.to&&filters.from>filters.to)throw Error('Start date must precede end date.');
+ const budget=Number($('budget').value);if(!Number.isFinite(budget)||budget<=0)throw Error('Enter a positive comparison budget.');
+ const plans=[['$2 win/place','WIN_PLACE'],['$2 win + $1 exacta box','WIN_EXACTA'],['$2 win/place + $1 exacta box','WIN_PLACE_EXACTA'],['$2 win + $1 Prime Power companion',null]];
+ const results=plans.map(([label,strategy])=>({label,rows:historicalComparison(records,models,{...filters,mode:'COMMON',...(strategy?{strategy}:{customSettlement:(r,o,m)=>{const p=primePowerHybrid(r,m,{win:2,place:0,exacta:1,tickets:[]},{includeSecond:false});return p.available?settleCustomWagers(r,o,m,p.config):{included:false,reason:p.reason,stake:0,returned:0};}})}).models[0].rows}));
+ const key=r=>JSON.stringify([r.track,r.date,Number(r.race)]);
+ const sets=results.map(a=>new Set(a.rows.map(key)));const common=new Set([...sets[0]].filter(k=>sets.every(x=>x.has(k))));
+ status.textContent=selected.parentElement.textContent+' · '+common.size+' common eligible races · '+results.map(a=>a.label+': '+a.rows.length+' eligible before intersection').join(' · ');
+ const head=table.insertRow();for(const v of ['Strategy','Races','Stake','Return','Net','ROI','Equal-budget net'])cell(head,'th',v);
+ for(const a of results){const rows=a.rows.filter(r=>common.has(key(r))),stake=rows.reduce((n,r)=>n+r.stake,0),returned=rows.reduce((n,r)=>n+r.returned,0),net=returned-stake;const row=table.insertRow();for(const v of [a.label,rows.length,money(stake),money(returned),money(net),pct(stake?100*net/stake:null),stake?money(budget*net/stake):'—'])cell(row,'td',v);}
+ }catch(e){table.replaceChildren();status.textContent=e.message;}
+}
+$('compareStrategies').onclick=compareStrategies;
 function dashboard(s){
  const cards=$('summaryCards'),chart=$('bankroll');cards.replaceChildren();chart.replaceChildren();
  const add=(parent,tag,value)=>{const n=document.createElement(tag);n.textContent=value;parent.append(n);return n;};
@@ -57,7 +75,7 @@ function dashboard(s){
  draw('text',{x:386,y:242,'text-anchor':'middle',fill:'#9fb0c7','font-size':12},'Settled race number (0–'+n+')');
  add(chart,'small','Actual historical stakes; race sequence may differ between models. Not a starting bankroll or forecast.');
 }
-function render(){try{$('summaryCards').replaceChildren();$('bankroll').replaceChildren();$('results').replaceChildren();$('coverage').textContent='';$('issues').textContent='';const models=modelInputs(':checked').map(e=>{const [model,modelVersion]=JSON.parse(e.value);return {model,modelVersion};});if(!models.length)return;
+function render(){try{$('strategyResults').replaceChildren();$('strategyStatus').textContent='Run strategy comparison for the current filters.';$('summaryCards').replaceChildren();$('bankroll').replaceChildren();$('results').replaceChildren();$('coverage').textContent='';$('issues').textContent='';const models=modelInputs(':checked').map(e=>{const [model,modelVersion]=JSON.parse(e.value);return {model,modelVersion};});if(!models.length)return;
 const filters=Object.fromEntries(['mode','strategy','track','surface','distance','from','to'].map(k=>[k,$(k).value]));if(filters.from&&filters.to&&filters.from>filters.to)throw Error('Start date must precede end date.');
 const config={win:Number($('win').value),place:Number($('place').value),exacta:Number($('exacta').value),tickets:[]};
 const kind=filters.strategy;
