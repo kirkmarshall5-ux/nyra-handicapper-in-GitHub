@@ -274,7 +274,7 @@ import {readArchive,archivePerformance,distanceBand} from "./historical-archive.
 import {loadSummaryCache,saveSummaryCache} from './historical-summary-cache.js';
 import {migrateLegacyEvidence,readEvidenceRevision,readEvidenceSnapshot,ensureEvidenceRevision} from "./historical-evidence-storage.js";
 import {dashboardModels} from "./historical-results.js?v=20261207-adaptive";
-import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261207-compact";
+import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261215-cleanup";
 import {rankContenders} from "./contender-rankings.js?v=20261115-beyer";
 import {rankBrisnetModels} from "./brisnet-models.js?v=20261113-status";
 import {decodeTodayDistance} from "./finisher-drf-distance.js?v=20261018-5316";
@@ -1378,6 +1378,7 @@ async function clearLoadedProvider(provider){
  if(!providerCards[provider]||!providerCards[other])return;
  if(!confirm('Remove the loaded '+provider+' PP? The other source and historical database will be retained.'))return;
  removingProvider=true;
+ const previousInert=document.body.inert;document.body.inert=true;
  const status=document.getElementById('providerUploadStatus');
  try{
  if(!await save())throw Error('Current card could not be saved.');
@@ -1388,7 +1389,7 @@ async function clearLoadedProvider(provider){
  race=structuredClone(activeCard.races[n]);restoreRunnerEdits();renderAll();
  status.textContent=provider+' PP removed. '+other+' retained.';
  }catch(e){status.textContent='Card removal failed: '+e.message;}
- finally{removingProvider=false;}
+ finally{document.body.inert=previousInert;removingProvider=false;}
 }
 document.getElementById('clearBrisnetPP').onclick=()=>clearLoadedProvider('BRISNET');
 document.getElementById('clearDrfPP').onclick=()=>clearLoadedProvider('DRF');
