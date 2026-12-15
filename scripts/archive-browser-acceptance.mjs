@@ -63,6 +63,49 @@ try{
  return s.models.map(m=>m.roi===null?'—':m.roi.toFixed(2)+'%');
  });
  assert.deepEqual(expected,['300.00%','300.00%']);
+ {
+ // Consolidated research uses the same browser database and preserves it.
+ const researchBackup=structuredClone(comparisonBackup);
+ const rr=researchBackup.records[0].snapshot.races[0];
+ rr.models.push({...structuredClone(rr.models[0]),id:'drfBlend',label:'Retired test model'});
+ const researchContext=await browser.newContext({viewport:{width:768,height:1024},hasTouch:true});
+ const research=await researchContext.newPage(),researchErrors=[];
+ research.on('pageerror',e=>researchErrors.push(e.message));
+ await research.goto(base+'historical-roi-simulator.html');
+ await research.evaluate(async b=>{await (await import('/historical-evidence-storage.js')).importEvidenceData(b);},researchBackup);
+ await research.locator('#reload').click();
+ await research.waitForFunction(()=>document.querySelector('#results').rows.length>1);
+ assert.equal(await research.locator('#models input').count(),2);
+ assert.equal(await research.locator('#otherModels input').count(),1);
+ assert.equal(await research.locator('#otherModelDetails').getAttribute('open'),null);
+ const beforeResearch=await research.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData());
+ const metric=async name=>research.locator('#results tr').filter({has:research.getByText(name,{exact:true})}).locator('td').allTextContents();
+ assert.deepEqual(await metric('ROI'),expected);
+ for(const [preset,stake,returned] of [['wbox','$4.00','$20.00'],['wp','$4.00','$12.00'],['wpbox','$6.00','$24.00']]){
+  await research.locator('#preset').selectOption(preset);
+  await research.locator('#compare').click();
+  assert.deepEqual(await metric('Stake'),[stake,stake]);
+  assert.deepEqual(await metric('Return'),[returned,returned]);
+ }
+ await research.locator('#otherModelDetails summary').click();
+ await research.locator('#otherModels input').check();
+ await research.locator('#win').fill('5');
+ await research.locator('#compare').click();
+ await research.locator('#saveName').fill('Custom research fixture');
+ await research.locator('#saveStrategy').click();
+ await research.reload();
+ await research.waitForFunction(()=>document.querySelector('#results').rows.length>1);
+ await research.locator('#saved').selectOption('Custom research fixture');
+ await research.locator('#restoreStrategy').click();
+ assert.equal(await research.locator('#win').inputValue(),'5');
+ assert.equal(await research.locator('#otherModels input').isChecked(),true);
+ assert.equal((await metric('Stake')).length,3);
+ assert.deepEqual(await research.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData()),beforeResearch);
+ assert.deepEqual(researchErrors,[]);
+ await researchContext.close();
+ console.log('PASS: consolidated presets, retired model selection, saved custom strategy and database preservation');
+
+ }
  const dashboardContext=await browser.newContext({viewport:{width:768,height:1024},hasTouch:true});
  const dashboard=await dashboardContext.newPage();
  await dashboard.goto(base+'index.html?qa=1');

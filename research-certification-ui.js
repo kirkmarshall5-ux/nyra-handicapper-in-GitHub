@@ -10,9 +10,9 @@ export async function verifyStoragePreservation(run,storage){
  return report;
 }
 export function initResearchCertification(root,{pdfPages}){
- const panel=document.createElement('section');
+ const panel=document.createElement('details');
  panel.className='card span12';
- panel.innerHTML='<h3>Research Certification</h3><p>Read-only research check. Select the three original files for one card. Existing historical tests are not changed.</p><div style="display:grid;gap:12px"><label>Brisnet PP <input type="file" data-source="pp" accept=".pdf,application/pdf"></label><label>Equibase results <input type="file" data-source="chart" accept=".pdf,application/pdf"></label><label>Historical Batch JSON <input type="file" data-source="batch" accept=".json,application/json"></label></div><p><button type="button" data-run>Run Certification</button> <button type="button" data-download disabled>Download certification report</button></p><p role="status" aria-live="polite" data-status></p><pre data-report style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>';
+ panel.innerHTML='<summary>Advanced: Research Certification</summary><p>Read-only research check. Select the three original files for one card. Existing historical tests are not changed.</p><div style="display:grid;gap:12px"><label>Brisnet PP <input type="file" data-source="pp" accept=".pdf,application/pdf"></label><label>Equibase results <input type="file" data-source="chart" accept=".pdf,application/pdf"></label><label>Historical Batch JSON <input type="file" data-source="batch" accept=".json,application/json"></label></div><p><button type="button" data-run>Run Certification</button> <button type="button" data-download disabled>Download certification report</button></p><p role="status" aria-live="polite" data-status></p><pre data-report style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>';
  root.append(panel);
  const q=s=>panel.querySelector(s),inputs=[...panel.querySelectorAll('input')],run=q('[data-run]'),download=q('[data-download]'),status=q('[data-status]'),output=q('[data-report]');
  let report=null,busy=false;

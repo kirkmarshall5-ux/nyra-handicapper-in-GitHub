@@ -7,6 +7,8 @@ export function settleCustomWagers(r,official,model,config){
  for(const x of [win,place,exacta])if(!Number.isFinite(x)||x<0||cents(x)!==x)throw Error('Invalid wager amount');
  if(!Array.isArray(tickets)||(!win&&!place&&(!exacta||!tickets.length)))throw Error('No active wagers');
  const excluded=reason=>({included:false,reason,stake:0,returned:0,wagers:[]});
+ const activeFTS=!!r.fts_research&&r.field.some(h=>Object.prototype.hasOwnProperty.call(r.fts_research,String(h?.name??h?.horse??'').replace(/\s*\([A-Za-z]{2,3}\)\s*$/,'').toLowerCase().replace(/[^a-z0-9]/g,'')));
+ if(activeFTS)return excluded('First-time starter race: research only');
  const eligibility=paperEligibility(model,r.field,r.race);
  if(r.cancelled||!eligibility.included)return excluded(r.cancelled?'Race cancelled':eligibility.reasons.join('; '));
  const ranks=model.rankings.map(program),first=ranks[0],pairs=new Map();
