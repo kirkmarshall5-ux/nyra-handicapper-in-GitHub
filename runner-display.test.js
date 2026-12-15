@@ -40,7 +40,7 @@ test('same program in different races and cards cannot share saved runner identi
  assert.notEqual(runnerStateKey('card-a',1,h),runnerStateKey('card-a',5,h));assert.notEqual(runnerStateKey('card-a',1,h),runnerStateKey('card-b',1,h));
  assert.notEqual(runnerStateKey('card-a',1,{n:'',name:'Alpha'}),runnerStateKey('card-a',1,{n:'',name:'Beta'}));
 });
-test('website uses guarded career labels, angles, style and pace clearing',()=>{
+test('website uses guarded career labels, angles, style and provider removal',()=>{
  const html=fs.readFileSync('index.html','utf8');
- for(const text of ['visibleAngles(h)','careerLabel(h)','clearPaceEvidence(h)'])assert.ok(html.includes(text));
+ for(const text of ['visibleAngles(h)','careerLabel(h)','removeProviderCardSession(providerCards,state,provider)'])assert.ok(html.includes(text));
 });
