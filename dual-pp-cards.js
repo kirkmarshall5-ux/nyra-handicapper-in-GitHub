@@ -48,3 +48,17 @@ export function writeProviderCardsSession(cards,state,selectedProvider){
   catch(e){tx.abort();reject(e);}
  });}finally{db.close();}});
 }
+
+ // Remove one source and select the retained source atomically. Never touch historical storage.
+export function removeProviderCardSession(cards,state,provider){
+ if(!PROVIDERS.includes(provider)||!cards[provider])throw Error('No card loaded for this source.');
+ const selected=PROVIDERS.find(p=>p!==provider&&cards[p]);
+ if(!selected)throw Error('Upload another PP before removing the last loaded card.');
+ putProviderCard({},cards[selected],selected);
+ const snapshot=structuredClone({card:cards[selected],state});
+ return orderedWrite(async()=>{const db=await openDB();try{await new Promise((resolve,reject)=>{
+ const tx=db.transaction('cards','readwrite'),store=tx.objectStore('cards');
+ tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+ try{store.put(snapshot.card,selected);store.delete(provider);store.put({state:snapshot.state,selectedProvider:selected,saved_at:new Date().toISOString()},'__session__');}catch(e){tx.abort();reject(e);}
+ });}finally{db.close();}});
+}
