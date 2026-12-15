@@ -95,6 +95,23 @@ try{
  assert.equal(await research.locator('#strategyResults tr').count(),0);
  await research.locator('#compareStrategies').click();
  assert.equal(await research.locator('#strategyResults tr').count(),5);
+ // Unequal eligibility: add a second race without Prime Power evidence.
+ const extra=structuredClone(researchBackup),extraCard=extra.records[0],extraDate='2025-02-01';
+ extraCard.snapshot.date=extraDate;
+ for(const race of extraCard.snapshot.races){race.race.date=extraDate;race.models=race.models.filter(m=>m.id!=='primePower');}
+ for(const official of Object.values(extraCard.officials))official.date=extraDate;
+ await research.evaluate(async b=>{await (await import('/historical-evidence-storage.js')).importEvidenceData(b);},extra);
+ await research.locator('#reload').click();
+ await research.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('2 archive'));
+ await research.locator('#strategyWin').fill('2');
+ await research.locator('#compareStrategies').click();
+ assert.match(await research.locator('#strategyStatus').innerText(),/1 common eligible races/);
+ const strategyCells=await research.locator('#strategyResults tr').nth(1).locator('td').allTextContents();
+ assert.deepEqual(strategyCells.slice(1),['1','$4.00','$12.00','$8.00','200.00%','$200.00']);
+ await research.evaluate(async b=>{await (await import('/historical-evidence-storage.js')).importEvidenceData(b,{replace:true});},researchBackup);
+ await research.locator('#reload').click();
+ await research.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('1 archive'));
+ console.log('PASS: unequal strategy eligibility and equal-budget net');
  await research.locator('#quickAmounts button[data-amount="5"]').click();
  assert.equal(await research.locator('#win').inputValue(),'5');
  assert.equal(await research.locator('#place').inputValue(),'5');
