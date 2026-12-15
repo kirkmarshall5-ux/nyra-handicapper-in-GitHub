@@ -78,7 +78,7 @@ for(const profile of profiles){
   const detail=page.locator('details').filter({has:page.locator('.comparison-row')});assert.equal(await detail.getAttribute('open'),null);await detail.locator(':scope > summary').click();assert.equal(await page.locator('#contenderCandidates').isVisible(),false);
   const boxes=await Promise.all(['brisResearchCandidates','brisContenderCandidates','topMl'].map(id=>page.locator('#'+id).locator('..').boundingBox()));
   assert.ok(boxes.every(Boolean));assert.ok(boxes.every(b=>Math.abs(b.y-boxes[0].y)<2),'All individual model boxes share one row');assert.equal(await page.locator('#raceNotes').isVisible(),false);
-  const sharedHeaders=await page.locator('#raceDayDashboard .dashboard-table').first().locator('thead th').allTextContents();assert.deepEqual(sharedHeaders.map(s=>s.replace(/\s+/g,'')),['Horse','PrimePower','Brisnet-RR','BrisnetContender','DRFV4.4c','M/Lrank']);
+  const sharedHeaders=await page.locator('#raceDayDashboard .dashboard-table').first().locator('thead th').allTextContents();assert.deepEqual(sharedHeaders.map(s=>s.replace(/\s+/g,'')),['Horse','DRFV4.4c','M/Lrank']);
   assert.equal(await page.locator('#raceDayDashboard option[value=drfFinisher]').count(),0);
   for(const note of await page.locator('#raceday .model-evidence-note').all())assert.equal(await note.isVisible(),false,'Coverage and optional-gap boxes must not appear below models');
   assert.ok(boxes.every((b,i)=>i===0||boxes[i-1].x<b.x),'Panels match shared grid order across one scrollable row');
@@ -540,7 +540,14 @@ for(const profile of profiles){
     await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});await page.locator('[data-tab="activecard"]').click();await page.locator('#activePdfCanvas').waitFor({state:'visible',timeout:15000});
     await page.locator('[data-tab="raceday"]').click();
    }finally{await page.unroute(pdfRoute);}
-   await page.locator('[data-tab="public"]').click();await page.locator('#manageSavedCards summary').click();await page.locator('#clearPP').click();assert.match(await page.locator('#ppStatus').innerText(),/other source is retained/);assert.match(await page.locator('#contenderCandidates').textContent(),/QA Paired/);await page.locator('#resetSample').click();assert.match(await page.locator('#cardKicker').innerText(),/2026-10-03/);assert.match(await page.locator('#providerCardsStatus').innerText(),/BRISNET: Belmont Park.*2026-10-18/);
+   await page.locator('[data-tab="public"]').click();await page.locator('#manageSavedCards summary').click();
+   page.once('dialog',d=>d.accept());await page.locator('#clearBrisnetPP').click();
+   await page.waitForFunction(()=>document.getElementById('providerCardsStatus').textContent.includes('BRISNET: not loaded'));
+   assert.match(await page.locator('#providerCardsStatus').innerText(),/DRF: Belmont Park/);
+   assert.equal(await page.locator('#clearDrfPP').isDisabled(),true);
+   await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});
+   assert.match(await page.locator('#providerCardsStatus').textContent(),/BRISNET: not loaded/);
+   assert.match(await page.locator('#providerCardsStatus').textContent(),/DRF: Belmont Park/);
 
    assert.equal(errors.length,0,'Dual-provider page errors: '+errors.join(' | '));
   }finally{
