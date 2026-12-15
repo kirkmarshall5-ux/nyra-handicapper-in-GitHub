@@ -541,6 +541,7 @@ for(const profile of profiles){
     await page.locator('[data-tab="raceday"]').click();
    }finally{await page.unroute(pdfRoute);}
    await page.locator('[data-tab="public"]').click();await page.locator('#manageSavedCards summary').click();
+   const retainedCards=await page.evaluate(async()=>{const m=await import('./dual-pp-cards.js');return m.readProviderCards();});
    page.once('dialog',d=>d.accept());await page.locator('#clearBrisnetPP').click();
    await page.waitForFunction(()=>document.getElementById('providerCardsStatus').textContent.includes('BRISNET: not loaded'));
    assert.match(await page.locator('#providerCardsStatus').innerText(),/DRF: Belmont Park/);
@@ -548,6 +549,16 @@ for(const profile of profiles){
    await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});
    assert.match(await page.locator('#providerCardsStatus').textContent(),/BRISNET: not loaded/);
    assert.match(await page.locator('#providerCardsStatus').textContent(),/DRF: Belmont Park/);
+   await page.evaluate(async cards=>{const m=await import('./dual-pp-cards.js');const session=await m.readProviderSession();await m.writeProviderCardsSession(cards,session.state,'DRF');},retainedCards);
+   await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});
+   await page.locator('[data-tab="public"]').click();await page.locator('#manageSavedCards summary').click();
+   page.once('dialog',d=>d.accept());await page.locator('#clearDrfPP').click();
+   await page.waitForFunction(()=>document.getElementById('providerCardsStatus').textContent.includes('DRF: not loaded'));
+   assert.match(await page.locator('#providerCardsStatus').innerText(),/BRISNET: Belmont Park/);
+   assert.equal(await page.locator('#clearBrisnetPP').isDisabled(),true);
+   await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});
+   assert.match(await page.locator('#providerCardsStatus').textContent(),/DRF: not loaded/);
+   assert.match(await page.locator('#providerCardsStatus').textContent(),/BRISNET: Belmont Park/);
 
    assert.equal(errors.length,0,'Dual-provider page errors: '+errors.join(' | '));
   }finally{
