@@ -566,12 +566,14 @@ try{
   assert.deepEqual(await metric('ROI'),['350.00%','350.00%']);
  }
  assert.deepEqual(await metric('Normalized return'),Array(2).fill(String.fromCharCode(36)+'450.00'));
+ await page.locator('summary').filter({hasText:'Saved strategies (this browser)'}).click();
  await page.locator('#saveName').fill('Test strategy');await page.locator('#saveStrategy').click();
  await page.locator('#strategy').selectOption('none');await page.locator('#compare').click();
  assert.deepEqual(await metric('Stake'),Array(2).fill(String.fromCharCode(36)+'10.00'));
  await page.locator('#restoreStrategy').click();assert.equal(await page.locator('#strategy').inputValue(),'box');
  await page.locator('#win').fill('-1');await page.locator('#compare').click();
  assert.match(await page.locator('#coverage').innerText(),/valid nonnegative/);
+ await page.locator('summary').filter({hasText:'Advanced date filters'}).click();
  await page.locator('#win').fill('2');await page.locator('#from').fill('2099-01-01');await page.locator('#compare').click();
  assert.match(await page.locator('#coverage').innerText(),/^0 matching races/);
  assert.deepEqual(await page.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData()),comparisonBackup);
