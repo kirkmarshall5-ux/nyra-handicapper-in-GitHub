@@ -39,7 +39,7 @@ export function historicalSnapshot({dashboards,sources=[],capturedAt=new Date().
  const races=dashboards.map(d=>{
   if(d.demonstration||d.race?.track!==first.track||d.race?.date!==first.date||!Number.isInteger(Number(d.race.number))||Number(d.race.number)<1||seen.has(Number(d.race.number)))fail('Mixed, duplicate or demonstration races cannot be combined.');
   seen.add(Number(d.race.number));validateField(d.field);
-  return {race:copy(d.race),field:copy(d.field),models:dashboardModels(d),fts_research:d.fts_research===undefined?null:copy(d.fts_research),cancelled:!!d.race.cancelled};
+  return {race:copy(d.race),field:copy(d.field),models:dashboardModels(d),fts_research:d.fts_research===undefined?null:copy(d.fts_research),cancelled:!!d.race.cancelled,...(d.ca2?{ca2:copy(d.ca2)}:{})};
  });
  return {schema:HISTORICAL_SCHEMA,kind:'RETROSPECTIVE',capturedAt,track:first.track,date:first.date,sources:copy(sources),races,notice:'Historical replay using the recorded model versions. Not verified pre-race profitability.'};
 }
