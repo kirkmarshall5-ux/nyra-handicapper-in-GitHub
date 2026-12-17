@@ -11,7 +11,7 @@ export function settleKey3(r,official,ca2){
  if(plan.decision!=='RATEABLE')return pass(plan.reason);
  const [winner,second]=verifyOfficial(r,official,{exacta:2});
  const wagers=plan.tickets.map(t=>{const hit=t.first===winner&&t.second===second;return {...t,hit,cost:t.amount,returned:hit?official.exactaPay*t.amount/official.exactaBase:0};});
- return {...base,included:true,stake:plan.total,returned:wagers.reduce((s,w)=>s+w.returned,0),wagers,exactaHit:wagers.some(w=>w.hit),sourceRef:official.sourceRef};
+ return {...base,included:true,stake:plan.total,returned:wagers.reduce((s,w)=>s+w.returned,0),wagers,exactaHit:wagers.some(w=>w.hit),sourceRef:official.sourceRef,actualPostTime:official.actualPostTime??null};
 }
 export function summarizeKey3(rows){
  const seen=new Set();let stake=0,returned=0,hits=0,races=0;
@@ -21,10 +21,13 @@ export function summarizeKey3(rows){
 
 // Risk metrics use deterministic date/track/race order, not actual post time.
 export function key3Risk(rows){
- const ordered=rows.filter(r=>r.included).slice().sort((a,b)=>a.date.localeCompare(b.date)||a.track.localeCompare(b.track)||Number(a.race)-Number(b.race));
+ const eligible=rows.filter(r=>r.included);
+ const verified=eligible.length>0&&eligible.every(r=>r.actualPostTime?.verified===true&&Number.isFinite(Date.parse(r.actualPostTime.utc)));
+ const fallback=(a,b)=>a.date.localeCompare(b.date)||a.track.localeCompare(b.track)||Number(a.race)-Number(b.race);
+ const ordered=eligible.slice().sort((a,b)=>verified?(Date.parse(a.actualPostTime.utc)-Date.parse(b.actualPostTime.utc)||fallback(a,b)):fallback(a,b));
  let balance=0,peak=0,drawdown=0,streak=0,longest=0;
  for(const r of ordered){balance+=r.returned-r.stake;peak=Math.max(peak,balance);drawdown=Math.max(drawdown,peak-balance);streak=r.exactaHit?0:streak+1;longest=Math.max(longest,streak);}
- return {maximumDrawdown:Math.round(drawdown*100)/100,longestLosingStreak:longest,riskOrder:'date-track-race'};
+ return {maximumDrawdown:Math.round(drawdown*100)/100,longestLosingStreak:longest,riskOrder:verified?'verified-post-time':'date-track-race'};
 }
 
 // Missing rankings and chart verification failures remain pending, not losses.
