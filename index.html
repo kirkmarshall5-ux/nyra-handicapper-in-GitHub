@@ -250,6 +250,7 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 </main>
 
 <script type="module">
+import {rankCA2} from "./ca2-raceday.js";
 import {initHistoricalResults} from "./historical-results-ui.js?v=20261207-research-nav";
 import {buildPicksSheet,createPicksPreview} from "./print-picks.js?v=20261207-compact";
 import {activeRunner} from './active-field.js';
@@ -682,12 +683,23 @@ document.getElementById('applyRaceConditions').onclick=async()=>{
  }catch(e){status.textContent='Conditions were not changed: '+e.message;}
  finally{button.disabled=false;}
 };
+function renderCA2Preview(){
+ const enabled=new URLSearchParams(location.search).get('ca2')==='test';
+ let panel=document.getElementById('ca2Preview');
+ if(!enabled||cardProvider(activeCard)!=='BRISNET'){if(panel)panel.hidden=true;return;}
+ if(!panel){panel=document.createElement('div');panel.id='ca2Preview';panel.className='note small';document.getElementById('brisResearchCandidates').after(panel);}
+ panel.hidden=false;
+ let result;
+ try{result=rankCA2(race,activeCard.date||race.date);}catch(e){result={decision:'PASS',reason:'CA-2 input unavailable'};}
+ panel.textContent='CA-2 · validation only — '+(result.decision==='RATEABLE'?result.order.slice(0,4).map((n,i)=>(i+1)+'. #'+n).join(' | '):'PASS — '+(result.reason||'Incomplete field'));
+}
 function renderRaceInsights(){
  renderManualConditions();
  const dashboard=currentDashboard();
  renderDashboard(dashboard);
  const researchSource=providerRace('BRISNET'),research=researchSource.race?rankBrisnetResearch(researchSource.race):null;
  document.getElementById('brisResearchCandidates').innerHTML=research?brisnetRankingHtml(research,'contender',researchSource.race).replace('Contender-Brisnet · experimental','Brisnet RR'):'<div class="note small">'+escapeText(researchSource.reason)+'</div>';
+ renderCA2Preview();
  const tapetaCard=document.getElementById('tapetaModelCard');
  tapetaCard.hidden=race.surface!=='Synth';
  tapetaCard.style.display=tapetaCard.hidden?'none':'';
