@@ -16,5 +16,13 @@ export function settleKey3(r,official,ca2){
 export function summarizeKey3(rows){
  const seen=new Set();let stake=0,returned=0,hits=0,races=0;
  for(const r of rows){const k=JSON.stringify([r.track,r.date,Number(r.race)]);if(seen.has(k))throw Error('Duplicate Key 3 race');seen.add(k);if(!r.included)continue;races++;stake+=r.stake;returned+=r.returned;hits+=Number(r.exactaHit);}
- return {races,excluded:rows.length-races,hits,hitRate:races?100*hits/races:null,stake,returned,profit:returned-stake,roi:stake?100*(returned-stake)/stake:null};
+ return {...key3Risk(rows),races,excluded:rows.length-races,hits,hitRate:races?100*hits/races:null,stake,returned,profit:returned-stake,roi:stake?100*(returned-stake)/stake:null};
+}
+
+// Risk metrics use deterministic date/track/race order, not actual post time.
+export function key3Risk(rows){
+ const ordered=rows.filter(r=>r.included).slice().sort((a,b)=>a.date.localeCompare(b.date)||a.track.localeCompare(b.track)||Number(a.race)-Number(b.race));
+ let balance=0,peak=0,drawdown=0,streak=0,longest=0;
+ for(const r of ordered){balance+=r.returned-r.stake;peak=Math.max(peak,balance);drawdown=Math.max(drawdown,peak-balance);streak=r.exactaHit?0:streak+1;longest=Math.max(longest,streak);}
+ return {maximumDrawdown:Math.round(drawdown*100)/100,longestLosingStreak:longest,riskOrder:'date-track-race'};
 }
