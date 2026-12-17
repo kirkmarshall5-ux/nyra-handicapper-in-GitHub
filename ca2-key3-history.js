@@ -26,3 +26,16 @@ export function key3Risk(rows){
  for(const r of ordered){balance+=r.returned-r.stake;peak=Math.max(peak,balance);drawdown=Math.max(drawdown,peak-balance);streak=r.exactaHit?0:streak+1;longest=Math.max(longest,streak);}
  return {maximumDrawdown:Math.round(drawdown*100)/100,longestLosingStreak:longest,riskOrder:'date-track-race'};
 }
+
+// Missing rankings and chart verification failures remain pending, not losses.
+export function evaluateKey3Card(snapshot,officials){
+ const rows=[],pending=[],seen=new Set();
+ for(const r of snapshot.races){
+  const n=String(r.race.number);
+  if(seen.has(n))throw Error('Duplicate Key 3 snapshot race');seen.add(n);
+  if(!r.ca2||r.ca2.version!=='CA2-v1.0'){pending.push({race:n,reason:'Frozen CA-2 evidence unavailable'});continue;}
+  const o=officials[n];if(!o){pending.push({race:n,reason:'Official result unavailable'});continue;}
+  try{rows.push(settleKey3(r,o,r.ca2));}catch(e){pending.push({race:n,reason:e.message});}
+ }
+ return {rows,pending,summary:summarizeKey3(rows)};
+}
