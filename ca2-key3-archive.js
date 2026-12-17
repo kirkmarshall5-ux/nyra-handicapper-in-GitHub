@@ -42,7 +42,8 @@ export function evaluateKey3Archive(records){
     if(!check.ok)continue;
     let slots=historicalStarterSelection({BRISNET:{...card,races:{[n]:raw}}},'BRISNET',n,check.starters);
     if(raw.surface!==r.race.surface||distanceIdentity(raw.dist)!==distanceIdentity(r.race.distance)){
-     const d=Number(distanceIdentity(r.race.distance));
+     const identity=distanceIdentity(r.race.distance);
+     const d=identity.startsWith('f:')?Number(identity.slice(2)):NaN;
      if(!Number.isFinite(d)||d<2)continue;
      slots=correctRaceConditions(slots,'BRISNET',n,{surface:r.race.surface,furlongs:d});
     }
