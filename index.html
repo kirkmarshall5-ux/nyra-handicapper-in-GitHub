@@ -472,6 +472,14 @@ function cachedArchivePerformance(cards,options){
  historySummaryTimer=setTimeout(()=>{if(revision===raceArchiveRevision&&cache===historyPerformanceCache&&!historicalArchiveError){try{saveSummaryCache(localStorage,revision,cache);}catch{}}},250);
  return value;
 }
+function verifiedLeaderProgram(m,field){
+ const norm=h=>String(h.name??'').replace(/\s*\([A-Za-z]{2,3}\)\s*$/,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+ const program=h=>String(h.n??'').trim().toUpperCase();
+ if(!field.length||m.rankings?.length!==field.length||new Set(field.map(norm)).size!==field.length||new Set(m.rankings.map(norm)).size!==field.length)return null;
+ const matched=m.rankings.map(h=>{const f=field.find(f=>norm(f)===norm(h)&&norm(h));if(!f||program(f)&&program(h)&&program(f)!==program(h))return null;return program(h)||program(f)||null;});
+ if(matched.some(n=>!n)||new Set(matched).size!==field.length)return null;
+ return matched[0];
+}
 function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCards,periodOverride=null){
  const host=target.querySelector('.dashboard-readiness');if(!host)return;
  const compact=new URLSearchParams(location.search).get('ca2')==='test'&&!qaHistoricalFixture;
@@ -519,7 +527,7 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
    box.append(overall);
   }
   const p=cachedArchivePerformance(archiveCards,{track,model:m.id,version:m.model_id,surface:d.race.surface,distance,from,to});
-  if(['brisResearch','brisAdaptive','brisContender','brisTapeta','brisTapetaNative','drfV44c','primePower','morningLine'].includes(m.id)&&m.available&&m.rankings?.length===d.field?.length&&new Set(m.rankings.map(h=>String(h.n))).size===d.field.length&&m.rankings.every(h=>d.field.some(f=>String(f.n)===String(h.n)))&&p.matched.win.races)winCandidates.push({m,stats:p.matched});
+  if(['brisResearch','brisAdaptive','brisContender','brisTapeta','brisTapetaNative','drfV44c','primePower','morningLine'].includes(m.id)&&m.available&&m.rankings?.length===d.field?.length&&(compact?verifiedLeaderProgram(m,d.field)!==null:new Set(m.rankings.map(h=>String(h.n))).size===d.field.length&&m.rankings.every(h=>d.field.some(f=>String(f.n)===String(h.n))))&&p.matched.win.races)winCandidates.push({m,stats:p.matched});
   const scopes=[['period',track+' · Selected period',p.all]];
   if(/synth|tapeta|all.weather/i.test(d.race.surface)){
    const band=Number(distance)<8?'Sprint':'Route';
@@ -557,7 +565,7 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
   const best=winCandidates[0];
   if(!eligible||!best){add(panel,'p',!eligible?'Current field not eligible for paper wagering.':'No qualifying historical results.');}
   else{
-   const {m,stats}=best,v=stats.win,n=String(m.rankings[0].n);
+   const {m,stats}=best,v=stats.win,n=compact?verifiedLeaderProgram(m,d.field):String(m.rankings[0].n);
    add(panel,'b',m.label+' — #'+n);
    add(panel,'p',v.hits+'/'+v.races+' wins · '+v.rate.toFixed(1)+'% · Win ROI '+(v.roi>0?'+':'')+v.roi.toFixed(1)+'%');
    add(panel,'p',stats.days+' qualifying racing days');
