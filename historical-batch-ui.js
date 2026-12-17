@@ -33,14 +33,22 @@ export function initHistoricalBatch(root,pdfPages){
   if(new URLSearchParams(location.search).get('ca2')==='test'){
    const details=add('details','');
    add('summary','CA-2 Key 3 — retrospective research',details);
+   details.open=true;
+   const label=add('label','CA-2 track: ',details);
+   const picker=add('select','',label);
+   picker.add(new Option('All tracks',''));
+   for(const t of [...new Set(coverageCards.map(c=>c.snapshot.track))].sort())picker.add(new Option(t,t));
+   picker.value=track;
    const button=add('button','Calculate Key 3 results',details);button.type='button';
    const output=add('div','Calculate from frozen CA-2 evidence.',details);
+   picker.addEventListener('change',()=>{output.textContent='Track changed. Press Calculate Key 3 results.';});
    button.addEventListener('click',async()=>{
     button.disabled=true;output.textContent='Calculating…';
     try{
      const {evaluateKey3Archive}=await import('./ca2-key3-archive.js');
-     const {summary:s,pending}=evaluateKey3Archive(subset);
+     const {summary:s,pending}=evaluateKey3Archive(coverageCards.filter(c=>!picker.value||c.snapshot.track===picker.value));
      output.replaceChildren();
+     if(!s.races)add('p','No eligible CA-2 results for this track. Retained Brisnet evidence must be backfilled before older races can be evaluated.',output);
      const money=n=>String.fromCharCode(36)+n.toFixed(2);
      for(const [label,value] of Object.entries({'Eligible races':s.races,'Exacta hits':s.hits,'Hit rate':s.hitRate==null?'—':s.hitRate.toFixed(2)+'%','Stake':money(s.stake),'Return':money(s.returned),'Profit':money(s.profit),'ROI':s.roi==null?'—':s.roi.toFixed(2)+'%','Maximum drawdown':money(s.maximumDrawdown),'Longest losing streak':s.longestLosingStreak,'Excluded':s.excluded,'Pending':pending.length,'Risk order':s.riskOrder}))add('div',label+': '+value,output);
      add('p','Retrospective only. Not independent validation. Older records without frozen CA-2 evidence remain pending.',output);
