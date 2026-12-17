@@ -275,7 +275,7 @@ import {readArchive,archivePerformance,distanceBand} from "./historical-archive.
 import {loadSummaryCache,saveSummaryCache} from './historical-summary-cache.js';
 import {migrateLegacyEvidence,readEvidenceRevision,readEvidenceSnapshot,ensureEvidenceRevision} from "./historical-evidence-storage.js";
 import {dashboardModels} from "./historical-results.js?v=20261207-adaptive";
-import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261217-ca2-compact";
+import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261217-ca2-dual";
 import {rankContenders} from "./contender-rankings.js?v=20261115-beyer";
 import {rankBrisnetModels} from "./brisnet-models.js?v=20261113-status";
 import {decodeTodayDistance} from "./finisher-drf-distance.js?v=20261018-5316";
@@ -577,7 +577,7 @@ function renderDashboard(dashboardOverride=null){
  const target=document.getElementById('raceDayDashboard'),openDetails=[...target.querySelectorAll('details[open]')].map(el=>el.className);
  if(qaHistoricalFixture){target.replaceChildren();const host=document.createElement('div');host.className='dashboard-readiness';target.append(host);for(const m of qaHistoricalFixture.models){const box=document.createElement('div'),heading=document.createElement('b');heading.textContent=m.label;box.append(heading);host.append(box);}renderHistoricalPerformance(target,qaHistoricalFixture);return;}
  const dashboard=dashboardOverride||currentDashboard();const compact=new URLSearchParams(location.search).get('ca2')==='test';let preview=null;
- if(compact){const brisnet=cardProvider(activeCard)==='BRISNET';let ca2=null;if(brisnet){try{ca2=rankCA2(race,activeCard.date||race.date);}catch(e){ca2={decision:'PASS',reason:'CA-2 input unavailable'};}}preview={brisnet,ca2};}
+ if(compact){const bris=providerRace('BRISNET'),drf=providerRace('DRF');const brisnet=!!bris.race;let ca2=null;if(brisnet){try{ca2=rankCA2(bris.race,bris.race.date||providerCards.BRISNET?.date||activeCard.date);}catch(e){ca2={decision:'PASS',reason:'CA-2 input unavailable'};}}preview={brisnet,drf:!!drf.race,ca2};}
  target.innerHTML=dashboardHtml(dashboard,dashboardPaperSource,preview);renderHistoricalPerformance(target,dashboard);const explanations=document.getElementById('raceDayExplanations');explanations.replaceChildren(...target.querySelectorAll('.race-day-explanation'));
  try{picksPreview.refresh();}catch(e){document.getElementById('printPicksStatus').textContent='PDF refresh failed: '+e.message+'. Print Picks again after checking the loaded card.';}
  for(const el of target.querySelectorAll('details'))el.open=openDetails.includes(el.className);
@@ -688,11 +688,12 @@ document.getElementById('applyRaceConditions').onclick=async()=>{
 function renderCA2Preview(){
  const enabled=new URLSearchParams(location.search).get('ca2')==='test';
  let panel=document.getElementById('ca2Preview');
- if(!enabled||cardProvider(activeCard)!=='BRISNET'){if(panel)panel.hidden=true;return;}
+ const source=providerRace('BRISNET');
+ if(!enabled||!source.race){if(panel)panel.hidden=true;return;}
  if(!panel){panel=document.createElement('div');panel.id='ca2Preview';panel.className='note small';document.getElementById('brisResearchCandidates').after(panel);}
  panel.hidden=false;
  let result;
- try{result=rankCA2(race,activeCard.date||race.date);}catch(e){result={decision:'PASS',reason:'CA-2 input unavailable'};}
+ try{result=rankCA2(source.race,source.race.date||providerCards.BRISNET?.date||activeCard.date);}catch(e){result={decision:'PASS',reason:'CA-2 input unavailable'};}
  panel.textContent='CA-2 · validation only — '+(result.decision==='RATEABLE'?result.order.slice(0,4).map((n,i)=>(i+1)+'. #'+n).join(' | '):'PASS — '+(result.reason||'Incomplete field'));
 }
 function renderRaceInsights(){
