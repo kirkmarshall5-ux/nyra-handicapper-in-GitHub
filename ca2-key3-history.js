@@ -39,3 +39,15 @@ export function evaluateKey3Card(snapshot,officials){
  }
  return {rows,pending,summary:summarizeKey3(rows)};
 }
+
+// Bind a frozen result to the exact reconciled field before attaching it to a snapshot.
+export function attachKey3Evidence(r,brisRace,ca2){
+ const norm=h=>String(h.name??h.horse??'').replace(/\s*\([A-Za-z]{2,3}\)\s*$/,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+ const identity=h=>JSON.stringify([String(h.n??h.program??'').trim(),norm(h)]);
+ if(!brisRace||brisRace.track!==r.race.track||brisRace.date!==r.race.date||Number(brisRace.race)!==Number(r.race.number)||brisRace.surface!==r.race.surface||String(brisRace.dist)!==String(r.race.distance))throw Error('CA-2 source race identity mismatch');
+ const a=r.field.map(identity).sort(),b=brisRace.activeField.map(identity).sort();
+ if(new Set(a).size!==a.length||JSON.stringify(a)!==JSON.stringify(b))throw Error('CA-2 source field mismatch');
+ if(!ca2||!['RATEABLE','PASS'].includes(ca2.decision))throw Error('CA-2 result unavailable');
+ if(ca2.decision==='RATEABLE'&&key3Plan(ca2,r.field.map(h=>String(h.n))).decision!=='RATEABLE'&&r.field.length>=4)throw Error('CA-2 rankings incomplete');
+ return {...r,ca2:{version:'CA2-v1.0',decision:ca2.decision,reason:ca2.reason??null,order:[...(ca2.order??[])],fieldIdentity:a}};
+}
