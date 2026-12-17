@@ -1,11 +1,25 @@
+import {cardProvider} from './dual-pp-cards.js';
+import {historicalStarterSelection} from './historical-starter-selection.js';
+import {correctRaceConditions} from './manual-race-conditions.js';
+import {reconcileChartStarters} from './historical-chart-reconcile.js';
+import {captureHistoricalCA2} from './ca2-historical-capture.js';
+import {distanceIdentity} from './historical-archive-evidence.js';
 import {mergeEvidence,recoveryProjection} from './historical-archive-evidence.js';
 import {evaluateKey3Card,summarizeKey3} from './ca2-key3-history.js';
 // Read-only projection. Never append or modify the underlying archive.
 export function evaluateKey3Archive(records){
+ const retained=new Map();
+ for(const record of records)for(const p of record.pendingInputs??[]){
+  if(cardProvider(p.card)!=='BRISNET')continue;
+  const key=JSON.stringify([p.card.track,p.card.date]);
+  if(!retained.has(key))retained.set(key,new Map());
+  const id=p.card.source_sha256;
+  if(id)retained.get(key).set(id,p.card);
+ }
  const archive=mergeEvidence([],records),blocked=new Set(archive.conflicts.map(c=>c.race)),entries=new Map(),rows=[],pending=[];
  for(const card of recoveryProjection(archive.records))for(const r of card.snapshot.races){
   const key=JSON.stringify([card.snapshot.track,card.snapshot.date,Number(r.race.number)]);
-  if(!entries.has(key))entries.set(key,{evidence:new Map(),official:null});
+  if(!entries.has(key))entries.set(key,{evidence:new Map(),official:null,snapshot:r});
   const e=entries.get(key);
   if(r.ca2?.version==='CA2-v1.0'){
    const signature=JSON.stringify([r.ca2.decision,r.ca2.order,r.ca2.fieldIdentity]);
@@ -16,7 +30,28 @@ export function evaluateKey3Archive(records){
  }
  for(const [key,e] of entries){
   if(blocked.has(key)||e.evidence.size>1){pending.push({race:key,reason:'Conflicting historical evidence'});continue;}
-  if(!e.evidence.size){pending.push({race:key,reason:'Frozen CA-2 evidence unavailable'});continue;}
+  if(!e.evidence.size){
+   const r=e.snapshot,o=e.official;
+   const sources=retained.get(JSON.stringify([r.race.track,r.race.date]));
+   if(!o?.verified||!sources?.size){pending.push({race:key,reason:!o?.verified?'Official result unavailable':'Original Brisnet PP unavailable'});continue;}
+   const candidates=new Map();
+   for(const card of sources.values())try{
+    const n=r.race.number,raw=card.races[n];
+    if(!raw)continue;
+    const check=reconcileChartStarters(raw.horses,o.field);
+    if(!check.ok)continue;
+    let slots=historicalStarterSelection({BRISNET:{...card,races:{[n]:raw}}},'BRISNET',n,check.starters);
+    if(raw.surface!==r.race.surface||distanceIdentity(raw.dist)!==distanceIdentity(r.race.distance)){
+     const d=Number(distanceIdentity(r.race.distance));
+     if(!Number.isFinite(d)||d<2)continue;
+     slots=correctRaceConditions(slots,'BRISNET',n,{surface:r.race.surface,furlongs:d});
+    }
+    const c=captureHistoricalCA2(r,slots.BRISNET.races[n]).race;
+    if(c.ca2)candidates.set(JSON.stringify([c.ca2.decision,c.ca2.order,c.ca2.fieldIdentity]),c);
+   }catch{}
+   if(candidates.size!==1){pending.push({race:key,reason:candidates.size?'Conflicting reconstructed CA-2 rankings':'Retained PP could not be reconciled'});continue;}
+   e.evidence=candidates;
+  }
   const r=e.evidence.values().next().value;
   const result=evaluateKey3Card({races:[r]},{[r.race.number]:e.official});
   rows.push(...result.rows);pending.push(...result.pending.map(p=>({...p,race:key})));
