@@ -19,8 +19,9 @@ export function evaluateKey3Archive(records){
  const archive=mergeEvidence([],records),blocked=new Set(archive.conflicts.map(c=>c.race)),entries=new Map(),rows=[],pending=[];
  for(const card of recoveryProjection(archive.records))for(const r of card.snapshot.races){
   const key=JSON.stringify([card.snapshot.track,card.snapshot.date,Number(r.race.number)]);
-  if(!entries.has(key))entries.set(key,{evidence:new Map(),official:null,snapshot:r});
+  if(!entries.has(key))entries.set(key,{evidence:new Map(),official:null,snapshots:[]});
   const e=entries.get(key);
+  e.snapshots.push(r);
   if(r.ca2?.version==='CA2-v1.0'){
    const signature=JSON.stringify([r.ca2.decision,r.ca2.order,r.ca2.fieldIdentity]);
    e.evidence.set(signature,r);
@@ -31,7 +32,10 @@ export function evaluateKey3Archive(records){
  for(const [key,e] of entries){
   if(blocked.has(key)||e.evidence.size>1){pending.push({race:key,reason:'Conflicting historical evidence'});continue;}
   if(!e.evidence.size){
-   const r=e.snapshot,o=e.official;
+   const o=e.official;
+   const matches=e.snapshots.filter(r=>o?.verified&&r.race.surface===o.surface&&distanceIdentity(r.race.distance)===distanceIdentity(o.distance)&&r.field.length===o.field?.length&&reconcileChartStarters(r.field,o.field).ok);
+   if(!matches.length){pending.push({race:key,reason:'No snapshot matches verified official starters and conditions'});continue;}
+   const r=matches[0];
    const sources=retained.get(JSON.stringify([r.race.track,r.race.date]));
    if(!o?.verified||!sources?.size){pending.push({race:key,reason:!o?.verified?'Official result unavailable':'Original Brisnet PP unavailable'});continue;}
    const candidates=new Map();
