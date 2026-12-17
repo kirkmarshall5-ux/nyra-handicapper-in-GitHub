@@ -201,7 +201,7 @@ export function dashboardHtml(d,selected='brisResearch',preview=null){
  const adaptiveModel=d.models.find(m=>m.id==='brisAdaptive');
  const adaptive=adaptiveModel?.adaptive;
  const notice=adaptiveNotice(d.models.find(m=>m.id==='brisResearch'),adaptiveModel);
- const liveGridIds=compact?(preview.brisnet?['brisResearch']:['drfV44c']):d.models.some(m=>m.id==='drfV44c')?[...currentGridIds.filter(id=>id!=='drfContender'),'drfV44c']:currentGridIds;
+ const liveGridIds=compact?[...(preview.brisnet?['brisResearch']:[]),...(preview.drf?['drfV44c']:[])]:d.models.some(m=>m.id==='drfV44c')?[...currentGridIds.filter(id=>id!=='drfContender'),'drfV44c']:currentGridIds;
  const visibleModelIds=compact?liveGridIds:d.models.some(m=>m.id==='drfV44c')?liveGridIds:d.drf_blend?[...currentGridIds,'drfBlend']:currentGridIds;
  const showBris=compact?preview.brisnet:d.models.some(m=>m.id==='brisResearch'&&m.available);
  const shownIds=visibleModelIds.filter(id=>!id.startsWith('bris')||showBris).filter(id=>id!=='drfV44c'&&id!=='drfContender'||d.models.some(m=>m.id===id&&m.available));
