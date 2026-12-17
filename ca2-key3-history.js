@@ -1,3 +1,4 @@
+import {distanceIdentity} from './historical-archive-evidence.js';
 import {verifyOfficial} from './historical-results.js';
 import {key3Plan} from './race-day-dashboard.js';
 // Accept only a frozen CA-2 result for the reconciled snapshot field.
@@ -9,7 +10,8 @@ export function settleKey3(r,official,ca2){
  if(r.field.some(h=>Object.prototype.hasOwnProperty.call(r.fts_research??{},name(h))))return pass('First-time starter race: research only');
  const plan=key3Plan(ca2,r.field.map(h=>String(h.n)));
  if(plan.decision!=='RATEABLE')return pass(plan.reason);
- const [winner,second]=verifyOfficial(r,official,{exacta:2});
+ const normalized=distanceIdentity(official.distance)===distanceIdentity(r.race.distance)?{...official,distance:r.race.distance}:official;
+ const [winner,second]=verifyOfficial(r,normalized,{exacta:2});
  const wagers=plan.tickets.map(t=>{const hit=t.first===winner&&t.second===second;return {...t,hit,cost:t.amount,returned:hit?official.exactaPay*t.amount/official.exactaBase:0};});
  return {...base,included:true,stake:plan.total,returned:wagers.reduce((s,w)=>s+w.returned,0),wagers,exactaHit:wagers.some(w=>w.hit),sourceRef:official.sourceRef,actualPostTime:official.actualPostTime??null};
 }
@@ -19,7 +21,7 @@ export function summarizeKey3(rows){
  return {...key3Risk(rows),races,excluded:rows.length-races,hits,hitRate:races?100*hits/races:null,stake,returned,profit:returned-stake,roi:stake?100*(returned-stake)/stake:null};
 }
 
-// Risk metrics use deterministic date/track/race order, not actual post time.
+// Use verified post times when complete; otherwise deterministic date/track/race order.
 export function key3Risk(rows){
  const eligible=rows.filter(r=>r.included);
  const verified=eligible.length>0&&eligible.every(r=>r.actualPostTime?.verified===true&&Number.isFinite(Date.parse(r.actualPostTime.utc)));
@@ -46,7 +48,7 @@ export function evaluateKey3Card(snapshot,officials){
 // Bind a frozen result to the exact reconciled field before attaching it to a snapshot.
 export function attachKey3Evidence(r,brisRace,ca2){
  const identity=key3Identity;
- if(!brisRace||brisRace.track!==r.race.track||brisRace.date!==r.race.date||Number(brisRace.race)!==Number(r.race.number)||brisRace.surface!==r.race.surface||String(brisRace.dist)!==String(r.race.distance))throw Error('CA-2 source race identity mismatch');
+ if(!brisRace||brisRace.track!==r.race.track||brisRace.date!==r.race.date||Number(brisRace.race)!==Number(r.race.number)||brisRace.surface!==r.race.surface||distanceIdentity(brisRace.dist)!==distanceIdentity(r.race.distance))throw Error('CA-2 source race identity mismatch');
  const a=r.field.map(identity).sort(),b=brisRace.activeField.map(identity).sort();
  if(new Set(a).size!==a.length||JSON.stringify(a)!==JSON.stringify(b))throw Error('CA-2 source field mismatch');
  if(!ca2||!['RATEABLE','PASS'].includes(ca2.decision))throw Error('CA-2 result unavailable');
