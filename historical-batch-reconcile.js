@@ -1,3 +1,4 @@
+import {captureHistoricalCA2} from './ca2-historical-capture.js';
 import {reconcileChartStarters} from './historical-chart-reconcile.js';
 import {historicalStarterSelection} from './historical-starter-selection.js';
 import {correctRaceConditions} from './manual-race-conditions.js';
@@ -35,6 +36,12 @@ export function reconcileBatchPair(pair,strategyId='WIN_EXACTA'){
    }
    const anchor=prepared[provider].races[number];
    const dashboard=buildRaceDashboard({anchor,sources:{BRISNET:pairedRace(prepared,'BRISNET',anchor),DRF:pairedRace(prepared,'DRF',anchor)}});
+   // Capture only after official starter and condition reconciliation.
+   const bris=pairedRace(prepared,'BRISNET',anchor);
+   if(bris.race&&dashboard.models.some(m=>m.id==='brisResearch'&&m.available)){
+    const capture=captureHistoricalCA2(dashboard,bris.race);
+    if(capture.race.ca2)dashboard.ca2=capture.race.ca2;
+   }
    const single=historicalSnapshot({dashboards:[dashboard],sources});
    const matched=matchEquibaseResults(single,parsed,strategyId);
    if(!matched.officials[number])throw Error(matched.pending.find(x=>x.race===number)?.reason||'Official result not verified');
