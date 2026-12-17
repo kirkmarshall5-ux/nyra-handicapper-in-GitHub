@@ -185,6 +185,19 @@ function pp60D15Html(d){
  const p=pp60D15Plan(d);
  return '<section class="note" aria-label="PP60-D15 wagering strategy" style="margin-top:12px"><h3 class="sectiontitle">PP60-D15 Wagering Strategy</h3><div class="dashboard-tickets">'+p.tickets.map(t=>'<div><span>'+esc(t.label)+'</span><b>'+String.fromCharCode(36)+t.amount.toFixed(2)+'</b></div>').join('')+'<div><b>Total wager</b><b>'+String.fromCharCode(36)+p.total.toFixed(2)+'</b></div></div><p class="tiny muted">'+esc(p.reason)+'</p><p class="tiny muted">Historical research rule · current active field · no automatic wagering.</p></section>';
 }
+// CA-2 Key 3 v1.0: preview only, no additional model qualification.
+export function key3Plan(result, activePrograms){
+ const pass=reason=>({decision:'PASS',reason,tickets:[],total:0});
+ if(result?.decision!=='RATEABLE')return pass(result?.reason||'CA-2 unavailable');
+ if(!Array.isArray(activePrograms)||!Array.isArray(result.order))return pass('Missing field or rankings');
+ const valid=n=>/^\d+[A-Z]?$/.test(n);
+ const a=activePrograms.map(String),o=result.order.map(String);
+ if(a.length<4)return pass('At least four active runners required');
+ if(a.length!==o.length||new Set(a).size!==a.length||new Set(o).size!==o.length||!a.every(valid)||!o.every(n=>a.includes(n)))return pass('Incomplete or inconsistent active field');
+ return {decision:'RATEABLE',tickets:o.slice(1,4).map(second=>({first:o[0],second,amount:2})),total:6};
+}
+function key3Html(plan){return `<section class="note" aria-label="CA-2 Key 3 wagering strategy"><h3 class="sectiontitle">CA-2 Key 3 · validation only</h3>${plan.decision==='RATEABLE'?`<div class="dashboard-tickets">${plan.tickets.map(t=>`<div><span>Exacta ${esc(t.first)} → ${esc(t.second)}</span><b>$2.00</b></div>`).join('')}<div><b>Total wager</b><b>$6.00</b></div></div>`:`<p>PASS — ${esc(plan.reason)}</p>`}<p class="tiny muted">Research preview · no automatic wagering.</p></section>`;}
+
 export function dashboardHtml(d,selected='brisResearch',preview=null){
  const compact=preview!==null, ca=preview?.ca2, caRanks=new Map((ca?.order??[]).flatMap((n,i)=>{const h=preview?.brisRace?.horses?.find(h=>program(h)===String(n).trim().toUpperCase());return h?[[key(h),i+1]]:[];}));
  const ftsCell=h=>{
@@ -220,6 +233,7 @@ export function dashboardHtml(d,selected='brisResearch',preview=null){
  <p class="tiny muted race-day-explanation">${showBris?'Horse rows are ordered by Brisnet RR rank; RR-unranked runners follow in program-number order.':'Horse rows are shown in program-number order.'} Other model rankings remain independent.</p>
  <p class="tiny muted race-day-explanation">Prime Power shows the number and rank printed in the Brisnet PP; printed ranks stay unchanged after scratches. RATEABLE means the field has ranking evidence; model validation and pre-race freeze verification are separate. Other numbers are each system’s rank. “—” means unranked or unavailable. ${d.has_fts?'FTS Research shows pedigree, trainer debut stats and recent workout percentile; it does not change model ranks. ?/* flag small pedigree samples.':''}</p>
  ${[...d.shortlist,...(d.remaining||[]),...(d.unranked||[])].length?table([...d.shortlist,...(d.remaining||[]),...(d.unranked||[])].sort((a,b)=>(a.ranks.brisResearch??Infinity)-(b.ranks.brisResearch??Infinity)||compare(a,b))):'<p class="small muted">Load verified PPs to compare selections.</p>'}
+ ${compact&&showBris?key3Html(key3Plan(ca,field(preview.brisRace).map(h=>String(h.n)))):''}
  ${pp60D15Html(d)}
  <p class="tiny muted dashboard-footer">Morning line: ${esc(d.morning_line.provider)} · ${d.morning_line.ranked}/${d.morning_line.eligible} priced.</p><div class="dashboard-plan-controls"><button type="button" class="secondary" id="dashboardFreeze">Freeze full card</button><span id="dashboardSnapshotStatus" class="tiny muted" role="status"></span></div>`;
 }
