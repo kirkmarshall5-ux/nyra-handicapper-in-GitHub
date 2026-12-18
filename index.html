@@ -484,7 +484,8 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
  const host=target.querySelector('.dashboard-readiness');if(!host)return;
  const compact=new URLSearchParams(location.search).get('ca2')==='test'&&!qaHistoricalFixture;
  const retained=new Set([...(providerRace('BRISNET').race?['ca2','brisResearch','brisContender','primePower']:[]),...(providerRace('DRF').race?['drfV44c']:[]),'morningLine']);
- const models=dashboardModels(d).filter(m=>!compact||retained.has(m.id)),date=d.race.date,track=d.race.track;
+ if(!compact&&providerRace('BRISNET').race){for(const id of ['brisAdaptive','brisTapeta','brisTapetaNative'])retained.add(id);}
+ const models=dashboardModels(d).filter(m=>qaHistoricalFixture||retained.has(m.id)),date=d.race.date,track=d.race.track;
  const cutoff=typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)?new Date(Date.parse(date+'T00:00:00Z')-86400000).toISOString().slice(0,10):null;
  const distance=d.race.distance_furlongs??decodeTodayDistance(d.race.conditions?.primaryDistanceLine||d.race.header||d.race.dist||d.race.distance||'').furlongs;
  const add=(parent,tag,value)=>{const n=document.createElement(tag);n.textContent=value;parent.append(n);return n;};
@@ -587,7 +588,7 @@ function renderDashboard(dashboardOverride=null){
  const target=document.getElementById('raceDayDashboard'),openDetails=[...target.querySelectorAll('details[open]')].map(el=>el.className);
  if(qaHistoricalFixture){target.replaceChildren();const host=document.createElement('div');host.className='dashboard-readiness';target.append(host);for(const m of qaHistoricalFixture.models){const box=document.createElement('div'),heading=document.createElement('b');heading.textContent=m.label;box.append(heading);host.append(box);}renderHistoricalPerformance(target,qaHistoricalFixture);return;}
  const dashboard=dashboardOverride||currentDashboard();const compact=new URLSearchParams(location.search).get('ca2')==='test';let preview=null;
- if(compact){const bris=providerRace('BRISNET'),drf=providerRace('DRF');const brisnet=!!bris.race;let ca2=null;if(brisnet&&!dashboard.models.find(m=>m.id==='brisResearch')?.available){ca2={decision:'PASS',reason:dashboard.models.find(m=>m.id==='brisResearch')?.reason||'Matching field unavailable'};}else if(brisnet){try{ca2=rankCA2(bris.race,bris.race.date||providerCards.BRISNET?.date||activeCard.date);}catch(e){ca2={decision:'PASS',reason:'CA-2 input unavailable'};}}preview={brisnet,drf:!!drf.race,ca2,brisRace:bris.race};}
+ {const bris=providerRace('BRISNET'),drf=providerRace('DRF');const brisnet=!!bris.race;let ca2=null;if(brisnet&&!dashboard.models.find(m=>m.id==='brisResearch')?.available){ca2={decision:'PASS',reason:dashboard.models.find(m=>m.id==='brisResearch')?.reason||'Matching field unavailable'};}else if(brisnet){try{ca2=rankCA2(bris.race,bris.race.date||providerCards.BRISNET?.date||activeCard.date);}catch(e){ca2={decision:'PASS',reason:'CA-2 input unavailable'};}}preview={compact,brisnet,drf:!!drf.race,ca2,brisRace:bris.race};}
  target.innerHTML=dashboardHtml(dashboard,dashboardPaperSource,preview);renderHistoricalPerformance(target,dashboard);const explanations=document.getElementById('raceDayExplanations');explanations.replaceChildren(...target.querySelectorAll('.race-day-explanation'));
  try{picksPreview.refresh();}catch(e){document.getElementById('printPicksStatus').textContent='PDF refresh failed: '+e.message+'. Print Picks again after checking the loaded card.';}
  for(const el of target.querySelectorAll('details'))el.open=openDetails.includes(el.className);
@@ -696,7 +697,7 @@ document.getElementById('applyRaceConditions').onclick=async()=>{
  finally{button.disabled=false;}
 };
 function renderCA2Preview(){
- const enabled=new URLSearchParams(location.search).get('ca2')==='test';
+ const enabled=true;
  let panel=document.getElementById('ca2Preview');
  const source=providerRace('BRISNET');
  if(!enabled||!source.race||document.querySelector('#raceDayDashboard .dashboard-readiness')){if(panel)panel.hidden=true;return;}
