@@ -15,18 +15,19 @@
 <details><summary>Evidence issues and conflicts</summary><pre id="issues" style="white-space:pre-wrap"></pre></details></main>
 <script type="module">
 import {settleCustomWagers,primePowerHybrid,historicalPP60D15} from './historical-wager-simulator.js';
+import {projectRecoveredCA2} from './ca2-key3-archive.js';
 import {readEvidence} from './historical-evidence-storage.js';
 import {historicalComparison} from './historical-comparison.js';
 const $=id=>document.getElementById(id);let records=[];
-const currentOrder=['brisResearch','brisAdaptive','brisContender','drfV44c','primePower','morningLine'];
+const currentOrder=['ca2','brisResearch','brisAdaptive','brisContender','drfV44c','primePower','morningLine'];
 const modelInputs=(selector='input')=>[...$('models').querySelectorAll(selector),...$('otherModels').querySelectorAll(selector)];
 const cell=(row,tag,value)=>{const e=document.createElement(tag);e.textContent=value;row.append(e);};
 function options(id,values){const el=$(id);el.replaceChildren(new Option('All',''));for(const v of [...values].sort())el.add(new Option(v,v));}
-async function load(){try{records=await readEvidence();const models=new Map(),tracks=new Set(),surfaces=new Set(),distances=new Set();for(const c of records)for(const r of c.snapshot.races){tracks.add(r.race.track);surfaces.add(r.race.surface);distances.add(r.race.distance);for(const m of r.models)if(m.available&&m.model_id&&m.rankings.length)models.set(JSON.stringify([m.id,m.model_id]),{model:m.id,modelVersion:m.model_id,label:m.label||m.id});}
+async function load(){try{const original=await readEvidence();const projection=projectRecoveredCA2(original);records=projection.records;const models=new Map(),tracks=new Set(),surfaces=new Set(),distances=new Set();for(const c of records)for(const r of c.snapshot.races){tracks.add(r.race.track);surfaces.add(r.race.surface);distances.add(r.race.distance);for(const m of r.models)if(m.available&&m.model_id&&m.rankings.length)models.set(JSON.stringify([m.id,m.model_id]),{model:m.id,modelVersion:m.model_id,label:m.label||m.id});}
 $('models').replaceChildren();$('otherModels').replaceChildren();for(const [k,m] of [...models].sort((a,b)=>{const order=m=>currentOrder.includes(m.model)?currentOrder.indexOf(m.model):currentOrder.length;return order(a[1])-order(b[1])||a[1].label.localeCompare(b[1].label)||a[1].modelVersion.localeCompare(b[1].modelVersion);})){const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.value=k;input.checked=m.model==='brisResearch'||m.model==='primePower';label.title=m.modelVersion;label.append(input,document.createTextNode(m.label));(currentOrder.includes(m.model)?$('models'):$('otherModels')).append(label);}
 if(!modelInputs(':checked').length&&modelInputs().length)modelInputs()[0].checked=true;
 $('otherModelDetails').open=!!$('otherModels').querySelector(':checked');
-options('track',tracks);options('surface',surfaces);options('distance',distances);$('status').textContent=records.length?records.length+' archive evidence records loaded.':'Archive empty. Copy or import records using Historical Database Management first.';render();}catch(e){$('status').textContent=e.message;}}
+options('track',tracks);options('surface',surfaces);options('distance',distances);$('status').textContent=records.length?original.length+' archive evidence records loaded; '+projection.added+' retrospective CA-2 races recovered.':'Archive empty. Copy or import records using Historical Database Management first.';render();}catch(e){$('status').textContent=e.message;}}
 const money=v=>Number.isFinite(v)?'$'+v.toFixed(2):'—',pct=v=>Number.isFinite(v)?v.toFixed(2)+'%':'—';
 function compareStrategies(){
  const table=$('strategyResults'),status=$('strategyStatus');table.replaceChildren();
