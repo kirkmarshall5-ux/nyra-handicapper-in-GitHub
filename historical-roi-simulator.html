@@ -2,8 +2,8 @@
 <style>
 :root{color-scheme:dark;--bg:#08101d;--panel:#111b2c;--line:#293a55;--gold:#efbd4e;--muted:#9fb0c7}*{box-sizing:border-box}body{font:16px system-ui;background:var(--bg);color:#f1f5fb;margin:0}main{max-width:1260px;margin:auto;padding:24px 18px}h1{margin:12px 0}nav{display:flex;flex-wrap:wrap;gap:8px}nav a,button{display:inline-block;border:1px solid var(--line);background:#17243a;color:#f1f5fb!important;padding:10px 14px;border-radius:9px;text-decoration:none;cursor:pointer}#compare{background:var(--gold);color:#121212!important;font-weight:700}fieldset{min-width:0;border:1px solid var(--line);background:var(--panel);border-radius:14px;margin:18px 0;padding:16px}legend{font-weight:700;padding:0 8px}label{display:inline-flex;flex-direction:column;gap:6px;margin:8px;max-width:100%}select,input,button{font:inherit}select,input:not([type=checkbox]){padding:10px;background:#17243a;color:#fff;border:1px solid var(--line);border-radius:8px;max-width:100%}#models label,#otherModels label{display:flex;flex-direction:row;align-items:center;margin:0;padding:10px;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}#models,#otherModels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:8px}#models input,#otherModels input{flex:none;accent-color:var(--gold)}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{padding:10px;text-align:right;border-bottom:1px solid var(--line)}td:first-child,th:first-child{text-align:left}th{overflow-wrap:anywhere}.scroll{overflow:auto;background:var(--panel);border-radius:12px}#status{color:var(--gold)}small{color:var(--muted)}#coverage{font-weight:600}details{margin:16px 0}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 #dashboard{margin:18px 0}#summaryCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}.summaryCard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}.summaryCard h3{margin:0 0 12px;font-size:16px}.summaryCard strong{font-size:30px;display:block}.summaryCard dl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:0}.summaryCard dd{margin:0;text-align:right}.summaryCard dt{color:var(--muted)}.positive{color:#76d6ac}.negative{color:#ff9d9d}#dashboard h2{font-size:20px}summary{cursor:pointer;padding:8px 0}#bankroll svg{width:100%;height:auto;display:block}#bankroll{background:var(--panel);padding:12px;border-radius:12px}#bankroll p{margin:6px 0}</style>
-<main><h1>Historical Research &amp; ROI Simulator</h1><nav aria-label="Research navigation"><a href="./index.html">Race Day Handicapper</a><a style="color:#9dd8ff" href="./historical-database-management.html">Historical Database Management</a></nav><p>Uses the master historical database in this browser. No separate data import is required. Common eligible races are the default; live model rankings remain unchanged.</p>
-<p id="status" role="status">Loading archive…</p><button id="reload">Reload archive</button><details><summary>Exotic payout evidence inventory</summary><p id="exoticAudit" role="status">Load archive to inspect payout availability.</p><small>Inventory only; positive payout and denomination fields are required. Missing or conflicting evidence cannot establish ROI.</small></details>
+<main><h1>Historical Research &amp; ROI Simulator</h1><nav aria-label="Research navigation"><a href="./index.html">Race Day Handicapper</a><a style="color:#9dd8ff" href="./historical-database-management.html">Historical Database Management</a></nav><p>Use the master historical database in this browser, or load a separate research backup below. Common eligible races are the default; live rankings and the master database remain unchanged.</p>
+<p id="status" role="status">Loading archive…</p><fieldset><legend>Research data</legend><label>Load Compact or Historical Database JSON<input id="researchArchiveFile" type="file" accept=".json,application/json"></label><button id="reload" type="button">Reload current archive</button> <button id="useMasterArchive" type="button">Use master database</button><p id="archiveSource" role="status"></p><small>Imported research backups are kept separately in this browser. Loading a different backup replaces only the research copy.</small></fieldset><details><summary>Exotic payout evidence inventory</summary><p id="exoticAudit" role="status">Load archive to inspect payout availability.</p><small>Inventory only; positive payout and denomination fields are required. Missing or conflicting evidence cannot establish ROI.</small></details>
 <fieldset><legend>Models to compare</legend><p><small>Model names are shown first. Exact version identifiers remain available in the results and model tooltips.</small></p><div id="models"></div><details id="otherModelDetails"><summary>Additional research and retired models</summary><div id="otherModels"></div></details></fieldset>
 <fieldset><legend>Wager and race filters</legend><label>Quick wager setup<select id="preset"><option value="">Custom settings</option><option value="wpbox">$2 win/place + $1 exacta box</option><option value="wbox">$2 win + $1 exacta box</option><option value="wp">$2 win/place</option></select></label>
 <fieldset><legend>Exotic research settings</legend><label>Verified payout JSON<input id="exoticFile" type="file" accept=".json,application/json"></label><p id="exoticImportStatus" role="status">No supplemental evidence loaded.</p><button id="clearExoticEvidence" type="button">Clear saved vertical payouts</button><label>Ranks by finishing position (comma-separated ranks; slash separates positions)<input id="exoticRanks" value="1 / 2,3,4 / 2,3,4"></label><label>Stake per combination ($)<input id="exoticBase" type="number" min="0.01" step="0.01" value="0.50"></label><small>Choose custom trifecta or superfecta above. These modes ignore win, place and exacta amounts. Imported records are saved in this browser and duplicate or conflicting evidence is reconciled. Keep your original JSON files as backups.</small></fieldset><div id="quickAmounts" role="group" aria-label="Quick wager amounts"><small>Set each active wager amount:</small> <button type="button" data-amount="1">$1</button> <button type="button" data-amount="2">$2</button> <button type="button" data-amount="5">$5</button></div><label>Sample<select id="mode"><option value="COMMON">Common eligible races</option><option value="ALL">All eligible races</option></select></label>
@@ -25,17 +25,66 @@ import {auditVerticalPayouts} from './research-exotic-payout-audit.js';
 import {settleCustomWagers,primePowerHybrid,historicalPP60D15} from './historical-wager-simulator.js';
 import {projectRecoveredCA2} from './ca2-key3-archive.js';
 import {readEvidence} from './historical-evidence-storage.js';
+import {prepareResearchArchive,readResearchArchive,saveResearchArchive,clearResearchArchive} from './research-archive-import.js';
 import {historicalComparison} from './historical-comparison.js';
 const $=id=>document.getElementById(id);let records=[];
 const currentOrder=['ca2','brisResearch','brisContender','drfV44c','primePower','morningLine'];
 const modelInputs=(selector='input')=>[...$('models').querySelectorAll(selector),...$('otherModels').querySelectorAll(selector)];
 const cell=(row,tag,value)=>{const e=document.createElement(tag);e.textContent=value;row.append(e);};
 function options(id,values){const el=$(id);el.replaceChildren(new Option('All',''));for(const v of [...values].sort())el.add(new Option(v,v));}
-async function load(){try{const original=await readEvidence();const audit=auditVerticalPayouts(original);$('exoticAudit').textContent=audit.verified+' races with verified standard results. '+['trifecta','superfecta'].map(k=>k+': '+audit[k].available+' available, '+audit[k].missing+' missing, '+audit[k].conflicting+' conflicting').join('; ');const projection=projectRecoveredCA2(original);records=projection.records;const models=new Map(),tracks=new Set(),surfaces=new Set(),distances=new Set();for(const c of records)for(const r of c.snapshot.races){tracks.add(r.race.track);surfaces.add(r.race.surface);distances.add(r.race.distance);for(const m of r.models)if(m.available&&m.model_id&&m.rankings.length)models.set(JSON.stringify([m.id,m.model_id]),{model:m.id,modelVersion:m.model_id,label:m.label||m.id});}
+let activeArchiveSource='',archiveBusy=false;
+function setArchiveBusy(busy){
+ archiveBusy=busy;
+ for(const id of ['researchArchiveFile','reload','useMasterArchive','compare','horizontalRun','compareStrategies'])$(id).disabled=busy;
+}
+function prepareMaster(original){return {projection:projectRecoveredCA2(original),audit:auditVerticalPayouts(original),originalCount:original.length};}
+function applyArchive({projection,audit,originalCount},source){
+ activeArchiveSource=source;
+ $('archiveSource').textContent=source;
+ $('exoticAudit').textContent=audit.verified+' races with verified standard results. '+['trifecta','superfecta'].map(k=>k+': '+audit[k].available+' available, '+audit[k].missing+' missing, '+audit[k].conflicting+' conflicting').join('; ');
+ records=projection.records;
+ const models=new Map(),tracks=new Set(),surfaces=new Set(),distances=new Set();for(const c of records)for(const r of c.snapshot.races){tracks.add(r.race.track);surfaces.add(r.race.surface);distances.add(r.race.distance);for(const m of r.models)if(m.available&&m.model_id&&m.rankings.length)models.set(JSON.stringify([m.id,m.model_id]),{model:m.id,modelVersion:m.model_id,label:m.label||m.id});}
 $('models').replaceChildren();$('otherModels').replaceChildren();for(const [k,m] of [...models].sort((a,b)=>{const order=m=>currentOrder.includes(m.model)?currentOrder.indexOf(m.model):currentOrder.length;return order(a[1])-order(b[1])||a[1].label.localeCompare(b[1].label)||a[1].modelVersion.localeCompare(b[1].modelVersion);})){const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.value=k;input.checked=m.model==='brisResearch'||m.model===([...models.values()].some(x=>x.model==='ca2')?'ca2':'primePower');label.title=m.modelVersion;label.append(input,document.createTextNode(m.label));(currentOrder.includes(m.model)?$('models'):$('otherModels')).append(label);}
 if(!modelInputs(':checked').length&&modelInputs().length)modelInputs()[0].checked=true;
 $('otherModelDetails').open=!!$('otherModels').querySelector(':checked');
-options('track',tracks);options('surface',surfaces);options('distance',distances);$('status').textContent=records.length?original.length+' archive evidence records loaded; '+projection.added+' retrospective CA-2 races recovered.':'Archive empty. Copy or import records using Historical Database Management first.';render();}catch(e){$('status').textContent=e.message;}}
+options('track',tracks);options('surface',surfaces);options('distance',distances);$('status').textContent=records.length?originalCount+' archive evidence records loaded; '+projection.added+' retrospective CA-2 races recovered.':'Archive empty. Load a Compact Database or Historical Database JSON above.';
+ invalidateHorizontal();render();
+}
+async function load(){
+ if(archiveBusy)return;
+ setArchiveBusy(true);
+ $('status').textContent='Loading archive…';
+ try{
+  const saved=await readResearchArchive();
+  if(saved){
+   if(saved.version!==1||!saved.blob)throw Error('Invalid saved research copy. Use master database or load another valid backup.');
+   applyArchive(await prepareResearchArchive(saved.blob),'Research copy: '+saved.name);
+  }else applyArchive(prepareMaster(await readEvidence()),'Master historical database');
+ }catch(e){
+  $('status').textContent='Archive load failed. '+e.message+(activeArchiveSource?' Previous loaded data retained.':'');
+ }finally{setArchiveBusy(false);}
+}
+async function importResearchFile(){
+ if(archiveBusy)return;
+ const file=$('researchArchiveFile').files[0];
+ if(!file)return;
+ setArchiveBusy(true);$('status').textContent='Validating '+file.name+'…';
+ try{
+  // Validate before replacing any saved copy or changing the displayed data.
+  const prepared=await prepareResearchArchive(file);
+  await saveResearchArchive(file,file.name);
+  applyArchive(prepared,'Research copy: '+file.name);
+ }catch(e){$('status').textContent='Import not saved; previous archive retained. '+e.message;}
+ finally{$('researchArchiveFile').value='';setArchiveBusy(false);}
+}
+async function useMasterArchive(){
+ if(archiveBusy||!confirm('Remove the saved research copy and load the master historical database? The master and payout files will not change.'))return;
+ setArchiveBusy(true);$('status').textContent='Loading master database…';
+ try{const prepared=prepareMaster(await readEvidence());await clearResearchArchive();applyArchive(prepared,'Master historical database');}
+ catch(e){$('status').textContent='Could not switch to master database. '+e.message;}
+ finally{setArchiveBusy(false);}
+}
+
 const money=v=>Number.isFinite(v)?'$'+v.toFixed(2):'—',pct=v=>Number.isFinite(v)?v.toFixed(2)+'%':'—';
 function compareStrategies(){
  const table=$('strategyResults'),status=$('strategyStatus');table.replaceChildren();
@@ -175,5 +224,6 @@ for(const k of ['strategyWin','strategyPlace','strategyExacta','budget','track',
 for(const host of ['models','otherModels'])$(host).addEventListener('change',()=>{$('strategyResults').replaceChildren();$('strategyStatus').textContent='Model selection changed. Run strategy comparison again.';});
 for(const k of ['horizontalType','horizontalRanks','horizontalBase','track','surface','distance','from','to'])$(k).addEventListener('change',invalidateHorizontal);
 for(const host of ['models','otherModels'])$(host).addEventListener('change',invalidateHorizontal);
-$('reload').onclick=()=>{invalidateHorizontal();load();};$('compare').onclick=render;load();
+$('researchArchiveFile').onchange=importResearchFile;$('useMasterArchive').onclick=useMasterArchive;
+$('reload').onclick=load;$('compare').onclick=render;load();
 </script></html>
