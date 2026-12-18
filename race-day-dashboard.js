@@ -1,3 +1,4 @@
+import {rankCA2} from './ca2-raceday.js';
 import {rankRRAdaptive,adaptiveNotice} from './rr-adaptive.js';
 import {activeRunner} from './active-field.js';
 import {rankTapetaNative} from './tapeta-native-adapter.mjs';
@@ -23,10 +24,10 @@ const field=r=>(r?.horses||[]).filter(active);
 const distance=r=>Number.isFinite(r?.distance_furlongs)?r.distance_furlongs:decodeTodayDistance(r?.conditions?.primaryDistanceLine||r?.header||r?.dist).furlongs;
 const compare=(a,b)=>program(a).localeCompare(program(b),undefined,{numeric:true});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const labels={brisAdaptive:'RR Adaptive',brisContender:'Brisnet Contender',brisResearch:'Brisnet-RR',drfContender:'DRF Contender',drfV44c:'DRF V4.4c',brisTapeta:'Brisnet RR-Tapeta',brisTapetaNative:'Tapeta-Native',morningLine:'Morning Line'};
+const labels={ca2:'CA-2',brisAdaptive:'RR Adaptive',brisContender:'Brisnet Contender',brisResearch:'Brisnet-RR',drfContender:'DRF Contender',drfV44c:'DRF V4.4c',brisTapeta:'Brisnet RR-Tapeta',brisTapetaNative:'Tapeta-Native',morningLine:'Morning Line'};
 const modelIds=['brisContender','brisResearch','drfContender'];
 const gridModelIds=['brisResearch','brisContender','drfContender'];
-const providerFor=id=>id.startsWith('bris')?'BRISNET':'DRF';
+const providerFor=id=>(id==='ca2'||id.startsWith('bris'))?'BRISNET':'DRF';
 export function morningLineNumber(value){
  const s=String(value??'').trim();
  if(/^\d+(?:\.\d+)?$/.test(s))return Number(s);
@@ -65,6 +66,11 @@ export function morningLineForRunner(source,h){
  return Number.isFinite(morningLineNumber(found.ml))?found.ml:null;
 }
 function forecast(id,r){
+ if(id==='ca2'){
+  const result=rankCA2(r,r.date);
+  const horses=new Map(field(r).map(h=>[program(h),h]));
+  return {...result,model_id:'CA2-v1.0',validation_status:'PENDING',rankings:(result.order||[]).map(n=>horses.get(String(n))).filter(Boolean)};
+ }
  if(id==='brisContender')return rankBrisnetModels(r)?.contender||{rankings:[],decision:'HOLD',reason:'Brisnet source unavailable'};
  if(id==='brisAdaptive')return rankRRAdaptive(r)||{rankings:[],decision:'HOLD',reason:'Brisnet source unavailable'};
  if(id==='brisResearch')return rankBrisnetResearch(r)||{rankings:[],decision:'HOLD',reason:'Brisnet source unavailable'};
@@ -129,7 +135,7 @@ export function buildRaceDashboard({anchor,sources,morningLineProvider='DRF',off
  }
  const checks=Object.fromEntries(['BRISNET','DRF'].map(p=>[p,sourceIssue(anchor,sources[p])]));
  const currentModelIds=anchor.surface==='Synth'?[...modelIds,'brisTapeta','brisTapetaNative']:modelIds;
- const models=[...currentModelIds,...(!checks.BRISNET&&ranker===forecast?['brisAdaptive']:[]),...(!checks.DRF&&ranker===forecast?['drfV44c']:[])].map(id=>{const p=providerFor(id),r=sources[p]?.race;
+ const models=[...currentModelIds,...(!checks.BRISNET&&ranker===forecast?['brisAdaptive','ca2']:[]),...(!checks.DRF&&ranker===forecast?['drfV44c']:[])].map(id=>{const p=providerFor(id),r=sources[p]?.race;
   return summarize(id,r,checks[p]?null:ranker(id,r),checks[p]);
  });
  const mlRace=sources[morningLineProvider]?.race,mlReason=checks[morningLineProvider]||null;
@@ -185,7 +191,21 @@ function pp60D15Html(d){
  const p=pp60D15Plan(d);
  return '<section class="note" aria-label="PP60-D15 wagering strategy" style="margin-top:12px"><h3 class="sectiontitle">PP60-D15 Wagering Strategy</h3><div class="dashboard-tickets">'+p.tickets.map(t=>'<div><span>'+esc(t.label)+'</span><b>'+String.fromCharCode(36)+t.amount.toFixed(2)+'</b></div>').join('')+'<div><b>Total wager</b><b>'+String.fromCharCode(36)+p.total.toFixed(2)+'</b></div></div><p class="tiny muted">'+esc(p.reason)+'</p><p class="tiny muted">Historical research rule · current active field · no automatic wagering.</p></section>';
 }
-export function dashboardHtml(d,selected='brisResearch'){
+// CA-2 Key 3 v1.0: preview only, no additional model qualification.
+export function key3Plan(result, activePrograms){
+ const pass=reason=>({decision:'PASS',reason,tickets:[],total:0});
+ if(result?.decision!=='RATEABLE')return pass(result?.reason||'CA-2 unavailable');
+ if(!Array.isArray(activePrograms)||!Array.isArray(result.order))return pass('Missing field or rankings');
+ const valid=n=>/^\d+[A-Z]?$/.test(n);
+ const a=activePrograms.map(String),o=result.order.map(String);
+ if(a.length<4)return pass('At least four active runners required');
+ if(a.length!==o.length||new Set(a).size!==a.length||new Set(o).size!==o.length||!a.every(valid)||!o.every(n=>a.includes(n)))return pass('Incomplete or inconsistent active field');
+ return {decision:'RATEABLE',tickets:o.slice(1,4).map(second=>({first:o[0],second,amount:2})),total:6};
+}
+function key3Html(plan){return `<section class="note" aria-label="CA-2 Key 3 wagering strategy"><h3 class="sectiontitle">CA-2 Key 3 · validation only</h3>${plan.decision==='RATEABLE'?`<div class="dashboard-tickets">${plan.tickets.map(t=>`<div><span>Exacta ${esc(t.first)} → ${esc(t.second)}</span><b>$2.00</b></div>`).join('')}<div><b>Total wager</b><b>$6.00</b></div></div>`:`<p>PASS — ${esc(plan.reason)}</p>`}<p class="tiny muted">Research preview · no automatic wagering.</p></section>`;}
+
+export function dashboardHtml(d,selected='brisResearch',preview=null){
+ const compact=preview!==null&&preview.compact!==false, ca=preview?.ca2, caRanks=new Map((ca?.order??[]).flatMap((n,i)=>{const h=preview?.brisRace?.horses?.find(h=>program(h)===String(n).trim().toUpperCase());return h?[[key(h),i+1]]:[];}));
  const ftsCell=h=>{
   const f=d.fts_research?.[key(h)];if(!f)return '—';
   const ped=f.pedigree?f.pedigree.score.toFixed(1)+f.pedigree.flag:f.pedigree_status==='TAPETA_UNVALIDATED'?'— (Tapeta untested)':f.pedigree_status==='REUPLOAD_REQUIRED'?'— (re-upload Brisnet PP)':'—';
@@ -200,25 +220,26 @@ export function dashboardHtml(d,selected='brisResearch'){
  const adaptiveModel=d.models.find(m=>m.id==='brisAdaptive');
  const adaptive=adaptiveModel?.adaptive;
  const notice=adaptiveNotice(d.models.find(m=>m.id==='brisResearch'),adaptiveModel);
- const liveGridIds=d.models.some(m=>m.id==='drfV44c')?[...currentGridIds.filter(id=>id!=='drfContender'),'drfV44c']:currentGridIds;
- const visibleModelIds=d.models.some(m=>m.id==='drfV44c')?liveGridIds:d.drf_blend?[...currentGridIds,'drfBlend']:currentGridIds;
- const showBris=d.models.some(m=>m.id==='brisResearch'&&m.available);
+ const liveGridIds=preview!==null?[...(preview.brisnet?(compact?['brisResearch','brisContender']:currentGridIds.filter(id=>id.startsWith('bris'))):[]),...(preview.drf?['drfV44c']:[])]:d.models.some(m=>m.id==='drfV44c')?[...currentGridIds.filter(id=>id!=='drfContender'),'drfV44c']:currentGridIds;
+ const visibleModelIds=preview!==null?liveGridIds:d.models.some(m=>m.id==='drfV44c')?liveGridIds:d.drf_blend?[...currentGridIds,'drfBlend']:currentGridIds;
+ const showBris=preview!==null?preview.brisnet:d.models.some(m=>m.id==='brisResearch'&&m.available);
  const shownIds=visibleModelIds.filter(id=>!id.startsWith('bris')||showBris).filter(id=>id!=='drfV44c'&&id!=='drfContender'||d.models.some(m=>m.id===id&&m.available));
- const headers={brisResearch:'Brisnet-RR',brisAdaptive:'RR Adaptive',brisTapeta:'RR-Tapeta<br>Research',brisTapetaNative:'Tapeta-Native',brisContender:'Brisnet<br>Contender',drfV44c:'DRF V4.4c',drfContender:'DRF Contender<br>Late +50%',drfBlend:'DRF V4.4c<br>Blend'};
+ const headers={ca2:'CA-2',brisResearch:'Brisnet-RR',brisAdaptive:'RR Adaptive',brisTapeta:'RR-Tapeta<br>Research',brisTapetaNative:'Tapeta-Native',brisContender:'Brisnet<br>Contender',drfV44c:'DRF V4.4c',drfContender:'DRF Contender<br>Late +50%',drfBlend:'DRF V4.4c<br>Blend'};
  const blendRanks=new Map((d.drf_blend?.rankings??[]).map(h=>[key(h),h.rank]));
- const row=h=>`<tr><th scope="row">${h.n?'#'+esc(h.n)+' ':''}${esc(h.name)}</th>${showBris?`<td>${esc(d.prime_power?.[key(h)]||'—')}</td>`:''}${[...shownIds,'morningLine'].map(id=>`<td${id==='brisResearch'?' class="model-rr"':''}>${(id==='drfBlend'?blendRanks.get(key(h)):h.ranks[id])??'—'}</td>`).join('')}${d.has_fts?`<td>${ftsCell(h)}</td>`:''}</tr>`;
- const table=rows=>`<div class="dashboard-scroll" tabindex="0" role="region" aria-label="Model ranking comparison"><table class="dashboard-table"><thead><tr><th scope="col">Horse</th>${showBris?'<th scope="col">Prime Power</th>':''}${shownIds.map(id=>`<th scope="col"${id==='brisResearch'?' class="model-rr"':''}>${headers[id]||esc(id)}</th>`).join('')}<th scope="col">M/L<br>rank</th>${d.has_fts?'<th scope="col">FTS<br>Research</th>':''}</tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`;
+ const row=h=>`<tr><th scope="row">${h.n?'#'+esc(h.n)+' ':''}${esc(h.name)}</th>${showBris?`<td>${esc(d.prime_power?.[key(h)]||'—')}</td>`:''}${[...(preview!==null&&showBris?['ca2']:[]),...shownIds,'morningLine'].map(id=>`<td${id==='brisResearch'?' class="model-rr"':''}>${(id==='ca2'?caRanks.get(key(h)):id==='drfBlend'?blendRanks.get(key(h)):h.ranks[id])??'—'}</td>`).join('')}${d.has_fts?`<td>${ftsCell(h)}</td>`:''}</tr>`;
+ const table=rows=>`<div class="dashboard-scroll" tabindex="0" role="region" aria-label="Model ranking comparison"><table class="dashboard-table"><thead><tr><th scope="col">Horse</th>${showBris?'<th scope="col">Prime Power</th>':''}${[...(preview!==null&&showBris?['ca2']:[]),...shownIds].map(id=>`<th scope="col"${id==='brisResearch'?' class="model-rr"':''}>${headers[id]||esc(id)}</th>`).join('')}<th scope="col">M/L<br>rank</th>${d.has_fts?'<th scope="col">FTS<br>Research</th>':''}</tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`;
  return `<div class="dashboard-heading"><div><div class="kicker">Race day dashboard</div><h3 class="sectiontitle">Shared selections &amp; order</h3></div><span class="badge">${d.field.length} eligible runners</span></div>
  ${d.demonstration?'<p class="small muted">Demonstration card · upload current PPs before use.</p>':''}
- <div class="dashboard-readiness">${liveGridIds.map(id=>d.models.find(m=>m.id===id)).filter(Boolean).map(m=>`<div${m.id==='brisResearch'?' class="model-rr-summary"':''}><b>${esc(m.label)}</b><span>${m.available?`${m.ranked}/${m.eligible} ranked · ${m.complete?'full field':'incomplete field'} · ${esc(m.decision)}`:esc(m.reason)}</span>${m.recovery_status==='RECOVERED'?`<small>RATEABLE — Recovered: ${m.recovery_reasons.map(h=>esc('#'+h.n+' '+h.name+': '+h.reasons.join('; '))).join(' · ')}</small>`:''}${m.unrated?.length?`<details class="tiny muted"><summary>PASS/HOLD: ${m.unrated.length} unranked starter${m.unrated.length===1?'':'s'}</summary><ul>${m.unrated.map(h=>`<li>#${esc(h.n)} ${esc(h.name)}: ${h.reasons.map(esc).join('; ')}</li>`).join('')}</ul></details>`:''}</div>`).join('')}</div>
- ${notice?`<p class="small" role="status">${notice.kind==='winner'?'⚠ Alternative winner':'ℹ Exacta companion'}: RR #${esc(notice.original)} → Adaptive #${esc(notice.alternative)} · ${esc(notice.message)}</p>`:''}
- ${adaptive?`<p class="tiny muted race-day-explanation" role="status">RR Adaptive · ${esc(adaptive.configuration)} · ${esc(adaptive.reason)}</p>`:''}
+ <div class="dashboard-readiness">${preview!==null&&showBris?`<div class="model-rr-summary"><b>CA-2</b><span>${ca?.decision==='RATEABLE'?ca.order.slice(0,4).map((n,i)=>`${i+1}. #${esc(n)}`).join(' · '):'PASS — '+esc(ca?.reason||'Unavailable')}</span><small>Validation only · independent history pending</small></div>`:''}${liveGridIds.map(id=>d.models.find(m=>m.id===id)).filter(Boolean).map(m=>`<div${m.id==='brisResearch'?' class="model-rr-summary"':''}><b>${esc(m.label)}</b><span>${m.available?`${m.ranked}/${m.eligible} ranked · ${m.complete?'full field':'incomplete field'} · ${esc(m.decision)}`:esc(m.reason)}</span>${m.recovery_status==='RECOVERED'?`<small>RATEABLE — Recovered: ${m.recovery_reasons.map(h=>esc('#'+h.n+' '+h.name+': '+h.reasons.join('; '))).join(' · ')}</small>`:''}${m.unrated?.length?`<details class="tiny muted"><summary>PASS/HOLD: ${m.unrated.length} unranked starter${m.unrated.length===1?'':'s'}</summary><ul>${m.unrated.map(h=>`<li>#${esc(h.n)} ${esc(h.name)}: ${h.reasons.map(esc).join('; ')}</li>`).join('')}</ul></details>`:''}</div>`).join('')}</div>
+ ${!compact&&notice?`<p class="small" role="status">${notice.kind==='winner'?'⚠ Alternative winner':'ℹ Exacta companion'}: RR #${esc(notice.original)} → Adaptive #${esc(notice.alternative)} · ${esc(notice.message)}</p>`:''}
+ ${!compact&&adaptive?`<p class="tiny muted race-day-explanation" role="status">RR Adaptive · ${esc(adaptive.configuration)} · ${esc(adaptive.reason)}</p>`:''}
  ${visibleModelIds.includes('drfBlend')&&d.drf_blend?.decision==='PASS'?`<p class="tiny muted">DRF Blend PASS · ${esc(d.drf_blend.reason)}</p>`:''}
  ${(d.display_issues??d.issues).length?`<p class="small bad" role="status">${(d.display_issues??d.issues).map(esc).join(' · ')}</p>`:''}
  ${d.starter_audit?.status==='MISMATCH'?`<p class="small bad" role="status">Official starter roster mismatch: missing ${esc(d.starter_audit.missing.join(', ')||'none')}; unexpected ${esc(d.starter_audit.unexpected.join(', ')||'none')}; identity mismatch ${esc(d.starter_audit.identityMismatch.join(', ')||'none')}. Structured freeze validation rejects this supplied-roster mismatch; the separate local Freeze All Models action is not certified.</p>`:d.starter_audit?.status==='MATCHES_SUPPLIED_ROSTER'?'<p class="tiny muted">Active field matches supplied starter roster; source and timing remain independently unverified.</p>':d.starter_audit?.status==='UNVERIFIED_ROSTER'?'<p class="small bad">Supplied starter roster is invalid or lacks an HTTPS source reference.</p>':''}
  <p class="tiny muted race-day-explanation">${showBris?'Horse rows are ordered by Brisnet RR rank; RR-unranked runners follow in program-number order.':'Horse rows are shown in program-number order.'} Other model rankings remain independent.</p>
  <p class="tiny muted race-day-explanation">Prime Power shows the number and rank printed in the Brisnet PP; printed ranks stay unchanged after scratches. RATEABLE means the field has ranking evidence; model validation and pre-race freeze verification are separate. Other numbers are each system’s rank. “—” means unranked or unavailable. ${d.has_fts?'FTS Research shows pedigree, trainer debut stats and recent workout percentile; it does not change model ranks. ?/* flag small pedigree samples.':''}</p>
  ${[...d.shortlist,...(d.remaining||[]),...(d.unranked||[])].length?table([...d.shortlist,...(d.remaining||[]),...(d.unranked||[])].sort((a,b)=>(a.ranks.brisResearch??Infinity)-(b.ranks.brisResearch??Infinity)||compare(a,b))):'<p class="small muted">Load verified PPs to compare selections.</p>'}
- ${pp60D15Html(d)}
+ ${preview!==null&&showBris?key3Html(key3Plan(ca,field(preview.brisRace).map(h=>String(h.n)))):''}
+ ${!compact||showBris?pp60D15Html(d):''}
  <p class="tiny muted dashboard-footer">Morning line: ${esc(d.morning_line.provider)} · ${d.morning_line.ranked}/${d.morning_line.eligible} priced.</p><div class="dashboard-plan-controls"><button type="button" class="secondary" id="dashboardFreeze">Freeze full card</button><span id="dashboardSnapshotStatus" class="tiny muted" role="status"></span></div>`;
 }

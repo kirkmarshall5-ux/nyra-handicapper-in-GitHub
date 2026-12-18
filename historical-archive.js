@@ -1,3 +1,4 @@
+import {settleRecoveredCA2} from './ca2-key3-archive.js';
 import {settleEvidence,distanceIdentity} from './historical-archive-evidence.js';
 import {importHistoricalSnapshot,evaluateHistoricalRace} from './historical-results.js?v=20261207-adaptive';
 const key=c=>JSON.stringify([c.snapshot.track,c.snapshot.date]);
@@ -19,6 +20,7 @@ const surface=v=>({synth:'tapeta',synthetic:'tapeta','all weather':'tapeta','all
 export function sprintRoute(value){const band=distanceBand(value);return band===null?null:band==='route'?'route':'sprint';}
 // Cache settlement only for explicitly immutable Race Day archive arrays.
 const settlementCache=new WeakMap();
+const ca2RecoveryCache=new WeakMap();
 export function archivePerformance(cards,{track,model,version,surface:targetSurface,distance,from='',to='9999-12-31',cacheSettlement=false}){
  const all=[],matched=[],issues=[];
  if(!version)return {all:metrics(all),matched:metrics(matched),issues};
@@ -35,6 +37,19 @@ export function archivePerformance(cards,{track,model,version,surface:targetSurf
   }
   settled=cache.get(key);
  }else settled=settleEvidence(selected);
+ if(model==='ca2'){
+  let cache=cacheSettlement?ca2RecoveryCache.get(cards):null;
+  if(!cache){cache=new Map();if(cacheSettlement)ca2RecoveryCache.set(cards,cache);}
+  if(!cache.has(track)){
+   const trackCards=cards.filter(c=>c.snapshot.track===track);
+   cache.set(track,settleRecoveredCA2(trackCards,[]));
+  }
+  const recovered=cache.get(track);
+  const seen=new Set(settled.rows.filter(r=>r.model==='ca2').map(r=>JSON.stringify([r.track,r.date,Number(r.race)])));
+  const rows=recovered.rows.filter(r=>r.date>=from&&r.date<=to&&!seen.has(JSON.stringify([r.track,r.date,Number(r.race)])));
+  const pending=recovered.pending.filter(p=>{try{const [t,d]=JSON.parse(p.race);return t===track&&d>=from&&d<=to;}catch{return true;}});
+  settled={...settled,rows:[...settled.rows,...rows],issues:[...settled.issues,...pending]};
+ }
  const conditions=new Map();
  for(const c of selected)for(const r of c.snapshot.races){
   const o=c.officials?.[r.race.number];if(o?.verified)conditions.set(JSON.stringify([c.snapshot.track,c.snapshot.date,Number(r.race.number)]),o);

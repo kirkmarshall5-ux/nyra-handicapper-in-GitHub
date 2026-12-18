@@ -22,7 +22,7 @@ function sourceIdentity(card){
  if(!sources.length||sources.some(s=>!s.provider||!s.sha256||!s.parserVersion))return null;
  return key(card.snapshot.track,card.snapshot.date,sources.map(s=>key(s.provider,s.sha256,s.parserVersion)).sort());
 }
-function recoveryProjection(records){
+export function recoveryProjection(records){
  const verified=new Map();
  for(const card of records){
   const source=sourceIdentity(card);if(!source)continue;

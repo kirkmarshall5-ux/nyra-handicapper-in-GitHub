@@ -250,6 +250,7 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 </main>
 
 <script type="module">
+import {rankCA2} from "./ca2-raceday.js";
 import {initHistoricalResults} from "./historical-results-ui.js?v=20261207-research-nav";
 import {buildPicksSheet,createPicksPreview} from "./print-picks.js?v=20261207-compact";
 import {activeRunner} from './active-field.js';
@@ -274,7 +275,7 @@ import {readArchive,archivePerformance,distanceBand} from "./historical-archive.
 import {loadSummaryCache,saveSummaryCache} from './historical-summary-cache.js';
 import {migrateLegacyEvidence,readEvidenceRevision,readEvidenceSnapshot,ensureEvidenceRevision} from "./historical-evidence-storage.js";
 import {dashboardModels} from "./historical-results.js?v=20261207-adaptive";
-import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261215-cleanup";
+import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261217-ca2-identity";
 import {rankContenders} from "./contender-rankings.js?v=20261115-beyer";
 import {rankBrisnetModels} from "./brisnet-models.js?v=20261113-status";
 import {decodeTodayDistance} from "./finisher-drf-distance.js?v=20261018-5316";
@@ -471,9 +472,20 @@ function cachedArchivePerformance(cards,options){
  historySummaryTimer=setTimeout(()=>{if(revision===raceArchiveRevision&&cache===historyPerformanceCache&&!historicalArchiveError){try{saveSummaryCache(localStorage,revision,cache);}catch{}}},250);
  return value;
 }
+function verifiedLeaderProgram(m,field){
+ const norm=h=>String(h.name??'').replace(/\s*\([A-Za-z]{2,3}\)\s*$/,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+ const program=h=>String(h.n??'').trim().toUpperCase();
+ if(!field.length||m.rankings?.length!==field.length||new Set(field.map(norm)).size!==field.length||new Set(m.rankings.map(norm)).size!==field.length)return null;
+ const matched=m.rankings.map(h=>{const f=field.find(f=>norm(f)===norm(h)&&norm(h));if(!f||program(f)&&program(h)&&program(f)!==program(h))return null;return program(h)||program(f)||null;});
+ if(matched.some(n=>!n)||new Set(matched).size!==field.length)return null;
+ return matched[0];
+}
 function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCards,periodOverride=null){
  const host=target.querySelector('.dashboard-readiness');if(!host)return;
- const models=dashboardModels(d),date=d.race.date,track=d.race.track;
+ const compact=new URLSearchParams(location.search).get('ca2')==='test'&&!qaHistoricalFixture;
+ const retained=new Set([...(providerRace('BRISNET').race?['ca2','brisResearch','brisContender','primePower']:[]),...(providerRace('DRF').race?['drfV44c']:[]),'morningLine']);
+ if(!compact&&providerRace('BRISNET').race){for(const id of ['brisAdaptive','brisTapeta','brisTapetaNative'])retained.add(id);}
+ const models=dashboardModels(d).filter(m=>!compact||retained.has(m.id)),date=d.race.date,track=d.race.track;
  const cutoff=typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)?new Date(Date.parse(date+'T00:00:00Z')-86400000).toISOString().slice(0,10):null;
  const distance=d.race.distance_furlongs??decodeTodayDistance(d.race.conditions?.primaryDistanceLine||d.race.header||d.race.dist||d.race.distance||'').furlongs;
  const add=(parent,tag,value)=>{const n=document.createElement(tag);n.textContent=value;parent.append(n);return n;};
@@ -498,8 +510,8 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
   let box=[...host.children].find(n=>n.querySelector('b')?.textContent===m.label);
   if(!box&&['primePower','morningLine'].includes(m.id)){box=add(host,'div','');add(box,'b',m.label);}
   if(!box)continue;
-  const displayNames={brisResearch:'Brisnet RR',brisContender:'Contender',brisTapeta:'RR-Tapeta'};
-  const angles={brisResearch:'Recent Speed & Finish',brisAdaptive:'Surface & Distance Adaptation',brisContender:'Overall Contender Strength',brisTapeta:'Synthetic Pace & Finish',brisTapetaNative:'Synthetic Form & Suitability',drfV44c:'Independent Speed & Form',primePower:'Overall Ability Rating',morningLine:'Expected Betting Support'};
+  const displayNames={brisResearch:'Brisnet RR',brisContender:'Brisnet Contender',brisTapeta:'RR-Tapeta'};
+  const angles={ca2:'Position to Win & Finish',brisResearch:'Recent Speed & Finish',brisAdaptive:'Surface & Distance Adaptation',brisContender:'Overall Contender Strength',brisTapeta:'Synthetic Pace & Finish',brisTapetaNative:'Synthetic Form & Suitability',drfV44c:'Independent Speed & Form',primePower:'Overall Ability Rating',morningLine:'Expected Betting Support'};
   const heading=box.querySelector('b');
   if(heading&&angles[m.id]){heading.textContent=displayNames[m.id]||m.label;const angle=document.createElement('small');angle.className='model-angle';angle.textContent=angles[m.id];heading.append(angle);}
   const section=add(box,'div','');section.className='historical-performance';
@@ -516,7 +528,7 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
    box.append(overall);
   }
   const p=cachedArchivePerformance(archiveCards,{track,model:m.id,version:m.model_id,surface:d.race.surface,distance,from,to});
-  if(['brisResearch','brisAdaptive','brisContender','brisTapeta','brisTapetaNative','drfV44c','primePower','morningLine'].includes(m.id)&&m.available&&m.rankings?.length===d.field?.length&&new Set(m.rankings.map(h=>String(h.n))).size===d.field.length&&m.rankings.every(h=>d.field.some(f=>String(f.n)===String(h.n)))&&p.matched.win.races)winCandidates.push({m,stats:p.matched});
+  if(['ca2','brisResearch','brisAdaptive','brisContender','brisTapeta','brisTapetaNative','drfV44c','primePower','morningLine'].includes(m.id)&&m.available&&m.rankings?.length===d.field?.length&&(compact?verifiedLeaderProgram(m,d.field)!==null:new Set(m.rankings.map(h=>String(h.n))).size===d.field.length&&m.rankings.every(h=>d.field.some(f=>String(f.n)===String(h.n))))&&p.matched.win.races)winCandidates.push({m,stats:p.matched});
   const scopes=[['period',track+' · Selected period',p.all]];
   if(/synth|tapeta|all.weather/i.test(d.race.surface)){
    const band=Number(distance)<8?'Sprint':'Route';
@@ -554,7 +566,7 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
   const best=winCandidates[0];
   if(!eligible||!best){add(panel,'p',!eligible?'Current field not eligible for paper wagering.':'No qualifying historical results.');}
   else{
-   const {m,stats}=best,v=stats.win,n=String(m.rankings[0].n);
+   const {m,stats}=best,v=stats.win,n=compact?verifiedLeaderProgram(m,d.field):String(m.rankings[0].n);
    add(panel,'b',m.label+' — #'+n);
    add(panel,'p',v.hits+'/'+v.races+' wins · '+v.rate.toFixed(1)+'% · Win ROI '+(v.roi>0?'+':'')+v.roi.toFixed(1)+'%');
    add(panel,'p',stats.days+' qualifying racing days');
@@ -575,7 +587,9 @@ if(new URLSearchParams(location.search).get('qa')==='1'){
 function renderDashboard(dashboardOverride=null){
  const target=document.getElementById('raceDayDashboard'),openDetails=[...target.querySelectorAll('details[open]')].map(el=>el.className);
  if(qaHistoricalFixture){target.replaceChildren();const host=document.createElement('div');host.className='dashboard-readiness';target.append(host);for(const m of qaHistoricalFixture.models){const box=document.createElement('div'),heading=document.createElement('b');heading.textContent=m.label;box.append(heading);host.append(box);}renderHistoricalPerformance(target,qaHistoricalFixture);return;}
- const dashboard=dashboardOverride||currentDashboard();target.innerHTML=dashboardHtml(dashboard,dashboardPaperSource);renderHistoricalPerformance(target,dashboard);const explanations=document.getElementById('raceDayExplanations');explanations.replaceChildren(...target.querySelectorAll('.race-day-explanation'));
+ const dashboard=dashboardOverride||currentDashboard();const compact=new URLSearchParams(location.search).get('ca2')==='test';let preview=null;
+ {const bris=providerRace('BRISNET'),drf=providerRace('DRF');const brisnet=!!bris.race;let ca2=null;if(brisnet&&!dashboard.models.find(m=>m.id==='brisResearch')?.available){ca2={decision:'PASS',reason:dashboard.models.find(m=>m.id==='brisResearch')?.reason||'Matching field unavailable'};}else if(brisnet){try{ca2=rankCA2(bris.race,bris.race.date||providerCards.BRISNET?.date||activeCard.date);}catch(e){ca2={decision:'PASS',reason:'CA-2 input unavailable'};}}preview={compact,brisnet,drf:!!drf.race,ca2,brisRace:bris.race};}
+ target.innerHTML=dashboardHtml(dashboard,dashboardPaperSource,preview);renderHistoricalPerformance(target,dashboard);const explanations=document.getElementById('raceDayExplanations');explanations.replaceChildren(...target.querySelectorAll('.race-day-explanation'));
  try{picksPreview.refresh();}catch(e){document.getElementById('printPicksStatus').textContent='PDF refresh failed: '+e.message+'. Print Picks again after checking the loaded card.';}
  for(const el of target.querySelectorAll('details'))el.open=openDetails.includes(el.className);
  target.querySelector('#dashboardFreeze')?.closest('.dashboard-plan-controls')?.remove();
@@ -682,19 +696,33 @@ document.getElementById('applyRaceConditions').onclick=async()=>{
  }catch(e){status.textContent='Conditions were not changed: '+e.message;}
  finally{button.disabled=false;}
 };
+function renderCA2Preview(){
+ const enabled=true;
+ let panel=document.getElementById('ca2Preview');
+ const source=providerRace('BRISNET');
+ if(!enabled||!source.race||document.querySelector('#raceDayDashboard .dashboard-readiness')){if(panel)panel.hidden=true;return;}
+ if(!panel){panel=document.createElement('div');panel.id='ca2Preview';panel.className='note small';document.getElementById('brisResearchCandidates').after(panel);}
+ panel.hidden=false;
+ let result;
+ try{result=rankCA2(source.race,source.race.date||providerCards.BRISNET?.date||activeCard.date);}catch(e){result={decision:'PASS',reason:'CA-2 input unavailable'};}
+ panel.textContent='CA-2 · validation only — '+(result.decision==='RATEABLE'?result.order.slice(0,4).map((n,i)=>(i+1)+'. #'+n).join(' | '):'PASS — '+(result.reason||'Incomplete field'));
+}
 function renderRaceInsights(){
  renderManualConditions();
  const dashboard=currentDashboard();
  renderDashboard(dashboard);
  const researchSource=providerRace('BRISNET'),research=researchSource.race?rankBrisnetResearch(researchSource.race):null;
  document.getElementById('brisResearchCandidates').innerHTML=research?brisnetRankingHtml(research,'contender',researchSource.race).replace('Contender-Brisnet · experimental','Brisnet RR'):'<div class="note small">'+escapeText(researchSource.reason)+'</div>';
+ renderCA2Preview();
+ const compact=new URLSearchParams(location.search).get('ca2')==='test';
+ const contenderCard=document.getElementById('brisContenderCandidates').closest('.card');contenderCard.hidden=compact;contenderCard.style.display=compact?'none':'';
  const tapetaCard=document.getElementById('tapetaModelCard');
- tapetaCard.hidden=race.surface!=='Synth';
+ tapetaCard.hidden=compact||race.surface!=='Synth';
  tapetaCard.style.display=tapetaCard.hidden?'none':'';
  const tapeta=tapetaCard.hidden?null:dashboard.models.find(m=>m.id==='brisTapeta');
  document.getElementById('tapetaCandidates').innerHTML=tapeta?'<b>'+escapeText(tapeta.decision)+'</b><div class="tiny muted">Synthetic evidence: '+escapeText(tapeta.syntheticCoverage??'unavailable')+'/'+escapeText(tapeta.eligible)+'</div>'+ (tapeta.reason?'<div>'+escapeText(tapeta.reason)+'</div>':'')+tapeta.rankings.slice(0,4).map(h=>'<div>'+h.rank+'. #'+escapeText(h.n)+' '+escapeText(h.name)+'</div>').join(''):'';
  const nativeCard=document.getElementById('nativeModelCard');
- nativeCard.hidden=race.surface!=='Synth';
+ nativeCard.hidden=compact||race.surface!=='Synth';
  nativeCard.style.display=nativeCard.hidden?'none':'';
  const native=nativeCard.hidden?null:dashboard.models.find(m=>m.id==='brisTapetaNative');
  document.getElementById('nativeCandidates').innerHTML=native?'<b>'+escapeText(native.decision)+'</b><div class="tiny muted">Research V0.1 · '+escapeText(native.ranked)+'/'+escapeText(native.eligible)+' ranked</div>'+(native.reason?'<div>'+escapeText(native.reason)+'</div>':'')+native.rankings.slice(0,4).map(h=>'<div>'+h.rank+'. #'+escapeText(h.n)+' '+escapeText(h.name)+'</div>').join(''):'';
