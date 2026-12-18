@@ -72,3 +72,20 @@ export function evaluateKey3Archive(records){
  }
  return {rows,pending,summary:summarizeKey3(rows)};
 }
+
+// Convert verified recovered evidence to ordinary historical model snapshots.
+// Do not overwrite existing models or infer rankings from official finishes.
+export function recoveredCA2Models(records){
+ const {recovered,pending}=recoverCA2Evidence(records),models=[];
+ for(const {race,official} of recovered){
+  const c=race.ca2,k=JSON.stringify([race.race.track,race.race.date,Number(race.race.number)]);
+  if(!official?.verified||!c||c.decision!=='RATEABLE'){pending.push({race:k,reason:c?.reason||'Verified rateable CA-2 evidence unavailable'});continue;}
+  const field=new Map(race.field.map(h=>[String(h.n),h]));
+  if(c.order.length!==field.size||new Set(c.order.map(String)).size!==field.size||c.order.some(n=>!field.has(String(n)))){pending.push({race:k,reason:'Incomplete recovered CA-2 field'});continue;}
+  const identity=race.field.map(h=>JSON.stringify([String(h.n).trim(),String(h.name??'').replace(/\\s*\\([A-Za-z]{2,3}\\)\\s*$/,'').toLowerCase().replace(/[^a-z0-9]/g,'')])).sort();
+  if(JSON.stringify(identity)!==JSON.stringify(c.fieldIdentity)){pending.push({race:k,reason:'Recovered CA-2 field identity mismatch'});continue;}
+  const model={id:'ca2',label:'CA-2',provider:'BRISNET',model_id:'CA2-v1.0',available:true,decision:'RATEABLE',validation_status:'PENDING',complete:true,ranked:field.size,eligible:field.size,unrated:[],rankings:c.order.map((n,i)=>({rank:i+1,n:String(n),name:field.get(String(n)).name,score:null})),provenance:'RETROSPECTIVE'};
+  models.push({race:{...race,models:[model]},official});
+ }
+ return {models,pending};
+}
