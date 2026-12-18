@@ -1,3 +1,4 @@
+import {evaluateHistoricalRace} from './historical-results.js';
 import {cardProvider} from './dual-pp-cards.js';
 import {historicalStarterSelection} from './historical-starter-selection.js';
 import {correctRaceConditions} from './manual-race-conditions.js';
@@ -88,4 +89,22 @@ export function recoveredCA2Models(records){
   models.push({race:{...race,models:[model]},official});
  }
  return {models,pending};
+}
+
+// Read-only backfill settlement. Existing standard CA-2 records take precedence.
+export function settleRecoveredCA2(records,standardRows,strategy='WIN_EXACTA'){
+ const {models,pending}=recoveredCA2Models(records),rows=[];
+ const identity=r=>JSON.stringify([r.track,r.date,Number(r.race)]);
+ const seen=new Set(standardRows.filter(r=>r.model==='ca2').map(identity));
+ for(const {race,official} of models){
+  const k=identity({track:race.race.track,date:race.race.date,race:race.race.number});
+  if(seen.has(k))continue;
+  try{
+   const normalized=distanceIdentity(official.distance)===distanceIdentity(race.race.distance)?{...official,distance:race.race.distance}:official;
+   const settled=evaluateHistoricalRace(race,normalized,strategy);
+   rows.push(...settled.map(row=>({...row,actualPostTime:official.actualPostTime??null,provenance:'RETROSPECTIVE'})));
+   seen.add(k);
+  }catch(e){pending.push({race:k,reason:e.message});}
+ }
+ return {rows,pending};
 }
