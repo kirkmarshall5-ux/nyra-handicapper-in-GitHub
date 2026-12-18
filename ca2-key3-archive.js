@@ -7,7 +7,7 @@ import {distanceIdentity} from './historical-archive-evidence.js';
 import {mergeEvidence,recoveryProjection} from './historical-archive-evidence.js';
 import {evaluateKey3Card,summarizeKey3} from './ca2-key3-history.js';
 // Read-only projection. Never append or modify the underlying archive.
-export function evaluateKey3Archive(records){
+export function recoverCA2Evidence(records){
  const retained=new Map();
  for(const record of records)for(const p of record.pendingInputs??[]){
   if(cardProvider(p.card)!=='BRISNET')continue;
@@ -16,7 +16,7 @@ export function evaluateKey3Archive(records){
   const id=p.card.source_sha256;
   if(id)retained.get(key).set(id,p.card);
  }
- const archive=mergeEvidence([],records),blocked=new Set(archive.conflicts.map(c=>c.race)),entries=new Map(),rows=[],pending=[];
+ const archive=mergeEvidence([],records),blocked=new Set(archive.conflicts.map(c=>c.race)),entries=new Map(),recovered=[],pending=[];
  for(const card of recoveryProjection(archive.records))for(const r of card.snapshot.races){
   const key=JSON.stringify([card.snapshot.track,card.snapshot.date,Number(r.race.number)]);
   if(!entries.has(key))entries.set(key,{evidence:new Map(),official:null,snapshots:[]});
@@ -58,8 +58,17 @@ export function evaluateKey3Archive(records){
    e.evidence=candidates;
   }
   const r=e.evidence.values().next().value;
-  const result=evaluateKey3Card({races:[r]},{[r.race.number]:e.official});
-  rows.push(...result.rows);pending.push(...result.pending.map(p=>({...p,race:key})));
+  recovered.push({race:r,official:e.official});
+ }
+ return {recovered,pending};
+}
+
+// Preserve the original research API while sharing its recovery path.
+export function evaluateKey3Archive(records){
+ const {recovered,pending}=recoverCA2Evidence(records),rows=[];
+ for(const {race,official} of recovered){
+  const result=evaluateKey3Card({races:[race]},{[race.race.number]:official});
+  rows.push(...result.rows);pending.push(...result.pending.map(p=>({...p,race:JSON.stringify([race.race.track,race.race.date,Number(race.race.number)])})));
  }
  return {rows,pending,summary:summarizeKey3(rows)};
 }
