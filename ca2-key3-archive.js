@@ -108,3 +108,17 @@ export function settleRecoveredCA2(records,standardRows,strategy='WIN_EXACTA'){
  }
  return {rows,pending};
 }
+
+// Ephemeral standard archive records for the existing configurable ROI simulator.
+export function projectRecoveredCA2(records){
+ const {models,pending}=recoveredCA2Models(records);
+ const existing=new Set(records.flatMap(c=>c.snapshot.races.filter(r=>r.models.some(m=>m.id==='ca2'&&m.model_id==='CA2-v1.0'&&m.available&&m.rankings.length)).map(r=>JSON.stringify([r.race.track,r.race.date,Number(r.race.number)]))));
+ const additions=[];
+ for(const {race,official} of models){
+  const k=JSON.stringify([race.race.track,race.race.date,Number(race.race.number)]);
+  if(existing.has(k))continue;
+  existing.add(k);
+  additions.push({snapshot:{schema:'nyra-historical-results-v1',kind:'RETROSPECTIVE',capturedAt:new Date().toISOString(),track:race.race.track,date:race.race.date,sources:[],races:[race]},officials:{[race.race.number]:official}});
+ }
+ return {records:[...records,...additions],pending,added:additions.length};
+}
