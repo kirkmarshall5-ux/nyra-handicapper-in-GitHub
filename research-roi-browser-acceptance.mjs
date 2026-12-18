@@ -46,6 +46,21 @@ try{
  await page.waitForFunction(()=>document.querySelector('#exoticImportStatus').textContent.includes('1 conflicts'));
  await page.setViewportSize({width:820,height:1180});await page.screenshot({path:'roi-browser-ipad.png',fullPage:true});
  await page.click('#clearExoticEvidence');assert.match(await page.locator('#exoticImportStatus').innerText(),/0 available/);assert.match(await page.locator('#horizontalImportStatus').innerText(),/1 available/);
+ // Direct isolated archive import: different research sample, without editing master.
+ const subset=n=>[{snapshot:{...records[0].snapshot,races:races.slice(0,n)},officials:Object.fromEntries(Object.entries(officials).slice(0,n))}];
+ await page.locator('#researchArchiveFile').setInputFiles(file('compact-research.json',{schema:'nyra-historical-archive-compact-v1',records:subset(2),ppInputs:[]}));
+ await page.waitForFunction(()=>document.querySelector('#archiveSource').textContent.includes('compact-research.json')&&document.querySelector('#coverage').textContent.includes('2 common eligible'));
+ await page.locator('#researchArchiveFile').setInputFiles(file('bad-research.json',{schema:'nyra-historical-archive-compact-v1',records:[{pendingInputRefs:[8]}],ppInputs:[]}));
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Import not saved'));
+ assert.match(await page.locator('#coverage').innerText(),/2 common eligible/);
+ await page.reload();
+ await page.waitForFunction(()=>document.querySelector('#archiveSource').textContent.includes('compact-research.json')&&document.querySelector('#coverage').textContent.includes('2 common eligible'));
+ await page.locator('#researchArchiveFile').setInputFiles(file('normal-research.json',{schema:'nyra-historical-archive-evidence-v1',records:subset(1)}));
+ await page.waitForFunction(()=>document.querySelector('#archiveSource').textContent.includes('normal-research.json')&&document.querySelector('#coverage').textContent.includes('1 common eligible'));
+ await page.click('#useMasterArchive');
+ await page.waitForFunction(()=>document.querySelector('#archiveSource').textContent==='Master historical database'&&document.querySelector('#coverage').textContent.includes('3 common eligible'));
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#archiveSource').textContent==='Master historical database'&&document.querySelector('#coverage').textContent.includes('3 common eligible'));
+ assert.match(await page.locator('#horizontalImportStatus').innerText(),/1 available/);
  assert.deepEqual(errors,[]);
- console.log('ROI browser acceptance passed: real page, synthetic fixtures, saved imports, invalid import, conflict, saved custom settings, horizontal statistics and tablet viewport');
+ console.log('ROI browser acceptance passed: real page, synthetic fixtures, saved imports, invalid import, conflict, saved custom settings, horizontal statistics, direct research backup import and master isolation, and tablet viewport');
 }finally{await browser.close();}
