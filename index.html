@@ -483,7 +483,7 @@ function verifiedLeaderProgram(m,field){
 function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCards,periodOverride=null){
  const host=target.querySelector('.dashboard-readiness');if(!host)return;
  const compact=new URLSearchParams(location.search).get('ca2')==='test'&&!qaHistoricalFixture;
- const retained=new Set([...(providerRace('BRISNET').race?['ca2','brisResearch','primePower']:[]),...(providerRace('DRF').race?['drfV44c']:[]),'morningLine']);
+ const retained=new Set([...(providerRace('BRISNET').race?['ca2','brisResearch','brisContender','primePower']:[]),...(providerRace('DRF').race?['drfV44c']:[]),'morningLine']);
  const models=dashboardModels(d).filter(m=>!compact||retained.has(m.id)),date=d.race.date,track=d.race.track;
  const cutoff=typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)?new Date(Date.parse(date+'T00:00:00Z')-86400000).toISOString().slice(0,10):null;
  const distance=d.race.distance_furlongs??decodeTodayDistance(d.race.conditions?.primaryDistanceLine||d.race.header||d.race.dist||d.race.distance||'').furlongs;
@@ -509,7 +509,7 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
   let box=[...host.children].find(n=>n.querySelector('b')?.textContent===m.label);
   if(!box&&['primePower','morningLine'].includes(m.id)){box=add(host,'div','');add(box,'b',m.label);}
   if(!box)continue;
-  const displayNames={brisResearch:'Brisnet RR',brisContender:'Contender',brisTapeta:'RR-Tapeta'};
+  const displayNames={brisResearch:'Brisnet RR',brisContender:'Brisnet Contender',brisTapeta:'RR-Tapeta'};
   const angles={ca2:'Position to Win & Finish',brisResearch:'Recent Speed & Finish',brisAdaptive:'Surface & Distance Adaptation',brisContender:'Overall Contender Strength',brisTapeta:'Synthetic Pace & Finish',brisTapetaNative:'Synthetic Form & Suitability',drfV44c:'Independent Speed & Form',primePower:'Overall Ability Rating',morningLine:'Expected Betting Support'};
   const heading=box.querySelector('b');
   if(heading&&angles[m.id]){heading.textContent=displayNames[m.id]||m.label;const angle=document.createElement('small');angle.className='model-angle';angle.textContent=angles[m.id];heading.append(angle);}
