@@ -13,7 +13,8 @@ test('complete evidence is RATEABLE with a separate validation label despite opt
  const r=fixture(),before=structuredClone(r);
  for(const m of models(r)){assert.equal(m.decision,'RATEABLE');assert.equal(m.validation_status,'PENDING');assert.equal(m.research_only,true);assert.equal(m.bettingEnabled,false);assert.equal(m.probabilityCalibrated,false);assert.equal(m.rankings.length,2);}
  const d=buildRaceDashboard({anchor:r,sources:{BRISNET:{race:r}}});
- for(const m of d.models.filter(m=>m.provider==='BRISNET')){assert.equal(m.decision,'RATEABLE');assert.equal(m.validation_status,'PENDING');assert.equal(m.complete,true);}
+ for(const m of d.models.filter(m=>m.provider==='BRISNET'&&m.id!=='ca2')){assert.equal(m.decision,'RATEABLE');assert.equal(m.validation_status,'PENDING');assert.equal(m.complete,true);}
+ const ca2=d.models.find(m=>m.id==='ca2');assert.ok(ca2);assert.equal(ca2.decision,'PASS');assert.equal(ca2.complete,false);assert.equal(ca2.validation_status,'PENDING');
  assert.doesNotMatch(dashboardHtml(d),/validation pending/i);const brisHtml=brisnetRankingHtml(models(r)[0],'contender',r);assert.doesNotMatch(brisHtml,/validation pending/i);assert.match(brisHtml,/RATEABLE/);assert.doesNotMatch(brisHtml,/PASS — no wager/);const finisherHtml=finisherRankingHtml(r);assert.match(finisherHtml,/validation pending/i);assert.doesNotMatch(finisherHtml,/PASS — no wager/);
  assert.deepEqual(r,before);
 });
