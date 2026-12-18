@@ -1,11 +1,12 @@
 import {settleEvidence,distanceIdentity} from './historical-archive-evidence.js';
+import {evaluateHistoricalRace} from './historical-results.js';
 import {compareHistoricalSamples} from './historical-sample-metrics.js';
 const key=(track,date,race)=>JSON.stringify([track,date,Number(race)]);
 export function historicalComparison(records,models,{mode='COMMON',strategy='WIN_PLACE_EXACTA',track='',surface='',distance='',from='',to='',customSettlement=null}={}){
  const coverage=new Map();
  const program=h=>String(h?.n??h?.program??'').trim();
  const capture=(race,official,m)=>{
- const row=customSettlement(race,official,m);
+ const row=customSettlement?customSettlement(race,official,m):evaluateHistoricalRace({...race,models:[m]},official,strategy)[0];
  if(row.included)recordCoverage(race,official,m);
  return row;
  };
@@ -14,13 +15,7 @@ export function historicalComparison(records,models,{mode='COMMON',strategy='WIN
  const count=(n,k)=>finish.slice(0,k).filter(h=>ranks.slice(0,n).includes(h)).length;
  coverage.set(JSON.stringify([race.race.track,race.race.date,Number(race.race.number),m.id,m.model_id]),{winnerRank:ranks.indexOf(finish[0])+1,top3ITM:finish.length>=3?count(3,3):null,top4ITM:finish.length>=3?count(4,3):null,top4FirstFour:finish.length>=4?count(4,4):null});
  }
- const settled=settleEvidence(records,[],strategy,customSettlement?capture:null);
- if(!customSettlement){
- settleEvidence(records,[],strategy,(race,official,m)=>{
- recordCoverage(race,official,m);
- return {included:false,stake:0,returned:0};
- });
- }
+ const settled=settleEvidence(records,[],strategy,capture);
  const matching=new Set();
  for(const c of settled.records)for(const r of c.snapshot.races){
  const x=r.race;
