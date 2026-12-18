@@ -40,10 +40,15 @@ export function archivePerformance(cards,{track,model,version,surface:targetSurf
  if(model==='ca2'){
   let cache=cacheSettlement?ca2RecoveryCache.get(cards):null;
   if(!cache){cache=new Map();if(cacheSettlement)ca2RecoveryCache.set(cards,cache);}
-  const key=JSON.stringify([track,from,to]);
-  if(!cache.has(key)){if(cache.size>=16)cache.clear();cache.set(key,settleRecoveredCA2(selected,settled.rows));}
-  const recovered=cache.get(key);
-  settled={...settled,rows:[...settled.rows,...recovered.rows],issues:[...settled.issues,...recovered.pending]};
+  if(!cache.has(track)){
+   const trackCards=cards.filter(c=>c.snapshot.track===track);
+   cache.set(track,settleRecoveredCA2(trackCards,[]));
+  }
+  const recovered=cache.get(track);
+  const seen=new Set(settled.rows.filter(r=>r.model==='ca2').map(r=>JSON.stringify([r.track,r.date,Number(r.race)])));
+  const rows=recovered.rows.filter(r=>r.date>=from&&r.date<=to&&!seen.has(JSON.stringify([r.track,r.date,Number(r.race)])));
+  const pending=recovered.pending.filter(p=>{try{const [t,d]=JSON.parse(p.race);return t===track&&d>=from&&d<=to;}catch{return true;}});
+  settled={...settled,rows:[...settled.rows,...rows],issues:[...settled.issues,...pending]};
  }
  const conditions=new Map();
  for(const c of selected)for(const r of c.snapshot.races){
