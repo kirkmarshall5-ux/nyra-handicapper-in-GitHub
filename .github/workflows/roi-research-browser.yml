@@ -1,0 +1,32 @@
+name: ROI research browser acceptance
+on:
+  pull_request:
+    paths:
+      - 'historical-roi-simulator.html'
+      - 'research-*.js'
+      - 'research-*.mjs'
+      - '.github/workflows/roi-research-browser.yml'
+  push:
+    branches: [exotic-roi-research]
+jobs:
+  roi-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install --with-deps chromium
+      - run: node --test research-payout-storage.test.mjs research-horizontal-risk.test.mjs
+      - run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/roi-server.log 2>&1 &
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8765/historical-roi-simulator.html >/dev/null && break; sleep 1; done
+          node research-roi-browser-acceptance.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: roi-browser-ipad
+          path: roi-browser-ipad.png
+          if-no-files-found: ignore
