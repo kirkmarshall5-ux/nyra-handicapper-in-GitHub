@@ -1,3 +1,4 @@
+import {rankCA2} from './ca2-raceday.js';
 import {rankRRAdaptive,adaptiveNotice} from './rr-adaptive.js';
 import {activeRunner} from './active-field.js';
 import {rankTapetaNative} from './tapeta-native-adapter.mjs';
@@ -23,10 +24,10 @@ const field=r=>(r?.horses||[]).filter(active);
 const distance=r=>Number.isFinite(r?.distance_furlongs)?r.distance_furlongs:decodeTodayDistance(r?.conditions?.primaryDistanceLine||r?.header||r?.dist).furlongs;
 const compare=(a,b)=>program(a).localeCompare(program(b),undefined,{numeric:true});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const labels={brisAdaptive:'RR Adaptive',brisContender:'Brisnet Contender',brisResearch:'Brisnet-RR',drfContender:'DRF Contender',drfV44c:'DRF V4.4c',brisTapeta:'Brisnet RR-Tapeta',brisTapetaNative:'Tapeta-Native',morningLine:'Morning Line'};
+const labels={ca2:'CA-2',brisAdaptive:'RR Adaptive',brisContender:'Brisnet Contender',brisResearch:'Brisnet-RR',drfContender:'DRF Contender',drfV44c:'DRF V4.4c',brisTapeta:'Brisnet RR-Tapeta',brisTapetaNative:'Tapeta-Native',morningLine:'Morning Line'};
 const modelIds=['brisContender','brisResearch','drfContender'];
 const gridModelIds=['brisResearch','brisContender','drfContender'];
-const providerFor=id=>id.startsWith('bris')?'BRISNET':'DRF';
+const providerFor=id=>(id==='ca2'||id.startsWith('bris'))?'BRISNET':'DRF';
 export function morningLineNumber(value){
  const s=String(value??'').trim();
  if(/^\d+(?:\.\d+)?$/.test(s))return Number(s);
@@ -65,6 +66,11 @@ export function morningLineForRunner(source,h){
  return Number.isFinite(morningLineNumber(found.ml))?found.ml:null;
 }
 function forecast(id,r){
+ if(id==='ca2'){
+  const result=rankCA2(r,r.date);
+  const horses=new Map(field(r).map(h=>[program(h),h]));
+  return {...result,model_id:'CA2-v1.0',validation_status:'PENDING',rankings:(result.order||[]).map(n=>horses.get(String(n))).filter(Boolean)};
+ }
  if(id==='brisContender')return rankBrisnetModels(r)?.contender||{rankings:[],decision:'HOLD',reason:'Brisnet source unavailable'};
  if(id==='brisAdaptive')return rankRRAdaptive(r)||{rankings:[],decision:'HOLD',reason:'Brisnet source unavailable'};
  if(id==='brisResearch')return rankBrisnetResearch(r)||{rankings:[],decision:'HOLD',reason:'Brisnet source unavailable'};
@@ -129,7 +135,7 @@ export function buildRaceDashboard({anchor,sources,morningLineProvider='DRF',off
  }
  const checks=Object.fromEntries(['BRISNET','DRF'].map(p=>[p,sourceIssue(anchor,sources[p])]));
  const currentModelIds=anchor.surface==='Synth'?[...modelIds,'brisTapeta','brisTapetaNative']:modelIds;
- const models=[...currentModelIds,...(!checks.BRISNET&&ranker===forecast?['brisAdaptive']:[]),...(!checks.DRF&&ranker===forecast?['drfV44c']:[])].map(id=>{const p=providerFor(id),r=sources[p]?.race;
+ const models=[...currentModelIds,...(!checks.BRISNET&&ranker===forecast?['brisAdaptive','ca2']:[]),...(!checks.DRF&&ranker===forecast?['drfV44c']:[])].map(id=>{const p=providerFor(id),r=sources[p]?.race;
   return summarize(id,r,checks[p]?null:ranker(id,r),checks[p]);
  });
  const mlRace=sources[morningLineProvider]?.race,mlReason=checks[morningLineProvider]||null;
