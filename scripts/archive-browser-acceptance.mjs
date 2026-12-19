@@ -350,6 +350,7 @@ try{
  const trackValues=await dashboard.locator('[data-coverage-track] option').evaluateAll(options=>options.map(o=>o.value));
  assert.equal(trackValues.filter(value=>value===trackKey).length,1);
  assert.equal(new Set(trackValues).size,trackValues.length);
+ await dashboard.locator('[data-tab="historical"]').click();
  await dashboard.locator('[data-coverage-track]').selectOption(trackKey);
  assert.match(await dashboard.locator('[data-coverage]').textContent(),/Fixture partial parser issue/);
  assert.doesNotMatch(await dashboard.locator('[data-coverage]').textContent(),/Chart First Test/);
