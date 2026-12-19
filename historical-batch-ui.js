@@ -1,5 +1,5 @@
 import {trackKey} from './historical-track-identity.js';
-import {inventoryTrackLabel} from './historical-track-identity.js';
+import {historicalCoverageView} from './historical-coverage-view.js';
 import {parsePPCard} from './pp-format-router.js?v=20261115-beyer';
 import {parseEquibaseResults} from './equibase-results-parser.js';
 import {pairHistoricalCards} from './historical-batch-pairing.js';
@@ -28,7 +28,8 @@ export function initHistoricalBatch(root,pdfPages){
  const archiveStatus=s=>el('archive-status').textContent=s;
  let coverageCards=[],coverageCharts=[],conflictSummary=null,nonRunKeys=new Set();
  function renderCoverage(){
-  const select=el('coverage-track'),track=select.value,subset=coverageCards.filter(c=>!track||c.snapshot.track===track),out=el('coverage');out.replaceChildren();
+  const select=el('coverage-track'),track=select.value,out=el('coverage');out.replaceChildren();
+  const view=historicalCoverageView(coverageCards,coverageCharts,{selectedTrack:track,nonRunKeys});
   const add=(tag,value,parent=out)=>{const n=document.createElement(tag);n.textContent=value;parent.append(n);return n;};
   if(conflictSummary){
    const details=add('details','');
@@ -39,53 +40,26 @@ export function initHistoricalBatch(root,pdfPages){
     add('div',label+' · '+item.details.map(d=>d.type.replaceAll('_',' ')+(d.model?' '+d.model+' '+d.version:'')+' ('+d.occurrences+')').join('; '),details);
    }
   }
-  const days=new Map();
-  for(const c of subset){
-   const key=JSON.stringify([c.snapshot.track,c.snapshot.date]);
-   if(!days.has(key))days.set(key,{track:c.snapshot.track,date:c.snapshot.date,races:new Set(),official:new Set()});
-   const day=days.get(key);
-   for(const r of c.snapshot.races){const n=Number(r.race.number);day.races.add(n);if(c.officials?.[r.race.number]?.verified===true)day.official.add(n);}
-  }
-  const unique=[...days.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.track.localeCompare(b.track));
-  const races=unique.reduce((n,d)=>n+d.races.size,0),official=unique.reduce((n,d)=>n+d.official.size,0);
-  add('p',unique.length+' race days · '+races+' unique races · '+official+' with verified official records · '+(races-official-[...unique].reduce((a,d)=>a+[...d.races].filter(n=>!d.official.has(n)&&nonRunKeys.has(JSON.stringify([d.track,d.date,n]))).length,0))+' pending · '+subset.length+' evidence records');
+  const unique=view.storedDays;
+  add('p',unique.length+' race days · '+view.uniqueRaces+' unique races · '+view.verifiedRaces+' with verified official records · '+view.pendingRaces+' pending · '+view.evidenceRecords+' evidence records');
   add('p',unique.length?'Coverage: '+unique[0].date+' through '+unique.at(-1).date:'No stored cards for this selection.');
   const details=add('details','');add('summary','Stored race dates ('+unique.length+' race days)',details);
-  for(const d of unique)add('div',d.date+' · '+d.track+' · '+d.races.size+' races · '+([...d.races].filter(n=>!d.official.has(n)&&!nonRunKeys.has(JSON.stringify([d.track,d.date,n]))).length)+' pending',details);
-  const norm=trackKey;
-  const retainedByDay=new Map();
-  for(const chart of coverageCharts)for(const id of chart.parsed.identities||[]){
-   const key=norm(id.track)+'|'+id.date;
-   if(!retainedByDay.has(key))retainedByDay.set(key,[]);
-   retainedByDay.get(key).push({chart,id});
-  }
-  const checklist=[['Track','Date','Race','Action','Retained chart files']];
-  const nonRun=(d,n)=>nonRunKeys.has(JSON.stringify([d.track,d.date,n]));
-  const pendingDays=unique.filter(d=>[...d.races].some(n=>!d.official.has(n)&&!nonRun(d,n)));
-  const needs=add('details','');add('summary','Results needing attention ('+pendingDays.length+' race days)',needs);
-  for(const d of pendingDays){
-   const retained=retainedByDay.get(norm(d.track)+'|'+d.date)||[];
-   const line=add('div',d.date+' · '+inventoryTrackLabel(d.track),needs);
-   for(const n of [...d.races].filter(n=>!d.official.has(n)&&!nonRun(d,n)).sort((a,b)=>a-b)){
-    const matches=retained.filter(x=>Number(x.id.race)===n);
-    const reasons=[...new Set(matches.flatMap(x=>(x.chart.parsed.pending||[]).filter(p=>Number(p.race)===n).map(p=>p.reason)))];
-    const readable=matches.some(x=>(x.chart.parsed.races||[]).some(p=>Number(p.race)===n));
-    const action=(readable?'Retained official result; reconciliation needed':matches.length?'Retained chart; '+(reasons.join('; ')||'official result unavailable'):retained.length?'Retained chart does not cover this race':'No retained chart; locate Equibase PDF');
-    add('div','Race '+n+' · '+action,line);
-    checklist.push([inventoryTrackLabel(d.track),d.date,n,action,[...new Set(retained.map(x=>x.chart.file))].join('; ')]);
+  for(const d of unique)add('div',d.date+' · '+d.track+' · '+d.races.size+' races · '+d.pending.length+' pending',details);
+  const checklist=[['Track','Date','Race','Action','Retained chart files','Recorded chart filenames','Recorded PP files']];
+  const section=(title,days,chartOnly=false)=>{
+   const parent=add('details','');add('summary',title+' ('+days.length+' race days)',parent);
+   for(const d of days){
+    const line=add('div',d.date+' · '+d.track+(chartOnly?' · Equibase retained':''),parent);
+    for(const e of d.entries){
+     add('div','Race '+e.number+' · '+e.action,line);
+     checklist.push([d.track,d.date,e.number,e.action,e.files.join('; '),(e.recordedChartFiles??[]).join('; '),[...(d.ppFiles??[])].join('; ')]);
+    }
    }
-  }
-  const storedDays=new Set(coverageCards.map(c=>norm(c.snapshot.track)+'|'+c.snapshot.date));
-  const missing=new Map();
-  for(const chart of coverageCharts)for(const id of chart.parsed.identities||[]){
-   const key=norm(id.track)+'|'+id.date;
-   if((track&&norm(track)!==norm(id.track))||storedDays.has(key))continue;
-   missing.set(key,id);
-  }
-  const awaiting=add('details','');add('summary','Awaiting PPs ('+missing.size+' race days)',awaiting);
-  for(const id of [...missing.values()].sort((a,b)=>a.date.localeCompare(b.date)))add('div',id.date+' · '+inventoryTrackLabel(id.track)+' · Equibase retained',awaiting);
-  for(const id of missing.values())checklist.push([inventoryTrackLabel(id.track),id.date,'','Locate matching PP PDF',[...new Set((retainedByDay.get(norm(id.track)+'|'+id.date)||[]).map(x=>x.chart.file))].join('; ')]);
-  add('p',[...nonRunKeys].filter(k=>!track||JSON.parse(k)[0]===track).length+' confirmed cancelled / no-contest races; excluded from missing-files checklist and ROI.');
+  };
+  section('Results needing attention',view.resultsNeedingAttention);
+  section('Awaiting PPs',view.awaitingPP,true);
+  section('Partial cards needing review',view.partialCards);
+  add('p',view.nonRunCount+' confirmed cancelled / no-contest races; excluded from missing-files checklist and ROI.');
   const download=add('button','Download missing-files checklist (CSV)');
   download.type='button';download.disabled=checklist.length===1;
   download.onclick=()=>{
@@ -96,7 +70,7 @@ export function initHistoricalBatch(root,pdfPages){
   };
   add('p','Missing dates are not counted as losses. Model eligibility is evaluated separately.');
  }
- function setCoverage(a){coverageCards=a;const select=el('coverage-track'),previous=select.value;select.replaceChildren(new Option('All tracks',''));for(const track of [...new Set([...a.map(c=>c.snapshot.track),...coverageCharts.map(c=>c.parsed.identities[0].track)])].sort())select.add(new Option(track,track));if([...select.options].some(o=>o.value===previous))select.value=previous;renderCoverage();}
+ function setCoverage(a){coverageCards=a;const select=el('coverage-track'),previous=trackKey(select.value);select.replaceChildren(new Option('All tracks',''));const view=historicalCoverageView(a,coverageCharts,{nonRunKeys});for(const option of view.trackOptions)select.add(new Option(option.label,option.value));if([...select.options].some(o=>o.value===previous))select.value=previous;renderCoverage();}
  el('coverage-track').onchange=renderCoverage;
  let inventoryEpoch=0;
  async function refreshArchive(){const epoch=++inventoryEpoch;try{const a=await readArchive(),charts=await readPendingCharts(),summary=await readConflictSummary(),nonRun=await readConfirmedNonRunKeys();if(epoch!==inventoryEpoch)return;coverageCharts=charts;conflictSummary=summary;nonRunKeys=nonRun;setCoverage(a);archiveStatus(a.length+' evidence records stored locally. Export backups regularly.');}catch(e){if(epoch===inventoryEpoch)archiveStatus('Database unavailable: '+e.message);}}
@@ -222,3 +196,4 @@ export function initHistoricalBatch(root,pdfPages){
  el('save').onclick=()=>{if(!result||busy)return;const url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='Historical_Batch_'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};
  el('open').onchange=async()=>{const file=el('open').files[0];if(!file||busy)return;lock(true);try{const v=JSON.parse(await file.text());if(v.schema!=='nyra-historical-batch-v1')throw Error('Invalid batch backup');evaluateHistoricalBatch(v.cards,v.strategyId);recoveryPreview=true;cards=v.cards;issues=Array.isArray(v.importIssues)?v.importIssues:[];el('strategy').value=v.strategyId;render();status('Batch reopened and recalculated.');}catch(e){cards=[];issues=[];result=null;recoveryPreview=false;el('report').replaceChildren();status('Batch could not be reopened: '+e.message);}finally{el('open').value='';lock(false);}};
 }
+
