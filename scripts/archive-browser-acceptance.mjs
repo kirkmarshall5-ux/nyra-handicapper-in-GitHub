@@ -333,7 +333,9 @@ try{
   pending.officials={};
   await storage.appendEvidence([pending]);
   const race=pending.snapshot.races[0].race;
-  await storage.appendPendingCharts([{file:'parser-issue.pdf',sha256:'e'.repeat(64),parsed:{identities:[{track:pending.snapshot.track,date:pending.snapshot.date,race:Number(race.number)}],races:[],pending:[{race:Number(race.number),reason:'Fixture parser issue'}]}}]);
+  const chartTrack=pending.snapshot.track.slice(0,1)+' ? '+pending.snapshot.track.slice(1);
+  const partialRace=Math.max(...pending.snapshot.races.map(r=>Number(r.race.number)))+1;
+  await storage.appendPendingCharts([{file:'parser-issue.pdf',sha256:'e'.repeat(64),parsed:{identities:[{track:chartTrack,date:pending.snapshot.date,race:Number(race.number)},{track:chartTrack,date:pending.snapshot.date,race:partialRace}],races:[],pending:[{race:Number(race.number),reason:'Fixture parser issue'},{race:partialRace,reason:'Fixture partial parser issue'}]}}]);
   return pending.snapshot.date;
  },comparisonBackup);
  await dashboard.reload();
@@ -342,6 +344,14 @@ try{
  assert.ok(attentionText.includes(attention));
  assert.match(attentionText,/Retained chart; Fixture parser issue/);
  assert.match(attentionText,/Awaiting PPs/);
+ assert.match(attentionText,/Partial cards needing review \(1 race days\)/);
+ assert.match(attentionText,/Fixture partial parser issue; no race snapshot — review before requesting PP/);
+ const trackKey=await dashboard.evaluate(async t=>(await import('/historical-track-identity.js')).trackKey(t),comparisonBackup.records[0].snapshot.track);
+ assert.equal(await dashboard.locator('[data-coverage-track] option').filter({hasText:comparisonBackup.records[0].snapshot.track}).count(),1);
+ await dashboard.locator('[data-coverage-track]').selectOption(trackKey);
+ assert.match(await dashboard.locator('[data-coverage]').textContent(),/Fixture partial parser issue/);
+ assert.doesNotMatch(await dashboard.locator('[data-coverage]').textContent(),/Chart First Test/);
+ await dashboard.locator('[data-coverage-track]').selectOption('');
  const csvEvent=dashboard.waitForEvent('download');
  await dashboard.locator('[data-coverage] button').evaluate(button=>{if(button.disabled)throw Error('Checklist unexpectedly empty');button.click();});
  const csvDownload=await csvEvent;
@@ -349,6 +359,7 @@ try{
  assert.match(csv,/"Track","Date","Race","Action","Retained chart files"/);
  assert.match(csv,/Fixture parser issue/);
  assert.match(csv,/parser-issue\.pdf/);
+ assert.match(csv,/Fixture partial parser issue; no race snapshot — review before requesting PP/);
  assert.match(csv,/Locate matching PP PDF/);
  console.log('PASS: missing-files CSV includes parser failures and missing PP actions');
 
