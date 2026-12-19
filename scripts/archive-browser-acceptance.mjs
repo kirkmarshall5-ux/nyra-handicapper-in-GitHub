@@ -347,7 +347,9 @@ try{
  assert.match(attentionText,/Partial cards needing review \(1 race days\)/);
  assert.match(attentionText,/Fixture partial parser issue; no race snapshot — review before requesting PP/);
  const trackKey=await dashboard.evaluate(async t=>(await import('/historical-track-identity.js')).trackKey(t),comparisonBackup.records[0].snapshot.track);
- assert.equal(await dashboard.locator('[data-coverage-track] option').filter({hasText:comparisonBackup.records[0].snapshot.track}).count(),1);
+ const trackValues=await dashboard.locator('[data-coverage-track] option').evaluateAll(options=>options.map(o=>o.value));
+ assert.equal(trackValues.filter(value=>value===trackKey).length,1);
+ assert.equal(new Set(trackValues).size,trackValues.length);
  await dashboard.locator('[data-coverage-track]').selectOption(trackKey);
  assert.match(await dashboard.locator('[data-coverage]').textContent(),/Fixture partial parser issue/);
  assert.doesNotMatch(await dashboard.locator('[data-coverage]').textContent(),/Chart First Test/);
