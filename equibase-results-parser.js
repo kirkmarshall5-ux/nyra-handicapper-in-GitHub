@@ -5,7 +5,7 @@ import {extractChartOffTime} from './historical-chart-off-time.js';
 // Browser-only, positioned-text Equibase chart intake. No model inputs are changed.
 import {decodeDistanceToken} from './finisher-drf-distance.js';
 import {evaluateHistoricalCard,verifyOfficial} from './historical-results.js';
-export const CHART_PARSER_VERSION='equibase-positioned-results-v2';
+export const CHART_PARSER_VERSION='equibase-positioned-results-v3-distance';
 const horseKey=s=>norm(String(s).replace(/\s*\([A-Za-z]{2,3}\)\s*$/,''));
 const norm=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const fail=s=>{throw Error(s)};
@@ -27,11 +27,32 @@ const slice=(r,a,b)=>r.items.filter(i=>i.x>=a&&i.x<b).map(i=>i.str).join(' ').tr
 const anchor=(r,re)=>r.items.find(i=>re.test(i.str.trim()))?.x;
 function requiredAnchor(r,re){const x=anchor(r,re);if(x===undefined)fail('Chart table column unreadable: '+re);return x;}
 function amount(s){if(!/^\d[\d,]*\.\d{2}$/.test(s))fail('Missing or ambiguous chart payout: '+s);const n=Number(s.replaceAll(',',''));if(!(n>0))fail('Nonpositive payout requires review');return n;}
+// Equibase writes compound mile/yard distances in words, while frozen PP
+// snapshots use compact notation. Never accept the mile prefix alone.
+const smallNumberWords=Object.freeze({zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19});
+const tensWords=Object.freeze({twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90});
+function yardCount(raw){
+ const s=raw.toLowerCase().replace(/-/g,' ').replace(/\s+/g,' ').trim();
+ if(/^\d+$/.test(s))return Number(s);
+ if(Object.hasOwn(smallNumberWords,s))return smallNumberWords[s];
+ if(Object.hasOwn(tensWords,s))return tensWords[s];
+ const tens=s.match(/^(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety) (one|two|three|four|five|six|seven|eight|nine)$/);
+ if(tens)return tensWords[tens[1]]+smallNumberWords[tens[2]];
+ const hundred=s.match(/^(one|two) hundred(?: (?:and )?(.+))?$/);
+ if(hundred){const rest=hundred[2]?yardCount(hundred[2]):0;return rest!==null&&rest<100?100*smallNumberWords[hundred[1]]+rest:null;}
+ return null;
+}
 export function chartDistance(s){
- s=String(s).replace(/\bSixteen\b/gi,'16').replace(/\bFifteen\b/gi,'15').replace(/\bFourteen\b/gi,'14').replace(/\bThirteen\b/gi,'13').replace(/\bTwelve\b/gi,'12').replace(/\bEleven\b/gi,'11').replace(/\bTen\b/gi,'10').replace(/\bNine\b/gi,'9').replace(/\bEight\b/gi,'8').replace(/\bSeven\b/gi,'7').replace(/\bSix\b/gi,'6').replace(/\bFive\b/gi,'5').replace(/\bFour\b/gi,'4').replace(/\bThree\b/gi,'3').replace(/\bTwo\b/gi,'2').replace(/\bOne\b/gi,'1');
+ s=String(s??'').trim().split(/\s+On The\s+/i)[0].trim();
+ const compound=s.match(/^(\d+|one|two|three|four)\s*(?:miles?|m)\s*(?:and\s+)?(.+?)\s*(?:yards?|yds?|y)$/i);
+ if(compound){
+  const miles=smallNumberWords[compound[1].toLowerCase()]??Number(compound[1]),yards=yardCount(compound[2]);
+  return Number.isInteger(miles)&&miles>=1&&miles<=4&&Number.isInteger(yards)&&yards>=1&&yards<220?miles*8+yards/220:null;
+ }
+ s=s.replace(/\bSixteen\b/gi,'16').replace(/\bFifteen\b/gi,'15').replace(/\bFourteen\b/gi,'14').replace(/\bThirteen\b/gi,'13').replace(/\bTwelve\b/gi,'12').replace(/\bEleven\b/gi,'11').replace(/\bTen\b/gi,'10').replace(/\bNine\b/gi,'9').replace(/\bEight\b/gi,'8').replace(/\bSeven\b/gi,'7').replace(/\bSix\b/gi,'6').replace(/\bFive\b/gi,'5').replace(/\bFour\b/gi,'4').replace(/\bThree\b/gi,'3').replace(/\bTwo\b/gi,'2').replace(/\bOne\b/gi,'1');
  s=s.replace(/And\s+1\s+Fourth\b/gi,'1/4').replace(/And\s+3\s+Fourths\b/gi,'3/4');
  s=s.replace(/And\s+1\s+Half/gi,'1/2').replace(/And\s+1\s+Quarter/gi,'1/4').replace(/And\s+3\s+Quarters/gi,'3/4').replace(/And\s+1\s+Sixteenth/gi,'1/16').replace(/And\s+3\s+Sixteenths?/gi,'3/16').replace(/And\s+5\s+Sixteenths?/gi,'5/16').replace(/And\s+7\s+Sixteenths?/gi,'7/16').replace(/And\s+1\s+Eighths?/gi,'1/8').replace(/And\s+3\s+Eighths?/gi,'3/8').replace(/And\s+5\s+Eighths?/gi,'5/8').replace(/And\s+7\s+Eighths?/gi,'7/8');
- const m=s.trim().match(/^(\d+(?:\.\d+)?(?:\s+\d+\/\d+|\s*[¼½¾⅛⅜⅝⅞Â°±²´³¶ô])?)\s*(Furlongs?|Miles?|F|M)\b/i);
+ const m=s.trim().match(/^(\d+(?:\.\d+)?(?:\s+\d+\/\d+|\s*[¼½¾⅛⅜⅝⅞Â°±²´³¶ô])?)\s*(Furlongs?|Miles?|F|M)$/i);
  return m?decodeDistanceToken(m[1],/^m/i.test(m[2])?'mile':'f'):null;
 }
 const months=['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -151,3 +172,4 @@ export function matchEquibaseResults(snapshot,parsed,strategyId,schedules={}){
  }
  return {officials,pending};
 }
+
