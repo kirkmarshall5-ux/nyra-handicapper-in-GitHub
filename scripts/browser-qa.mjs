@@ -73,10 +73,10 @@ for(const profile of profiles){
   await page.evaluate(()=>window.scrollTo(0,0));
   await page.locator('#racebar button').first().click();
  });
- await check('D02-four-comparison-panels-and-hidden-panels',async()=>{
+ await check('D02-compact-comparison-and-hidden-panels',async()=>{
   for(const id of ['topContenders','finisherCandidates','contenderCandidates'])assert.equal(await page.locator('#'+id).count(),1);
   const detail=page.locator('details').filter({has:page.locator('.comparison-row')});assert.equal(await detail.getAttribute('open'),null);await detail.locator(':scope > summary').click();assert.equal(await page.locator('#contenderCandidates').isVisible(),false);
-  const boxes=await Promise.all(['brisResearchCandidates','brisContenderCandidates','topMl'].map(id=>page.locator('#'+id).locator('..').boundingBox()));
+  const boxes=await Promise.all(['brisResearchCandidates','topMl'].map(id=>page.locator('#'+id).locator('..').boundingBox()));
   assert.ok(boxes.every(Boolean));assert.ok(boxes.every(b=>Math.abs(b.y-boxes[0].y)<2),'All individual model boxes share one row');assert.equal(await page.locator('#raceNotes').isVisible(),false);
   const sharedHeaders=await page.locator('#raceDayDashboard .dashboard-table').first().locator('thead th').allTextContents();assert.deepEqual(sharedHeaders.map(s=>s.replace(/\s+/g,'')),['Horse','DRFV4.4c','M/Lrank']);
   assert.equal(await page.locator('#raceDayDashboard option[value=drfFinisher]').count(),0);
@@ -84,16 +84,7 @@ for(const profile of profiles){
   assert.ok(boxes.every((b,i)=>i===0||boxes[i-1].x<b.x),'Panels match shared grid order across one scrollable row');
   assert.equal(await page.locator('#brisResearchCandidates').locator('..').locator('.kicker').textContent(),'Brisnet RR');
   assert.equal(await page.locator('#brisFinisherCandidates').count(),0);
-  for(const id of ['brisContenderCandidates']){
-   const panel=page.locator('#'+id);
-   for(const table of await panel.locator('table.candidate-table').all()){
-    assert.equal(await table.locator('th').nth(1).isVisible(),true);
-    for(const n of [2,3])assert.equal(await table.locator('th').nth(n).isVisible(),false);
-    for(const cell of await table.locator('tbody td:nth-child(n+3)').all())assert.equal(await cell.isVisible(),false);
-   }
-   assert.equal(await panel.getByText('True Chance is an estimate',{exact:false}).isVisible(),false);
-   assert.equal(await panel.getByText('Fair Odds / True Chance unavailable:',{exact:false}).isVisible(),false);
-  }
+  for(const id of ['brisContenderCandidates','tapetaModelCard','nativeModelCard'])assert.equal(await page.locator('#'+id).isVisible(),false,id+' must be hidden in compact view');
   for(const id of ['topJockeys','topTrainers','topPairings','topContenders','brisTopContenders','finisherCandidates'])assert.equal(await page.locator('#'+id).isVisible(),false,id+' must remain hidden');
   assert.equal(await page.getByText('Potentially overlooked angles',{exact:false}).isVisible(),false);
   assert.equal(await page.locator('[data-tab="pp"]').count(),0);assert.equal(await page.locator('#ppFile').count(),0);assert.equal(await page.locator('#manageSavedCards').count(),1);assert.equal(await page.locator('#uploadBrisnet').count(),1);assert.equal(await page.locator('#uploadDrf').count(),1);assert.equal(await page.locator('#raceDayUploadStatus').count(),1);assert.equal(await page.locator('#raceDayUploadStatus').getAttribute('aria-live'),'polite');
@@ -491,8 +482,12 @@ for(const profile of profiles){
    await checkRRGrid();
    const detail=page.locator('details').filter({has:page.locator('.comparison-row')});await detail.locator(':scope > summary').click();
    assert.equal(await page.locator('#contenderCandidates').isVisible(),false);
-   const panel=page.locator('#brisContenderCandidates');assert.equal(await panel.locator('table').first().locator('th:visible').count(),2);
-   const brBox=await panel.locator('..').boundingBox(),mlBox=await page.locator('#topMl').locator('..').boundingBox();assert.ok(brBox.x<mlBox.x&&Math.abs(mlBox.y-brBox.y)<2,'Single-row visible model layout');assert.equal(await page.locator('#topMl table.candidate-table tbody tr').count(),3);assert.match(await page.locator('#topMl').textContent(),/M.L Odds/);assert.equal(await page.locator('#topMl thead th').count(),3);
+   const panel=page.locator('#brisContenderCandidates');assert.equal(await panel.isVisible(),false);
+   const shared=page.locator('#raceDayDashboard .dashboard-table').first();
+   assert.deepEqual((await shared.locator('thead th').allTextContents()).map(s=>s.replace(/\s+/g,'')),['Horse','PrimePower','CA-2','Brisnet-RR','BrisnetContender','DRFV4.4c','M/Lrank','FTSResearch']);
+   assert.equal(await shared.locator('tbody tr').count(),3);
+   assert.match(await shared.locator('tbody tr').filter({hasText:'#3 QA Paired R1 Runner 3'}).innerText(),/—/);
+   const brBox=await page.locator('#brisResearchCandidates').locator('..').boundingBox(),mlBox=await page.locator('#topMl').locator('..').boundingBox();assert.ok(brBox.x<mlBox.x&&Math.abs(mlBox.y-brBox.y)<2,'Single-row visible model layout');assert.equal(await page.locator('#topMl table.candidate-table tbody tr').count(),3);assert.match(await page.locator('#topMl').textContent(),/M.L Odds/);assert.equal(await page.locator('#topMl thead th').count(),3);
    await page.evaluate(async()=>{const m=await import('./dual-pp-cards.js'),cards=await m.readProviderCards();cards.BRISNET.imported_at='2026-10-22T12:00:00Z';cards.DRF.imported_at='2026-10-22T13:00:00Z';for(const p of ['DRF','BRISNET'])await m.writeProviderCard(p,cards[p]);await window.qaSetActive(cards.DRF);});
    await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});
    await page.locator('#raceNotes').evaluate((el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));},'Paired DRF note');await page.waitForFunction(async note=>{const m=await import('./dual-pp-cards.js'),session=await m.readProviderSession();return Object.values(session?.state?.cards||{}).some(c=>Object.values(c.notes||{}).includes(note));},'Paired DRF note');await page.locator('[data-tab="public"]').click();await page.locator('#ppSourceView').selectOption('BRISNET');await page.locator('[data-tab="raceday"]').click();assert.equal(await page.locator('#horseTable .compact-horse[data-program="1"] .compact-name').count(),1);await page.locator('#raceNotes').evaluate((el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));},'Paired Brisnet note');await page.waitForFunction(async note=>{const m=await import('./dual-pp-cards.js'),session=await m.readProviderSession();return Object.values(session?.state?.cards||{}).some(c=>Object.values(c.notes||{}).includes(note));},'Paired Brisnet note');await checkRRGrid();assert.equal(await page.locator('#topMl thead th').count(),3);
@@ -849,5 +844,6 @@ await browser.close();
 writeFileSync(`${out}/results.json`,JSON.stringify({source:root,profiles:profiles.map(p=>p.name),results,failures,scope:'Automated Chromium smoke; iPad emulation is NOT device acceptance; no genuine pre-race anchor'},null,2));
 console.log(JSON.stringify({total:results.length,failures},null,2));
 if(failures)process.exitCode=1;
+
 
 

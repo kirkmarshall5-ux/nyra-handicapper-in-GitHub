@@ -4,6 +4,26 @@ import {readFile} from 'node:fs/promises';
 const base='http://127.0.0.1:8765/';
 for(let i=0;i<30;i++){try{if((await fetch(base+'historical-evidence-check.html')).ok)break;}catch{}await new Promise(r=>setTimeout(r,500));}
 const browser=await chromium.launch({headless:true});
+// Only this isolated Playwright fixture may be reset destructively between
+// scenarios. Product restore must reject any removal of retained evidence.
+async function resetFixture(page,backup){
+ await page.evaluate(async backup=>{
+  const storage=await import('/historical-evidence-storage.js');
+  const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('nyra-historical-evidence-v1',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+  try{await new Promise((resolve,reject)=>{const tx=db.transaction('evidence','readwrite');tx.objectStore('evidence').clear();tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});}finally{db.close();}
+  await storage.importEvidenceData(backup,{replace:true});
+ },backup);
+}
+async function assertDestructiveRestoreRejected(page,backup){
+ const result=await page.evaluate(async backup=>{
+  const storage=await import('/historical-evidence-storage.js'),before=await storage.downloadEvidenceData();
+  let error='';try{await storage.importEvidenceData(backup,{replace:true});}catch(e){error=String(e.message);}
+  return {error,unchanged:JSON.stringify(before)===JSON.stringify(await storage.downloadEvidenceData())};
+ },backup);
+ assert.match(result.error,/remove verified official evidence|remove original historical source evidence|conflict-free backup/);
+ assert.equal(result.unchanged,true);
+}
+
 try{
  const context=await browser.newContext({acceptDownloads:true}),p=await context.newPage();
  await p.goto(base+'historical-evidence-check.html');
@@ -108,7 +128,8 @@ try{
  assert.match(await research.locator('#strategyStatus').innerText(),/1 common eligible races/);
  const strategyCells=await research.locator('#strategyResults tr').nth(1).locator('td').allTextContents();
  assert.deepEqual(strategyCells.slice(1),['1','$4.00','$12.00','$8.00','200.00%','$200.00']);
- await research.evaluate(async b=>{await (await import('/historical-evidence-storage.js')).importEvidenceData(b,{replace:true});},researchBackup);
+ await assertDestructiveRestoreRejected(research,researchBackup);
+ await resetFixture(research,researchBackup);
  await research.locator('#reload').click();
  await research.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('1 archive'));
  console.log('PASS: unequal strategy eligibility and equal-budget net');
@@ -238,6 +259,7 @@ try{
  },comparisonBackup);
  assert.deepEqual(pendingCompletion,{before:3,withoutResults:3,withResults:4,reimported:4});
  console.log('PASS: pending PP evidence later reconciles without duplicate settlement');
+ const beforeConflictFixture=await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData());
  const conflictRecovery=await dashboard.evaluate(async backup=>{
   const storage=await import('/historical-evidence-storage.js');
   const {mergeEvidence,settleEvidence}=await import('/historical-archive-evidence.js');
@@ -253,14 +275,15 @@ try{
   timeB.officials[1].actualPostTime={verified:true,utc:'2025-01-01T18:01:00Z'};
   const timing=mergeEvidence([timeA],[timeB]);
   const clean=await storage.downloadEvidenceData();
-  try{
+  {
    await storage.importEvidenceData({schema:clean.schema,records:conflict.records,pendingCharts:[]});
    const saved=await storage.downloadEvidenceData();
    const restored=mergeEvidence([],JSON.parse(JSON.stringify(saved)).records);
    return {duplicate:duplicate.records.length===before.records.length,official:conflict.conflicts.some(c=>c.type==='OFFICIAL_RESULT'),timing:timing.conflicts.some(c=>c.type==='ACTUAL_POST_TIME'),quarantined:settled.quarantinedRaces,rows:settled.rows.length,retained:restored.conflicts.some(c=>c.type==='OFFICIAL_RESULT')};
-  }finally{await storage.importEvidenceData(clean,{replace:true});}
+  }
  },comparisonBackup);
  assert.deepEqual(conflictRecovery,{duplicate:true,official:true,timing:true,quarantined:1,rows:0,retained:true});
+ await resetFixture(dashboard,beforeConflictFixture);
  console.log('PASS: conflicting official evidence and verified times detected; disputed race excluded; conflict survives backup');
 
  const restoration=await dashboard.evaluate(async()=>{
@@ -329,7 +352,8 @@ try{
  assert.match(csv,/Locate matching PP PDF/);
  console.log('PASS: missing-files CSV includes parser failures and missing PP actions');
 
- await dashboard.evaluate(async backup=>{await (await import('/historical-evidence-storage.js')).importEvidenceData(backup,{replace:true});},chartBackup);
+ await assertDestructiveRestoreRejected(dashboard,chartBackup);
+ await resetFixture(dashboard,chartBackup);
  console.log('PASS: inventory distinguishes retained parser failures and chart-only dates');
  const cleanChartContext=await browser.newContext();
  try{
@@ -401,7 +425,8 @@ try{
  assert.match(await savePanel.locator('[data-status]').textContent(),/\(1 added\)/);
  const afterRetry=await dashboard.evaluate(async()=> (await import('/historical-evidence-storage.js')).downloadEvidenceData());
  assert.equal(afterRetry.records.length,beforeFailedSave.records.length+1);
- await dashboard.evaluate(async backup=>{await (await import('/historical-evidence-storage.js')).importEvidenceData(backup,{replace:true});},beforeFailedSave);
+ await assertDestructiveRestoreRejected(dashboard,beforeFailedSave);
+ await resetFixture(dashboard,beforeFailedSave);
  console.log('PASS: invalid reopen clears stale batch; subsequent valid batch saves exactly one new record');
 
 
@@ -475,9 +500,10 @@ try{
  assert.deepEqual(atomic,{rejected:true,attempted:true,evidenceWrite:true,errorMessage:'Injected chart write failure',events:0,unchanged:true});
  console.log('PASS: failed chart write rolls back evidence restore and emits no update');
 
- const replacement=await dashboard.evaluate(async backup=>{
+ await assertDestructiveRestoreRejected(dashboard,comparisonBackup);
+ const replacement=await dashboard.evaluate(async()=>{
   const storage=await import('/historical-evidence-storage.js');
-  const before=await storage.downloadEvidenceData();
+  const before=await storage.downloadEvidenceData(),backup=structuredClone(before);
   let rejected=false,events=0;
   const listener=()=>events++;
   window.addEventListener('historical-evidence-changed',listener);
@@ -498,17 +524,17 @@ try{
    q.onsuccess=()=>{const db=q.result,tx=db.transaction('evidence'),get=tx.objectStore('evidence').get('preReplacementBackup');get.onsuccess=()=>resolve(get.result);get.onerror=()=>reject(get.error);tx.oncomplete=()=>db.close();};
   });
   window.removeEventListener('historical-evidence-changed',listener);
-  return {rejected,unchanged,failedEvents,events,records:saved.records,charts:saved.pendingCharts,priorMatches:JSON.stringify(prior)===JSON.stringify(before),conflicts:result.conflicts.length};
- },comparisonBackup);
+  return {rejected,unchanged,failedEvents,events,records:saved.records,charts:saved.pendingCharts,priorMatches:JSON.stringify(prior)===JSON.stringify(before),preserved:JSON.stringify(saved)===JSON.stringify(before),conflicts:result.conflicts.length};
+ });
  assert.equal(replacement.rejected,true);
  assert.equal(replacement.unchanged,true);
  assert.equal(replacement.failedEvents,0);
  assert.equal(replacement.events,1);
  assert.equal(replacement.priorMatches,true);
  assert.equal(replacement.conflicts,0);
- assert.deepEqual(replacement.records,comparisonBackup.records);
- assert.deepEqual(replacement.charts,comparisonBackup.pendingCharts??[]);
- console.log('PASS: replacement removes stale evidence, preserves prior backup and rolls back on failure');
+ assert.equal(replacement.preserved,true);
+ console.log('PASS: replacement rejects destructive restore, preserves all evidence and prior backup, and rolls back on failure');
+ await resetFixture(dashboard,comparisonBackup);
  const persistence=await dashboard.evaluate(async backup=>{
   const storage=await import('/historical-evidence-storage.js');
   const archive=await import('/historical-archive.js');
@@ -540,7 +566,9 @@ try{
  assert.equal(updatedCount,comparisonBackup.records.length+1);
  await dashboard.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await dashboard.waitForFunction(n=>document.querySelector('[data-archive-status]')?.textContent.startsWith(n+' evidence records'),updatedCount);
- await dashboard.evaluate(async backup=>{await (await import('/historical-evidence-storage.js')).importEvidenceData(backup,{replace:true});window.dispatchEvent(new Event('pageshow'));},comparisonBackup);
+ await assertDestructiveRestoreRejected(dashboard,comparisonBackup);
+ await resetFixture(dashboard,comparisonBackup);
+ await dashboard.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
  await dashboard.waitForFunction(n=>document.querySelector('[data-archive-status]')?.textContent.startsWith(n+' evidence records'),comparisonBackup.records.length);
  console.log('PASS: Historical Results inventory follows append and replacement without reload');
  await dashboard.close();
@@ -612,3 +640,4 @@ try{
  console.log('PASS: realistic full-field browser storage',realistic);
  console.log('PASS: migration, reload, actual download, clean restore, duplicate import, malformed import, restored record equality');
 }finally{await browser.close();}
+
