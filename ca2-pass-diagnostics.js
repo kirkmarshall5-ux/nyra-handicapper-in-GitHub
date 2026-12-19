@@ -1,0 +1,44 @@
+// Display only: reuse the locked CA-2 parser; never alter model inputs or eligibility.
+import {activeRunner} from './active-field.js';
+import {parse,profile} from './ca2-profile.mjs';
+const paceFields=[['e1','E1'],['e2','E2'],['late','Late'],['speed','Speed']];
+const positionFields=[...paceFields,['shape1','race shape 1'],['shape2','race shape 2'],['past_post','post position']];
+const count=(ls,p)=>ls.filter(p).length;
+const starts=h=>h.life_starts??h.lifeStarts;
+export function ca2PassDiagnostics(race,result,rr){
+ if(result?.decision!=='PASS'||!Array.isArray(race?.horses))return [];
+ const active=race.horses.filter(activeRunner);
+ const key=h=>String(h.n);
+ const item=(h,reasons)=>({n:key(h),name:h.name??'',reasons});
+ if(result.reason==='Missing active horse profile'){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(race.date??''))return [];
+  return active.flatMap(h=>{
+   const lines=h.ratings?.lines??[];
+   if(profile(lines,race.date))return [];
+   const ls=lines.filter(l=>typeof l.date==='string'&&l.date<race.date);
+   const positions=count(ls,l=>!!parse(l)),pace=count(ls,l=>paceFields.every(([k])=>Number.isFinite(l[k])));
+   const reasons=[];
+   if(Number(starts(h))===1)return [item(h,['Only 1 career start; CA-2 requires at least 2 usable prior starts'])];
+   if(ls.length<2)return [item(h,[ls.length+' dated prior PP line(s) available; at least 2 required'])];
+   if(positions<2){
+    reasons.push(positions+'/2 usable running-position lines (positions at calls, finish and field size required)');
+    const missing=positionFields.filter(([k])=>count(ls,l=>Number.isInteger(l[k]))<2).map(([,label])=>label);
+    if(missing.length)reasons.push('Fewer than 2 lines with '+missing.join(', '));
+    else if(ls.length>=2)reasons.push('Other running-position source details could not be verified');
+   }
+   if(pace<2)reasons.push(pace+'/2 complete pace/speed lines (E1, E2, Late, Speed required)');
+   return reasons.length?[item(h,reasons)]:[];
+  });
+ }
+ // If the upstream RR gate prevented CA-2 evaluation, report its actual unranked runners.
+ // Do not claim that CA-2 individually evaluated those horses.
+ if(rr?.available===false)return [];
+ if(rr?.decision!=='RATEABLE'&&rr?.unrated?.length){
+  return active.flatMap(h=>{
+   const u=rr.unrated.find(x=>key(x)===key(h));
+   return u?[item(h,(u.reasons?.length?u.reasons:['Required RR evidence unavailable']).map(r=>'RR prerequisite: '+r))]:[];
+  });
+ }
+ if(result.reason==='First-time starter or unknown experience')return active.filter(h=>!(Number(starts(h))>0)).map(h=>item(h,[starts(h)===0?'First-time starter: no prior racing history':'Career experience unverified']));
+ return [];
+}
