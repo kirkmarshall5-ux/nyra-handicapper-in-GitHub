@@ -17,7 +17,8 @@ export function verifyBrowserChart(pages,card,sourceRef){
  if(canonical(field(a))!==canonical(field(b)))differences.push('field');
  if(canonical(a.finish.map(String))!==canonical(b.finish.map(String)))differences.push('finish');
  for(const h of a.finish.slice(0,2))if(a.place2?.[h]!==b.place2?.[h])differences.push('place2:'+h);
- if(a.nonstandard||b.nonstandard)differences.push('nonstandard');
+ if(Boolean(a.nonstandard)!==Boolean(b.nonstandard))differences.push('nonstandard');
+ for(const k of ['nonstandardKind','finishTies','officialPositions'])if(canonical(a[k])!==canonical(b[k]))differences.push(k);
  }
  checks.push({race:n,pass:!differences.length,differences});
  }

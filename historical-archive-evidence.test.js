@@ -6,7 +6,7 @@ test('identical reimport is idempotent',()=>{const a=card();const x=mergeEvidenc
 test('complementary providers in either order',()=>{const a=card(),b=card('drfV44c');for(const [x,y] of [[a,b],[b,a]]){const z=mergeEvidence([x],[y]);assert.equal(z.records.length,2);assert.equal(z.uniqueRaces,1);assert.equal(z.uniqueModelVersions,2);assert.deepEqual(z.conflicts,[]);}});
 test('versions retained independently',()=>{const z=mergeEvidence([card()],[card('brisResearch','v2')]);assert.equal(z.uniqueModelVersions,2);assert.equal(z.conflicts.length,0);});
 test('same version ranking conflict preserves originals',()=>{const a=card(),b=card();b.snapshot.races[0].models[0].rankings.reverse();const z=mergeEvidence([a],[b]);assert.equal(z.records.length,2);assert.equal(z.conflicts[0].type,'MODEL_RANKINGS');assert.deepEqual(z.records[0],a);});
-test('official disagreement flagged',()=>{const a=card(),b=card();b.officials[1].win2=12;assert.equal(mergeEvidence([a],[b]).conflicts[0].type,'OFFICIAL_RESULT');});
+test('verified official disagreement flagged',()=>{const a=verified(),b=verified();b.officials[1].win2=12;assert.equal(mergeEvidence([a],[b]).conflicts[0].type,'OFFICIAL_RESULT');});
 test('field conflict flagged',()=>{const a=card(),b=card();b.snapshot.races[0].race.surface='Turf';assert.equal(mergeEvidence([a],[b]).conflicts[0].type,'FIELD_OR_CONDITIONS');});
 test('unavailable placeholder cannot replace rankings',()=>{const a=card(),b=card();b.snapshot.races[0].models[0].available=false;b.snapshot.races[0].models[0].rankings=[];const z=mergeEvidence([a],[b]);assert.equal(z.uniqueModelVersions,1);assert.deepEqual(z.conflicts,[]);assert.deepEqual(z.records[0],a);});
 test('JSON round trip preserves evidence',()=>{const z=mergeEvidence([card()],[card('drfV44c')]);assert.deepEqual(mergeEvidence([],JSON.parse(JSON.stringify(z.records))),z);});
@@ -163,3 +163,5 @@ test('conflicting inferred times downgrade chronology without losing wagers; ver
  const z=settleEvidence(records);assert.equal(z.quarantinedRaces,0);assert.equal(z.rows.length,1);assert.equal(z.rows[0].returned,20);assert.deepEqual(z.rows[0].actualPostTime,c.officials[1].actualPostTime);
  }
 });
+
+test('unverified payout cannot override verified settlement in either order',()=>{const a=verified(),b=structuredClone(a);b.officials[1].verified=false;b.officials[1].win2=99;for(const [x,y] of [[a,b],[b,a]]){const z=settleEvidence([x],[y]);assert.deepEqual(z.conflicts,[]);assert.deepEqual(z.rows,settleEvidence([a]).rows);}});

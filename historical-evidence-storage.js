@@ -1,19 +1,52 @@
+import {validateCertifiedRecoveryPlan,mergeCertifiedRecoveryPlan,projectCertifiedRecovery,confirmedNonRunKeys} from './historical-certified-recovery.js';
 import {summarizeHistoricalConflicts} from './historical-conflict-summary.js';
 import {mergePendingCharts} from './historical-pending-charts.js';
 import {readArchive} from './historical-archive.js';
 import {mergeEvidence,exportEvidence,restoreEvidence} from './historical-archive-evidence.js';
 const DB='nyra-historical-evidence-v1';
+const analyzed=(records,plan)=>plan?mergeEvidence(projectCertifiedRecovery(records,plan),[]):mergeEvidence(records,[]);
+function recordsEqual(a,b){
+ if(a.length!==b.length)return false;
+ const memo=new WeakMap(),pool=new Map();
+ const id=p=>{if(memo.has(p))return memo.get(p);const sig=JSON.stringify(p);if(!pool.has(sig))pool.set(sig,pool.size);const n=pool.get(sig);memo.set(p,n);return n;};
+ const signature=r=>JSON.stringify([r.snapshot,r.officials||{},r.pendingInputs?.map(id)??null]);
+ return a.every((r,i)=>signature(r)===signature(b[i]));
+}
+function projectedResult(result,plan){if(!plan)return result;const projected=analyzed(result.records,plan);return {...result,conflicts:projected.conflicts,uniqueRaces:projected.uniqueRaces,uniqueModelVersions:projected.uniqueModelVersions};}
+// Compare complete verified evidence, not merely race counts.
+export function assertVerifiedPreserved(existing,next){
+ const stable=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
+ const keys=records=>new Set(records.flatMap(c=>Object.entries(c.officials||{}).filter(([,o])=>o?.verified===true).map(([n,o])=>stable([c.snapshot.track,c.snapshot.date,n,o]))));
+ const after=keys(next);
+ for(const k of keys(existing))if(!after.has(k))throw Error('Import would remove verified official evidence; use merge instead');
+}
+
+// Replacement is only a safe restore if every existing source record is
+// retained. A revised projection must not erase an earlier snapshot, parsed PP
+// or unverified official. Intern large PP fingerprints once per input.
+export function assertAllSourceEvidencePreserved(existing,next){
+ const stable=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
+ const pool=new Map(),memo=new WeakMap();
+ const inputId=input=>{
+  if(memo.has(input))return memo.get(input);
+  const value=stable(input);if(!pool.has(value))pool.set(value,pool.size);
+  const id=pool.get(value);memo.set(input,id);return id;
+ };
+ const key=record=>stable([record.snapshot,record.officials||{},(record.pendingInputs||[]).map(inputId)]);
+ const after=new Set(next.map(key));
+ for(const r of existing)if(!after.has(key(r)))throw Error('Restore would remove original historical source evidence; use merge instead');
+}
+
 // IndexedDB structured cloning preserves shared object references. Intern only
 // byte-identical parsed PP inputs; keep the existing record and backup schema.
 export function internPendingInputs(records){
- const pool=new Map();
+ const pool=new Map(),memo=new WeakMap();
  return records.map(record=>{
   if(!record.pendingInputs)return record;
   return {...record,pendingInputs:record.pendingInputs.map(input=>{
-   const fingerprint=JSON.stringify(input);
-   if(pool.has(fingerprint))return pool.get(fingerprint);
-   pool.set(fingerprint,input);
-   return input;
+   if(memo.has(input))return memo.get(input);
+   const fingerprint=JSON.stringify(input);if(!pool.has(fingerprint))pool.set(fingerprint,input);
+   const entry=pool.get(fingerprint);memo.set(input,entry);return entry;
   })};
  });
 }
@@ -53,13 +86,14 @@ export async function readEvidenceSnapshot(){
  const d=await open();
  try{return await new Promise((resolve,reject)=>{
   const t=d.transaction('evidence'),s=t.objectStore('evidence');
-  const records=s.get('records'),revision=s.get('recordsRevision');
-  t.oncomplete=()=>resolve({records:records.result||[],revision:typeof revision.result==='string'?revision.result:null});
+  const records=s.get('records'),revision=s.get('recordsRevision'),plan=s.get('recoveryPlan');
+  t.oncomplete=()=>{try{resolve({records:projectCertifiedRecovery(records.result||[],plan.result),revision:typeof revision.result==='string'?revision.result:null});}catch(e){reject(e);}};
   t.onerror=()=>reject(t.error||Error('Evidence snapshot read failed'));
   t.onabort=()=>reject(t.error||Error('Evidence snapshot read aborted'));
  });}finally{d.close();}
 }
-export async function readEvidence(){
+export async function readEvidence(){return (await readEvidenceSnapshot()).records;}
+export async function readRawEvidence(){
  const d=await open();
  try{return await new Promise((resolve,reject)=>{
   const q=d.transaction('evidence').objectStore('evidence').get('records');
@@ -69,9 +103,9 @@ export async function readEvidence(){
 export async function appendEvidence(incoming,{rejectNewConflicts=false}={}){
  const d=await open();
  try{return await new Promise((resolve,reject)=>{
-  const t=d.transaction('evidence','readwrite'),s=t.objectStore('evidence'),q=s.get('records');
+  const t=d.transaction('evidence','readwrite'),s=t.objectStore('evidence'),q=s.get('records'),plan=s.get('recoveryPlan');
   let result,error,changed=false;
-  q.onsuccess=()=>{try{const existing=q.result||[];result=mergeEvidence(existing,incoming);if(rejectNewConflicts){const prior=new Set(mergeEvidence(existing,[]).conflicts.map(x=>JSON.stringify(x)));if(result.conflicts.some(x=>!prior.has(JSON.stringify(x))))throw Error('Recovery would introduce a new conflict; no records saved');}result.previousRecordCount=existing.length;changed=existing.length!==result.records.length||JSON.stringify(existing)!==JSON.stringify(result.records);if(changed){s.put(internPendingInputs(result.records),'records');s.put(crypto.randomUUID(),'recordsRevision');}s.put(summarizeHistoricalConflicts(result.conflicts),'conflictSummary');}catch(e){error=e;t.abort();}};
+  plan.onsuccess=()=>{try{const existing=q.result||[];result=projectedResult(mergeEvidence(existing,incoming),plan.result);if(rejectNewConflicts){const prior=new Set(analyzed(existing,plan.result).conflicts.map(x=>JSON.stringify(x)));if(result.conflicts.some(x=>!prior.has(JSON.stringify(x))))throw Error('Recovery would introduce a new conflict; no records saved');}result.previousRecordCount=existing.length;changed=!recordsEqual(existing,result.records);if(changed){s.put(internPendingInputs(result.records),'records');s.put(crypto.randomUUID(),'recordsRevision');}s.put(summarizeHistoricalConflicts(result.conflicts),'conflictSummary');}catch(e){error=e;t.abort();}};
   t.oncomplete=()=>{resolve(result);if(changed&&typeof window!=='undefined')window.dispatchEvent(new Event('historical-evidence-changed'));};
   t.onabort=()=>reject(error||t.error||Error('Evidence transaction aborted'));
   t.onerror=()=>reject(t.error||Error('Evidence transaction failed'));
@@ -83,12 +117,12 @@ export async function migrateLegacyEvidence({explicit=false}={}){
  const d=await open();
  try{return await new Promise((resolve,reject)=>{
   const t=d.transaction('evidence','readwrite'),s=t.objectStore('evidence');
-  const records=s.get('records'),restored=s.get('completeRestoreApplied');
+  const records=s.get('records'),restored=s.get('completeRestoreApplied'),plan=s.get('recoveryPlan');
   let result,error,changed=false;
-  restored.onsuccess=()=>{try{
+  plan.onsuccess=()=>{try{
    const existing=records.result||[];
-   result=mergeEvidence(existing,restored.result&&!explicit?[]:legacy);
-   changed=JSON.stringify(existing)!==JSON.stringify(result.records);
+   result=projectedResult(mergeEvidence(existing,restored.result&&!explicit?[]:legacy),plan.result);
+   changed=!recordsEqual(existing,result.records);
    if(changed){s.put(internPendingInputs(result.records),'records');s.put(crypto.randomUUID(),'recordsRevision');}s.put(summarizeHistoricalConflicts(result.conflicts),'conflictSummary');
   }catch(e){error=e;t.abort();}};
   t.oncomplete=()=>{resolve(result);if(changed&&typeof window!=='undefined')window.dispatchEvent(new Event('historical-evidence-changed'));};
@@ -96,17 +130,25 @@ export async function migrateLegacyEvidence({explicit=false}={}){
   t.onerror=event=>{error=error||event.target?.error||t.error;};
  });}finally{d.close();}
 }
-export async function downloadEvidenceData(){return {...exportEvidence(await readEvidence()),pendingCharts:await readPendingCharts()};}
+export async function downloadEvidenceData(){
+ const d=await open();
+ try{return await new Promise((resolve,reject)=>{
+ const t=d.transaction('evidence'),s=t.objectStore('evidence'),r=s.get('records'),p=s.get('pendingCharts');
+ t.oncomplete=()=>{try{resolve({...exportEvidence(r.result||[]),pendingCharts:p.result||[]});}catch(e){reject(e);}};
+ t.onabort=()=>reject(t.error||Error('Backup read aborted'));t.onerror=()=>reject(t.error||Error('Backup read failed'));
+ });}finally{d.close();}
+}
 // Optional compact transport; legacy backups remain the default.
 export function compactEvidenceBackup(backup){
- const pool=[],keys=new Map();
+ const pool=[],keys=new Map(),memo=new WeakMap();
  const records=backup.records.map(record=>{
   if(!record.pendingInputs)return record;
   const {pendingInputs,...rest}=record;
   return {...rest,pendingInputRefs:pendingInputs.map(input=>{
+   if(memo.has(input))return memo.get(input);
    const key=JSON.stringify(input);
    if(!keys.has(key)){keys.set(key,pool.length);pool.push(input);}
-   return keys.get(key);
+   const i=keys.get(key);memo.set(input,i);return i;
   })};
  });
  return {...backup,schema:'nyra-historical-archive-compact-v1',records,ppInputs:pool};
@@ -126,20 +168,26 @@ export function expandEvidenceBackup(backup){
 }
 export async function importEvidenceData(backup,{replace=false}={}){
  backup=expandEvidenceBackup(backup);
+ const incomingPlan=await validateCertifiedRecoveryPlan(backup.recoveryPlan);
  const validated=restoreEvidence([],backup);
  const charts=mergePendingCharts([],backup.pendingCharts??[]);
  const d=await open();
  try{return await new Promise((resolve,reject)=>{
   const t=d.transaction('evidence','readwrite'),s=t.objectStore('evidence');
-  const evidence=s.get('records'),pending=s.get('pendingCharts');
+  const evidence=s.get('records'),pending=s.get('pendingCharts'),storedPlan=s.get('recoveryPlan');
   let result,error,changed=false;
-  pending.onsuccess=()=>{try{
-   const existing=evidence.result||[];
-   if(replace&&(!validated.records.length||validated.conflicts.length))throw Error('Replacement requires a nonempty conflict-free backup');
-   result=replace?validated:mergeEvidence(existing,validated.records);
-   const mergedCharts=replace?charts:mergePendingCharts(pending.result||[],charts);
-   if(replace){s.put({...exportEvidence(existing),pendingCharts:pending.result||[]},'preReplacementBackup');s.put(true,'completeRestoreApplied');}
-   changed=JSON.stringify(existing)!==JSON.stringify(result.records);
+  storedPlan.onsuccess=()=>{try{
+   const existing=evidence.result||[],plan=mergeCertifiedRecoveryPlan(storedPlan.result,incomingPlan);
+   if(replace&&storedPlan.result&&!incomingPlan)throw Error('Replacement backup lacks certified recovery plan; use merge instead');
+   result=projectedResult(replace?validated:mergeEvidence(existing,validated.records),plan);
+   if(replace&&(!result.records.length||result.conflicts.length))throw Error('Replacement requires a nonempty conflict-free backup');
+   if(incomingPlan&&result.conflicts.length)throw Error('Certified recovery would introduce unresolved conflicts; database preserved');
+   assertVerifiedPreserved(existing,result.records);
+   if(replace)assertAllSourceEvidencePreserved(existing,result.records);
+   const mergedCharts=mergePendingCharts(pending.result||[],charts);
+   if(replace){s.put({...exportEvidence(existing),pendingCharts:pending.result||[],...(storedPlan.result?{recoveryPlan:storedPlan.result}:{})},'preReplacementBackup');s.put(true,'completeRestoreApplied');}
+   if(plan){for(const d of plan.nonRun)if(!mergedCharts.some(c=>c.sha256===d.sourceSha256))throw Error('Certified non-run chart evidence missing');s.put(plan,'recoveryPlan');}
+   changed=!recordsEqual(existing,result.records)||!!incomingPlan&&!storedPlan.result;
    if(changed){s.put(internPendingInputs(result.records),'records');s.put(crypto.randomUUID(),'recordsRevision');}s.put(summarizeHistoricalConflicts(result.conflicts),'conflictSummary');
    s.put(mergedCharts,'pendingCharts');
   }catch(e){error=e;t.abort();}};
@@ -175,4 +223,8 @@ export async function readConflictSummary(){
   const q=d.transaction('evidence').objectStore('evidence').get('conflictSummary');
   q.onsuccess=()=>resolve(q.result??null);q.onerror=()=>reject(q.error);
  });}finally{d.close();}
+}
+
+export async function readConfirmedNonRunKeys(){
+ const d=await open();try{return await new Promise((resolve,reject)=>{const t=d.transaction('evidence'),s=t.objectStore('evidence'),r=s.get('records'),p=s.get('pendingCharts'),plan=s.get('recoveryPlan');t.oncomplete=()=>{try{resolve(confirmedNonRunKeys(r.result||[],p.result||[],plan.result));}catch(e){reject(e);}};t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||Error('Non-run inventory read aborted'));});}finally{d.close();}
 }

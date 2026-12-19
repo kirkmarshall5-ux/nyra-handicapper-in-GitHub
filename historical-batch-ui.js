@@ -6,7 +6,7 @@ import {pairHistoricalCards} from './historical-batch-pairing.js';
 import {reconcileBatchPair} from './historical-batch-reconcile.js?v=20261207-adaptive';
 import {evaluateHistoricalBatch} from './historical-batch.js?v=20261207-adaptive';
 import {STRATEGIES} from './historical-results.js?v=20261207-adaptive';
-import {readEvidence,readConflictSummary,migrateLegacyEvidence,appendEvidence,downloadEvidenceData,readPendingCharts,appendPendingCharts,importEvidenceData} from './historical-evidence-storage.js';
+import {readEvidence,readConfirmedNonRunKeys,readConflictSummary,migrateLegacyEvidence,appendEvidence,downloadEvidenceData,readPendingCharts,appendPendingCharts,importEvidenceData,compactEvidenceBackup} from './historical-evidence-storage.js';
 import {mergeEvidence} from './historical-archive-evidence.js';
 // Validate legacy migration once per page lifetime; subsequent inventory reads
 // use the committed evidence store, not the full merge/validation engine.
@@ -26,7 +26,7 @@ export function initHistoricalBatch(root,pdfPages){
  for(const [id,s] of Object.entries(STRATEGIES))el('strategy').add(new Option(s.label,id));
  let cards=[],issues=[],result=null,busy=false;
  const archiveStatus=s=>el('archive-status').textContent=s;
- let coverageCards=[],coverageCharts=[],conflictSummary=null;
+ let coverageCards=[],coverageCharts=[],conflictSummary=null,nonRunKeys=new Set();
  function renderCoverage(){
   const select=el('coverage-track'),track=select.value,subset=coverageCards.filter(c=>!track||c.snapshot.track===track),out=el('coverage');out.replaceChildren();
   const add=(tag,value,parent=out)=>{const n=document.createElement(tag);n.textContent=value;parent.append(n);return n;};
@@ -48,10 +48,10 @@ export function initHistoricalBatch(root,pdfPages){
   }
   const unique=[...days.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.track.localeCompare(b.track));
   const races=unique.reduce((n,d)=>n+d.races.size,0),official=unique.reduce((n,d)=>n+d.official.size,0);
-  add('p',unique.length+' race days · '+races+' unique races · '+official+' with verified official records · '+(races-official)+' pending · '+subset.length+' evidence records');
+  add('p',unique.length+' race days · '+races+' unique races · '+official+' with verified official records · '+(races-official-[...unique].reduce((a,d)=>a+[...d.races].filter(n=>!d.official.has(n)&&nonRunKeys.has(JSON.stringify([d.track,d.date,n]))).length,0))+' pending · '+subset.length+' evidence records');
   add('p',unique.length?'Coverage: '+unique[0].date+' through '+unique.at(-1).date:'No stored cards for this selection.');
   const details=add('details','');add('summary','Stored race dates ('+unique.length+' race days)',details);
-  for(const d of unique)add('div',d.date+' · '+d.track+' · '+d.races.size+' races · '+(d.races.size-d.official.size)+' pending',details);
+  for(const d of unique)add('div',d.date+' · '+d.track+' · '+d.races.size+' races · '+([...d.races].filter(n=>!d.official.has(n)&&!nonRunKeys.has(JSON.stringify([d.track,d.date,n]))).length)+' pending',details);
   const norm=trackKey;
   const retainedByDay=new Map();
   for(const chart of coverageCharts)for(const id of chart.parsed.identities||[]){
@@ -60,12 +60,13 @@ export function initHistoricalBatch(root,pdfPages){
    retainedByDay.get(key).push({chart,id});
   }
   const checklist=[['Track','Date','Race','Action','Retained chart files']];
-  const pendingDays=unique.filter(d=>d.races.size>d.official.size);
+  const nonRun=(d,n)=>nonRunKeys.has(JSON.stringify([d.track,d.date,n]));
+  const pendingDays=unique.filter(d=>[...d.races].some(n=>!d.official.has(n)&&!nonRun(d,n)));
   const needs=add('details','');add('summary','Results needing attention ('+pendingDays.length+' race days)',needs);
   for(const d of pendingDays){
    const retained=retainedByDay.get(norm(d.track)+'|'+d.date)||[];
    const line=add('div',d.date+' · '+inventoryTrackLabel(d.track),needs);
-   for(const n of [...d.races].filter(n=>!d.official.has(n)).sort((a,b)=>a-b)){
+   for(const n of [...d.races].filter(n=>!d.official.has(n)&&!nonRun(d,n)).sort((a,b)=>a-b)){
     const matches=retained.filter(x=>Number(x.id.race)===n);
     const reasons=[...new Set(matches.flatMap(x=>(x.chart.parsed.pending||[]).filter(p=>Number(p.race)===n).map(p=>p.reason)))];
     const readable=matches.some(x=>(x.chart.parsed.races||[]).some(p=>Number(p.race)===n));
@@ -84,6 +85,7 @@ export function initHistoricalBatch(root,pdfPages){
   const awaiting=add('details','');add('summary','Awaiting PPs ('+missing.size+' race days)',awaiting);
   for(const id of [...missing.values()].sort((a,b)=>a.date.localeCompare(b.date)))add('div',id.date+' · '+inventoryTrackLabel(id.track)+' · Equibase retained',awaiting);
   for(const id of missing.values())checklist.push([inventoryTrackLabel(id.track),id.date,'','Locate matching PP PDF',[...new Set((retainedByDay.get(norm(id.track)+'|'+id.date)||[]).map(x=>x.chart.file))].join('; ')]);
+  add('p',[...nonRunKeys].filter(k=>!track||JSON.parse(k)[0]===track).length+' confirmed cancelled / no-contest races; excluded from missing-files checklist and ROI.');
   const download=add('button','Download missing-files checklist (CSV)');
   download.type='button';download.disabled=checklist.length===1;
   download.onclick=()=>{
@@ -97,7 +99,7 @@ export function initHistoricalBatch(root,pdfPages){
  function setCoverage(a){coverageCards=a;const select=el('coverage-track'),previous=select.value;select.replaceChildren(new Option('All tracks',''));for(const track of [...new Set([...a.map(c=>c.snapshot.track),...coverageCharts.map(c=>c.parsed.identities[0].track)])].sort())select.add(new Option(track,track));if([...select.options].some(o=>o.value===previous))select.value=previous;renderCoverage();}
  el('coverage-track').onchange=renderCoverage;
  let inventoryEpoch=0;
- async function refreshArchive(){const epoch=++inventoryEpoch;try{const a=await readArchive(),charts=await readPendingCharts(),summary=await readConflictSummary();if(epoch!==inventoryEpoch)return;coverageCharts=charts;conflictSummary=summary;setCoverage(a);archiveStatus(a.length+' evidence records stored locally. Export backups regularly.');}catch(e){if(epoch===inventoryEpoch)archiveStatus('Database unavailable: '+e.message);}}
+ async function refreshArchive(){const epoch=++inventoryEpoch;try{const a=await readArchive(),charts=await readPendingCharts(),summary=await readConflictSummary(),nonRun=await readConfirmedNonRunKeys();if(epoch!==inventoryEpoch)return;coverageCharts=charts;conflictSummary=summary;nonRunKeys=nonRun;setCoverage(a);archiveStatus(a.length+' evidence records stored locally. Export backups regularly.');}catch(e){if(epoch===inventoryEpoch)archiveStatus('Database unavailable: '+e.message);}}
  let visibleRefreshTimer=null;
  const refreshVisible=()=>{
   if(!panel.isConnected||document.hidden||busy)return;
@@ -108,10 +110,10 @@ export function initHistoricalBatch(root,pdfPages){
  window.addEventListener('pageshow',refreshVisible);
  window.addEventListener('focus',refreshVisible);
  document.addEventListener('visibilitychange',refreshVisible);
- async function archiveAdd(incoming,{rejectNewConflicts=false}={}){++inventoryEpoch;await migrateLegacyEvidence();const r=await appendEvidence(incoming,{rejectNewConflicts});coverageCharts=await readPendingCharts();setCoverage(r.records);archiveStatus(r.records.length+' evidence records stored; '+r.conflicts.length+' conflicts retained without overwrite.');return {before:r.previousRecordCount,after:r.records.length};}
+ async function archiveAdd(incoming,{rejectNewConflicts=false}={}){++inventoryEpoch;await migrateLegacyEvidence();const r=await appendEvidence(incoming,{rejectNewConflicts});coverageCharts=await readPendingCharts();nonRunKeys=await readConfirmedNonRunKeys();setCoverage(await readEvidence());archiveStatus(r.records.length+' evidence records stored; '+r.conflicts.length+' conflicts retained without overwrite.');return {before:r.previousRecordCount,after:r.records.length};}
  el('append').onclick=async()=>{if(busy||!cards.length)return;lock(true);status('Saving batch to database…');try{await new Promise(resolve=>setTimeout(resolve,0));const saved=await archiveAdd(cards,{rejectNewConflicts:recoveryPreview});status('Batch saved successfully. Evidence records: '+saved.before+' → '+saved.after+' ('+(saved.after-saved.before)+' added). '+(saved.after===saved.before?'No new evidence records. ':'')+el('archive-status').textContent);}catch(e){archiveStatus(e.message);status('Database save could not be confirmed: '+e.message);}finally{lock(false);}};
- el('archive-import').onchange=async()=>{if(busy)return;lock(true);try{const incoming=[];for(const f of el('archive-import').files){const v=JSON.parse(await f.text());if(['nyra-historical-batch-v1','nyra-historical-archive-v1'].includes(v.schema)&&Array.isArray(v.cards))incoming.push(...v.cards);else if(v.schema==='nyra-historical-archive-evidence-v1'&&Array.isArray(v.records)){await importEvidenceData(v);}else if(v.snapshot&&v.officials)incoming.push({snapshot:v.snapshot,officials:v.officials,...(v.pendingInputs?{pendingInputs:v.pendingInputs}:{})});else throw Error('Unsupported historical backup: '+f.name);}await archiveAdd(incoming);}catch(e){archiveStatus(e.message);}finally{el('archive-import').value='';lock(false);}};
- el('archive-export').onclick=async()=>{if(busy)return;lock(true);try{await migrateLegacyEvidence();const a=await downloadEvidenceData(),url=URL.createObjectURL(new Blob([JSON.stringify(a,null,2)],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download='Historical_Archive_'+new Date().toISOString().slice(0,10)+'.json';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){archiveStatus(e.message);}finally{lock(false);}};
+ el('archive-import').onchange=async()=>{if(busy)return;lock(true);try{const incoming=[];for(const f of el('archive-import').files){const v=JSON.parse(await f.text());if(['nyra-historical-batch-v1','nyra-historical-archive-v1'].includes(v.schema)&&Array.isArray(v.cards))incoming.push(...v.cards);else if(['nyra-historical-archive-evidence-v1','nyra-historical-archive-compact-v1'].includes(v.schema)&&Array.isArray(v.records)){await importEvidenceData(v);}else if(v.snapshot&&v.officials)incoming.push({snapshot:v.snapshot,officials:v.officials,...(v.pendingInputs?{pendingInputs:v.pendingInputs}:{})});else throw Error('Unsupported historical backup: '+f.name);}await archiveAdd(incoming);}catch(e){archiveStatus(e.message);}finally{el('archive-import').value='';lock(false);}};
+ el('archive-export').onclick=async()=>{if(busy)return;lock(true);try{await migrateLegacyEvidence();const a=compactEvidenceBackup(await downloadEvidenceData()),url=URL.createObjectURL(new Blob([JSON.stringify(a)],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download='NYRA_Compact_Database_'+new Date().toISOString().slice(0,10)+'.json';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){archiveStatus(e.message);}finally{lock(false);}};
  el('archive-open').onclick=async()=>{if(busy)return;lock(true);try{await migrateLegacyEvidence();location.href='./historical-roi-simulator.html';}catch(e){archiveStatus(e.message);lock(false);}};
  refreshArchive();
  function render(){

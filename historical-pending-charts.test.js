@@ -27,3 +27,14 @@ test('complementary charts preserve provenance and order-independent race covera
  assert.throws(()=>combineComplementaryCharts([a,other]),/differ/);
  assert.throws(()=>combineComplementaryCharts([]),/No chart/);
 });
+
+test('same-hash richer parse recovers a pending race without overriding previously verified results',()=>{
+ const a=chart(),o={race:1,verified:true,field:[{n:'1',name:'A'}],finish:['1'],surface:'Dirt',distanceFurlongs:6,win2:6,place2:{1:3},exactaPay:8,exactaBase:1};
+ a.parsed.races=[o];a.parsed.pending=[{race:2,reason:'Unparsed'}];a.parsed.parserVersion='v1';
+ const b=structuredClone(a);b.parsed.races.push({...o,race:2});b.parsed.pending=[];b.parsed.parserVersion='v2';
+ for(const pair of [[a,b],[b,a]]){const z=mergePendingCharts([pair[0]],[pair[1]]);assert.equal(z.length,1);assert.equal(z[0].parsed.races.length,2);assert.deepEqual(z[0].parsed.races[0],o);assert.deepEqual(mergePendingCharts(z,[a,b]),z);}
+ assert.deepEqual(mergePendingCharts([a],[b]),mergePendingCharts([b],[a]));
+ const conflict=structuredClone(b);conflict.parsed.races[0].win2=99;
+ assert.throws(()=>mergePendingCharts([a],[conflict]),/conflicting verified result/);
+ assert.equal(a.parsed.races.length,1);assert.equal(a.parsed.races[0].win2,6);
+});

@@ -47,16 +47,19 @@ export function recoveryProjection(records){
 
 export function mergeEvidence(existing,incoming){
  const records=[],seen=new Set(),models=new Map(),officials=new Map(),fields=new Map(),times=new Map(),conflicts=[];
+ const inputPool=new Map(),inputMemo=new WeakMap();
+ const internInput=p=>{if(inputMemo.has(p))return inputMemo.get(p);const sig=canonical(p);if(!inputPool.has(sig))inputPool.set(sig,{id:inputPool.size,input:structuredClone(p)});const entry=inputPool.get(sig);inputMemo.set(p,entry);return entry;};
  for(const raw of [...existing,...incoming]){
   const card={snapshot:importHistoricalSnapshot(raw.snapshot),officials:structuredClone(raw.officials||{})};
+  let inputIds=null;
   if(raw.pendingInputs!==undefined){
    if(!Array.isArray(raw.pendingInputs)||!raw.pendingInputs.length||raw.pendingInputs.some(p=>!p.card||p.card.track!==card.snapshot.track||p.card.date!==card.snapshot.date))throw Error('Invalid pending PP source evidence');
    const expected=card.snapshot.sources.map(s=>key(s.provider,s.sha256,s.parserVersion)).sort();
    const actual=raw.pendingInputs.map(p=>key(cardProvider(p.card),p.card.source_sha256,p.card.parser_version)).sort();
    if(expected.length!==actual.length||new Set(actual).size!==actual.length||card.snapshot.sources.some(s=>!s.provider||!s.sha256||!s.parserVersion)||canonical(expected)!==canonical(actual))throw Error('Invalid pending PP source evidence');
-   card.pendingInputs=structuredClone(raw.pendingInputs);
+   const entries=raw.pendingInputs.map(internInput);card.pendingInputs=entries.map(e=>e.input);inputIds=entries.map(e=>e.id);
   }
-  const fingerprint=canonical(card);
+  const fingerprint=canonical([card.snapshot,card.officials,inputIds]);
   if(seen.has(fingerprint))continue;
   seen.add(fingerprint);records.push(card);
  }
@@ -80,7 +83,8 @@ export function mergeEvidence(existing,incoming){
      if(times.has(k)&&times.get(k)!==utc)conflicts.push({race:k,type:'ACTUAL_POST_TIME'});
      else times.set(k,utc);
     }
-    const v=canonical({finish:o.finish,field:o.field,surface:o.surface,distance:distanceIdentity(o.distance),win2:o.win2,place2:o.place2,exactaPay:o.exactaPay,exactaBase:o.exactaBase,nonstandard:o.nonstandard});
+    if(o.verified!==true)continue;
+    const v=canonical({finish:o.finish,field:o.field,surface:o.surface,distance:distanceIdentity(o.distance),win2:o.win2,place2:o.place2,exactaPay:o.exactaPay,exactaBase:o.exactaBase,nonstandard:o.nonstandard,nonstandardKind:o.nonstandardKind,finishTies:o.finishTies,officialPositions:o.officialPositions});
     if(officials.has(k)&&officials.get(k)!==v)conflicts.push({race:k,type:'OFFICIAL_RESULT'});
     else officials.set(k,v);
    }
