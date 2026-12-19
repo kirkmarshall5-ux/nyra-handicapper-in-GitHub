@@ -133,8 +133,8 @@ export async function migrateLegacyEvidence({explicit=false}={}){
 export async function downloadEvidenceData(){
  const d=await open();
  try{return await new Promise((resolve,reject)=>{
- const t=d.transaction('evidence'),s=t.objectStore('evidence'),r=s.get('records'),p=s.get('pendingCharts');
- t.oncomplete=()=>{try{resolve({...exportEvidence(r.result||[]),pendingCharts:p.result||[]});}catch(e){reject(e);}};
+ const t=d.transaction('evidence'),s=t.objectStore('evidence'),r=s.get('records'),p=s.get('pendingCharts'),plan=s.get('recoveryPlan');
+ t.oncomplete=()=>{try{resolve({...exportEvidence(r.result||[]),pendingCharts:p.result||[],...(plan.result?{recoveryPlan:plan.result}:{})});}catch(e){reject(e);}};
  t.onabort=()=>reject(t.error||Error('Backup read aborted'));t.onerror=()=>reject(t.error||Error('Backup read failed'));
  });}finally{d.close();}
 }

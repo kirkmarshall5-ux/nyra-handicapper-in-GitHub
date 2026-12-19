@@ -42,9 +42,9 @@ export function initHistoricalBatch(root,pdfPages){
   const days=new Map();
   for(const c of subset){
    const key=JSON.stringify([c.snapshot.track,c.snapshot.date]);
-   if(!days.has(key))days.set(key,{track:c.snapshot.track,date:c.snapshot.date,races:new Set(),official:new Set()});
+   if(!days.has(key))days.set(key,{track:c.snapshot.track,date:c.snapshot.date,races:new Set(),official:new Set(),chartFiles:new Set()});
    const day=days.get(key);
-   for(const r of c.snapshot.races){const n=Number(r.race.number);day.races.add(n);if(c.officials?.[r.race.number]?.verified===true)day.official.add(n);}
+   for(const r of c.snapshot.races){const n=Number(r.race.number);day.races.add(n);if(c.officials?.[r.race.number]?.verified===true)day.official.add(n);const ref=c.officials?.[r.race.number]?.sourceRef;if(ref)day.chartFiles.add(ref);}
   }
   const unique=[...days.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.track.localeCompare(b.track));
   const races=unique.reduce((n,d)=>n+d.races.size,0),official=unique.reduce((n,d)=>n+d.official.size,0);
@@ -70,9 +70,9 @@ export function initHistoricalBatch(root,pdfPages){
     const matches=retained.filter(x=>Number(x.id.race)===n);
     const reasons=[...new Set(matches.flatMap(x=>(x.chart.parsed.pending||[]).filter(p=>Number(p.race)===n).map(p=>p.reason)))];
     const readable=matches.some(x=>(x.chart.parsed.races||[]).some(p=>Number(p.race)===n));
-    const action=(readable?'Retained official result; reconciliation needed':matches.length?'Retained chart; '+(reasons.join('; ')||'official result unavailable'):retained.length?'Retained chart does not cover this race':'No retained chart; locate Equibase PDF');
+    const action=(readable?'Retained official result; reconciliation needed':matches.length?'Retained chart; '+(reasons.join('; ')||'official result unavailable'):retained.length?'Retained chart does not cover this race':d.chartFiles.size?'Chart filename recorded; race not retained for reconciliation':'No retained chart evidence; locate Equibase PDF');
     add('div','Race '+n+' · '+action,line);
-    checklist.push([inventoryTrackLabel(d.track),d.date,n,action,[...new Set(retained.map(x=>x.chart.file))].join('; ')]);
+    checklist.push([inventoryTrackLabel(d.track),d.date,n,action,[...new Set([...retained.map(x=>x.chart.file),...d.chartFiles])].join('; ')]);
    }
   }
   const storedDays=new Set(coverageCards.map(c=>norm(c.snapshot.track)+'|'+c.snapshot.date));
@@ -168,6 +168,9 @@ export function initHistoricalBatch(root,pdfPages){
    const pps=[],charts=[];
    for(const file of ppFiles){try{status('Reading PP '+file.name);const card=parsePPCard(await pdfPages(file,s=>status(file.name+': '+s)),{sourceName:file.name});card.source_sha256=await hash(file);pps.push({file:file.name,card});}catch(e){issues.push({file:file.name,reason:e.message});}}
    for(const file of chartFiles){try{status('Reading chart '+file.name);const pages=await pdfPages(file,s=>status(file.name+': '+s));let parsed;try{parsed=parseEquibaseResults(pages,{sourceRef:file.name});}catch(error){if(/No readable Equibase race headings/i.test(error.message)){let isPP=false;try{const candidate=parsePPCard(pages,{sourceName:file.name});isPP=Object.keys(candidate?.races||{}).length>0;}catch{}if(isPP)throw Error('This file is a past performance PDF. Select it under PP files, not Equibase charts.');}throw error;}charts.push({file:file.name,parsed,sha256:await hash(file)});}catch(e){issues.push({file:file.name,reason:e.message});}}
+   // Persist each readable chart before matching, including paired uploads.
+   // A failed parse or conflicting same-hash correction is explicitly reported.
+   if(!recover){for(let i=charts.length-1;i>=0;i--){const chart=charts[i];try{await appendPendingCharts([chart]);}catch(e){issues.push({file:chart.file,reason:'Chart not retained: '+e.message});charts.splice(i,1);}}}
    const retained=await readPendingCharts();
    if(recover)charts.push(...retained);
    const normCard=trackKey;
@@ -189,7 +192,7 @@ export function initHistoricalBatch(root,pdfPages){
      const unique=new Map(candidates.map(c=>[JSON.stringify(c.pendingInputs.map(p=>[p.card.source_sha256,p.card.parser_version]).sort()),c.pendingInputs]));
      const verifiedRaces=new Set(stored.filter(c=>norm(c.snapshot.track)===norm(id.track)&&c.snapshot.date===id.date).flatMap(c=>Object.entries(c.officials||{}).filter(([,o])=>o.verified===true).map(([n])=>Number(n))));
      if(recover&&group.every(c=>c.parsed.identities.every(i=>verifiedRaces.has(Number(i.race))))&&!unique.size){issues.push({file:chart.file,identity,reason:'Stored results already verified; retained chart not revalidated without matching PP source. Manual review if results differ.'});continue;}
-     if(unique.size!==1){if(!unique.size){if(!recover){await appendPendingCharts(group);await refreshArchive();}issues.push({file:chart.file,identity,reason:'Chart retained; awaiting matching PP'});}else issues.push({file:chart.file,identity,reason:'Multiple pending PP source sets ('+unique.size+'); manual review required'});continue;}
+     if(unique.size!==1){if(!unique.size){if(!recover){await refreshArchive();}issues.push({file:chart.file,identity,reason:'Chart retained; awaiting matching PP'});}else issues.push({file:chart.file,identity,reason:'Multiple pending PP source sets ('+unique.size+'); manual review required'});continue;}
      const paired=pairHistoricalCards([...unique.values()][0],group,{allowPending:true});
      issues.push(...paired.issues);
      for(const pair of paired.pairs){try{const c=reconcileBatchPair(pair,el('strategy').value);issues.push(...c.issues);if(c.snapshot){
