@@ -93,3 +93,39 @@ test('matched schedule enriches ambiguous chart without changing settlement',()=
 });
 
 test('win-only three-starter chart preserves FTS research without inventing payouts',()=>{const pages=chart();pages[0].items=pages[0].items.filter(i=>![169,203,228,308,418,465].includes(i.transform[4])||['Wager Type','Winning Numbers'].includes(i.str));const parsed=parseEquibaseResults(pages);assert.deepEqual(parsed.pending,[]);const o=parsed.races[0];assert.equal(o.win2,8);assert.deepEqual(o.place2,{'1':null,'2':null});assert.equal(o.exactaPay,null);const fts=structuredClone(snapshot);fts.races[0].fts_research={demoalpha:{birth_month:'MAR'}};const matched=matchEquibaseResults(fts,parsed,'WIN_PLACE_EXACTA');assert.deepEqual(matched.pending,[]);const result=evaluateHistoricalCard(fts,matched.officials,'WIN_PLACE_EXACTA');assert.deepEqual(result.pending,[]);assert.ok(result.rows.length&&result.rows.every(r=>!r.included&&r.stake===0&&r.returned===0));assert.equal(evaluateHistoricalCard(snapshot,matched.officials,'WIN_PLACE_EXACTA').pending.length,1);});
+
+
+test('compound chart and frozen PP yard distances are exact and never rounded to a mile',()=>{
+ for(const [s,y] of [
+  ['One Mile And Seventy Yards On The Dirt',70],
+  ['One Mile And Seventy Yards On The All Weather Track',70],
+  ['One Mile And Forty Yards',40],
+  ['1M 70Y',70],['1m70yds',70],['1 Mile 40 Yards',40],
+  ['One Mile And One Hundred And Ten Yards',110],
+  ['One Mile And Seventy-Five Yards',75]
+ ])assert.equal(chartDistance(s),8+y/220,s);
+ for(const s of ['One Mile And Unknown Yards','One Mile And Seventy','1M 0Y','1M 220Y','1M 999Y','0M 70Y','5M 70Y','1M 70Y extra','One Mile other text','About One Mile And Seventy Yards'])
+  assert.equal(chartDistance(s),null,s);
+ assert.equal(chartDistance('One Mile On The Dirt'),8);
+ assert.equal(chartDistance('One And Three Sixteenth Miles On The All Weather Track'),9.5);
+});
+
+test('positioned chart intake distinguishes exact mile-yard distance from an old rounded snapshot',()=>{
+ const pages=chart();
+ pages[0].items.find(i=>i.str.startsWith('Distance:')).str='Distance: One Mile And Seventy Yards On The Dirt';
+ const parsed=parseEquibaseResults(pages);
+ assert.deepEqual(parsed.pending,[]);
+ assert.equal(parsed.races[0].distanceFurlongs,8+70/220);
+ const candidate=structuredClone(snapshot);
+ candidate.races[0].race.distance='1M 70Y';
+ const matched=matchEquibaseResults(candidate,parsed,'WIN_EXACTA');
+ assert.deepEqual(matched.pending,[]);
+ assert.equal(matched.officials[1].distance,'1M 70Y');
+ assert.equal(matched.officials[1].win2,8);
+ assert.equal(matched.officials[1].exactaPay,30);
+ const old=structuredClone(candidate);old.races[0].race.distance='1M';
+ const wrong=matchEquibaseResults(old,parsed,'WIN_EXACTA');
+ assert.deepEqual(wrong.officials,{});assert.match(wrong.pending[0].reason,/distance differs/);
+ pages[0].items.find(i=>i.str.startsWith('Distance:')).str='Distance: One Mile And Unknown Yards On The Dirt';
+ const invalid=parseEquibaseResults(pages);assert.equal(invalid.races.length,0);assert.match(invalid.pending[0].reason,/could not be read exactly/);
+});
