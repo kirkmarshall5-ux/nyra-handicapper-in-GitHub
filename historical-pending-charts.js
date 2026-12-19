@@ -11,15 +11,47 @@ export function mergePendingCharts(existing,incoming){
   const identity=chartIdentity(chart);
   if(!/^[a-f0-9]{64}$/i.test(chart.sha256||''))throw Error('Missing chart fingerprint');
   const key=identity+'|'+chart.sha256.toLowerCase();
-  if(!records.has(key))records.set(key,structuredClone(chart));
+  const prior=records.get(key);
+  if(!prior)records.set(key,structuredClone(chart));
+  else records.set(key,preferVerifiedReparse(prior,chart));
  }
  return [...records.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([,chart])=>chart);
+}
+
+// Same bytes may be parsed again after an importer upgrade. A strictly
+// richer verified parse can replace the cached view, never the raw source.
+// Preserve the previous diagnoses; reject a contradictory verified payout.
+function preferVerifiedReparse(prior,incoming){
+ const ids=c=>c.parsed.identities.map(i=>Number(i.race)).sort((a,b)=>a-b);
+ if(JSON.stringify(ids(prior))!==JSON.stringify(ids(incoming)))throw Error('Same chart fingerprint has different race headings; original retained');
+ const verified=c=>new Map((c.parsed.races||[]).filter(r=>r.verified===true).map(r=>[Number(r.race),r]));
+ const a=verified(prior),b=verified(incoming);
+ const material=r=>JSON.stringify(stable({field:r.field,finish:r.finish,surface:r.surface,distanceFurlongs:r.distanceFurlongs,win2:r.win2,place2:r.place2,exactaPay:r.exactaPay,exactaBase:r.exactaBase,nonstandard:r.nonstandard,nonstandardKind:r.nonstandardKind,finishTies:r.finishTies,officialPositions:r.officialPositions}));
+ for(const [n,r] of a)if(b.has(n)){
+  const other=b.get(n);
+  if(material(r)!==material(other)||(r.actualPostTime?.verified&&other.actualPostTime?.verified&&r.actualPostTime.utc!==other.actualPostTime.utc))throw Error('Same chart fingerprint has conflicting verified result; original retained');
+ }
+ const aSubset=[...a.keys()].every(n=>b.has(n)),bSubset=[...b.keys()].every(n=>a.has(n));
+ if(!aSubset&&!bSubset)throw Error('Same chart fingerprint has non-comparable verified coverage; original retained');
+ if(a.size===b.size)return prior;
+ // Preserve the strictly richer parse regardless of import order and retain
+ // the earlier pending diagnoses. Stronger verified timing is not discarded.
+ const [rich,poor,poorRaces]=aSubset?[incoming,prior,a]:[prior,incoming,b];
+ const candidate=structuredClone(rich);
+ candidate.parsed.races=candidate.parsed.races.map(r=>{
+  const previous=poorRaces.get(Number(r.race));
+  return previous?.actualPostTime?.verified&&!r.actualPostTime?.verified?{...r,actualPostTime:previous.actualPostTime}:r;
+ });
+ const previous={parserVersion:poor.parsed.parserVersion??null,pending:poor.parsed.pending??[],sourceRef:poor.parsed.sourceRef??poor.file};
+ const history=[...(prior.previousParses||[]),previous,...(incoming.previousParses||[])];
+ candidate.previousParses=[...new Map(history.map(x=>[JSON.stringify(stable(x)),x])).entries()].sort(([a],[b])=>a.localeCompare(b)).map(([,x])=>x);
+ return candidate;
 }
 
 // Accept overlapping verified races only when all substantive evidence agrees.
 const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
 function evidence(r){
- const {track,sourceRef,sourcePages,recordedAt,sourceSha256,...rest}=r;
+ const {track,sourceRef,sourcePages,recordedAt,sourceSha256,parserVersion,...rest}=r;
  // Deliberately retain all other fields, including post-time metadata.
  if(rest.actualPostTime && typeof rest.actualPostTime==='object'){
   const {sourceRef:timeSource,...time}=rest.actualPostTime;

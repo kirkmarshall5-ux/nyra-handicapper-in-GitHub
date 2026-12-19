@@ -1,10 +1,11 @@
+import {LOWER_DEAD_HEAT,verifyFinishTiePolicy} from './historical-finish-ties.js';
 import {trackKey} from './historical-track-identity.js';
 import {resolveChartMeridiem} from './historical-post-time-resolution.js';
 import {extractChartOffTime} from './historical-chart-off-time.js';
 // Browser-only, positioned-text Equibase chart intake. No model inputs are changed.
 import {decodeDistanceToken} from './finisher-drf-distance.js';
 import {evaluateHistoricalCard,verifyOfficial} from './historical-results.js';
-export const CHART_PARSER_VERSION='equibase-positioned-results-v1';
+export const CHART_PARSER_VERSION='equibase-positioned-results-v2';
 const horseKey=s=>norm(String(s).replace(/\s*\([A-Za-z]{2,3}\)\s*$/,''));
 const norm=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const fail=s=>{throw Error(s)};
@@ -43,11 +44,14 @@ function identity(row){
 function parseRace(rows,id,sourceRef){
  const all=rows.map(text).join('\n');
  if(!/Copyright.*Equibase Company/i.test(all))fail('Equibase chart footer not found');
- if(/Dead\s*Heat|Deadheat|\bRefund\b|\bNo Contest\b|\bCancelled\b|\bCanceled\b/i.test(all))fail('Dead heat, refund or cancelled/nonstandard race requires review');
+ if(/\bRefund\b|\bNo Contest\b|\bCancelled\b|\bCanceled\b/i.test(all))fail('Dead heat, refund or cancelled/nonstandard race requires review');
  const heading=rows.findIndex(r=>/Last Raced/.test(text(r))&&/Horse Name/.test(text(r)));
  const end=rows.findIndex((r,i)=>i>heading&&/Fractional Times:|Final Time:/.test(text(r)));
  if(heading<0||end<0)fail('Complete official starter table not found');
  const h=rows[heading],pgm=requiredAnchor(h,/^Pgm\b/),wgt=requiredAnchor(h,/^Wgt\b/),odds=requiredAnchor(h,/^Odds$/),comments=requiredAnchor(h,/^Comments$/);
+ const lowerTieNotice=/Dead\s*Heats?/i.test(all);
+ const finX=lowerTieNotice?requiredAnchor(h,/^Fin$/):null;
+ const officialPositions={};
  const field=[],oddsByProgram={};
  for(const r of rows.slice(heading+1,end)){
   const cell=slice(r,pgm-1,wgt-1);
@@ -58,15 +62,33 @@ function parseRace(rows,id,sourceRef){
   const match=raw.match(/^(?:DQ-)?(.+?)\s*\([^()]*,[^()]*\)\s*$/);
   if(!match)fail('Unreadable horse/jockey identity for #'+n);
   field.push({n,name:match[1].trim()});
+  if(lowerTieNotice){
+   const pos=r.items.find(i=>Math.abs(i.x-finX)<1);
+   if(!pos||!/^\d+$/.test(pos.str.trim()))fail('Dead heat placing column unreadable');
+   officialPositions[n]=Number(pos.str.trim());
+  }
   oddsByProgram[n]=slice(r,odds-1,comments-1).replace('*','');
  }
  if(field.length<2||new Set(field.map(h=>h.n)).size!==field.length)fail('Incomplete or duplicated starter table');
- for(const dq of all.matchAll(/Disqualification\(s\):\s*#(\d+)\s+.+?\s+from\s+(\d+)\s+to\s+(\d+)/g)){
-  const at=field.findIndex(h=>h.n===dq[1]),to=+dq[3];
-  if(at!==+dq[2]-1||to<1||to>field.length)fail('Ambiguous disqualification order');
+ const dqNotices=rows.map(text).filter(s=>/^Disqualification\(s\):/i.test(s));
+ for(const notice of dqNotices){
+  const dq=notice.match(/^Disqualification\(s\):\s*#\s*(\d+)\s+(.+?)\s+from\s+(\d+)\s+to\s+(\d+)$/i);
+  if(!dq)fail('Unreadable disqualification notice');
+  const at=field.findIndex(h=>h.n===dq[1]),to=+dq[4];
+  if(lowerTieNotice||at!==+dq[3]-1||to<1||to>field.length||horseKey(field[at]?.name)!==horseKey(dq[2]))fail('Ambiguous disqualification order');
   field.splice(to-1,0,field.splice(at,1)[0]);
  }
- if(/Disqualification\(s\):/.test(all)&&![...all.matchAll(/Disqualification\(s\):\s*#(\d+)\s+.+?\s+from\s+(\d+)\s+to\s+(\d+)/g)].length)fail('Unreadable disqualification notice');
+ let tieEvidence={};
+ if(lowerTieNotice){
+  // Only accept Equibase's exact two-line notice and independently read
+  // every official finishing position from the positioned starter table.
+  const lines=rows.map(text),notices=lines.map((s,i)=>/Dead\s*Heats?/i.test(s)?i:-1).filter(i=>i>=0);
+  if(notices.length!==1)fail('Multiple or ambiguous dead heat notices');
+  const i=notices[0],a=lines[i].match(/^Dead Heats:\s*(\d+)(?:st|nd|rd|th) place - #\s*(\d+)\s+(.+)$/i),b=lines[i+1]?.match(/^(\d+)(?:st|nd|rd|th) place - #\s*(\d+)\s+(.+)$/i);
+  if(!a||!b||a[1]!==b[1]||+a[1]<5||lines.slice(i+2).some(s=>/^\d+(?:st|nd|rd|th) place - #/i.test(s)))fail('Dead heat, refund or cancelled/nonstandard race requires review');
+  for(const m of [a,b]){const horse=field.find(h=>h.n===m[2]);if(!horse||horseKey(horse.name)!==horseKey(m[3]))fail('Dead heat program or horse name mismatch');}
+  tieEvidence={nonstandard:true,nonstandardKind:LOWER_DEAD_HEAT,finishTies:[{place:+a[1],programs:[a[2],b[2]]}],officialPositions,finishOrderSemantics:'Chart listing; programs within a tie have equal placing'};
+ }
  const payHead=rows.findIndex((r,i)=>i>end&&/Pgm Horse/.test(text(r))&&/\bWin\b/.test(text(r))&&/Wager Type/.test(text(r)));
  if(payHead<0)fail('Official payout table not found');
  const ph=rows[payHead],winX=requiredAnchor(ph,/^Win$/),placeX=requiredAnchor(ph,/^Place$/),wagerX=requiredAnchor(ph,/^Wager Type$/),numbersX=requiredAnchor(ph,/^Winning Numbers$/),payoffX=requiredAnchor(ph,/^Payoff$/);
@@ -100,7 +122,9 @@ function parseRace(rows,id,sourceRef){
  if(distanceFurlongs===null||!surface||/\bAbout\b/i.test(conditions))fail('Actual distance/surface could not be read exactly');
  const zones={'belmont':'America/New_York','belmontpark':'America/New_York','belmontatthebiga':'America/New_York','aqueduct':'America/New_York','gulfstreampark':'America/New_York','turfwaypark':'America/New_York','woodbine':'America/Toronto'};
  const actualPostTime=extractChartOffTime(all,id.date,zones[norm(id.track).replace(/[^a-z0-9]/g,'')],sourceRef);
- return {...id,actualPostTime,field,finish:field.map(h=>h.n),surface,distanceFurlongs,conditions,win2:payRows[0].win,place2:Object.fromEntries(payRows.slice(0,2).map(h=>[h.n,h.place])),exactaPay:exacta?.pay??null,exactaBase:exacta?.base??null,verified:true,verification:'AUTOMATIC_EQUIBASE_CHART',parserVersion:CHART_PARSER_VERSION,sourceRef,sourcePages:[...new Set(rows.map(r=>r.page))],scratches:(all.match(/Scratched Horse\(s\):\s*([^\n]+)/)||[])[1]||'',recordedAt:new Date().toISOString()};
+ const result={...id,...tieEvidence,actualPostTime,field,finish:field.map(h=>h.n),surface,distanceFurlongs,conditions,win2:payRows[0].win,place2:Object.fromEntries(payRows.slice(0,2).map(h=>[h.n,h.place])),exactaPay:exacta?.pay??null,exactaBase:exacta?.base??null,verified:true,verification:'AUTOMATIC_EQUIBASE_CHART',parserVersion:CHART_PARSER_VERSION,sourceRef,sourcePages:[...new Set(rows.map(r=>r.page))],scratches:(all.match(/Scratched Horse\(s\):\s*([^\n]+)/)||[])[1]||'',recordedAt:new Date().toISOString()};
+ verifyFinishTiePolicy(result);
+ return result;
 }
 export function parseEquibaseResults(pages,{sourceRef='Equibase results PDF'}={}){
  const rows=chartRows(pages),groups=[];let current=null;

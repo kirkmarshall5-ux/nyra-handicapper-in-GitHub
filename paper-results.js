@@ -1,3 +1,4 @@
+import {verifyFinishTiePolicy} from './historical-finish-ties.js';
 import {mandatoryPass} from "./race-conditions.js";
 // Paper evaluation only. Model validation labels never determine race eligibility.
 export const PAPER_POLICY=Object.freeze({id:'WIN2-EXACTA1-BOTH-v1',win:2,forward:1,reverse:1,total:4});
@@ -29,6 +30,7 @@ export function paperTickets(rankings){
 export function settlePaperResult({model,field,official,race}){
  const eligibility=paperEligibility(model,field,race);
  if(!eligibility.included)return {model:model.id,included:false,eligibility,stake:0,returned:0,net:0,roi:null,wagers:[]};
+ verifyFinishTiePolicy(official);
  // Official starter identities, finish order and payout units must be supplied together.
  if(!official?.verified||!Array.isArray(official.field)||official.field.length!==field.length||field.some(h=>!official.field.some(x=>program(x)===program(h)&&horse(x)===horse(h))))throw Error('Verified official starter field required');
  if(!Array.isArray(official.finish)||official.finish.length!==field.length||new Set(official.finish.map(String)).size!==field.length||official.finish.some(p=>!field.some(h=>program(h)===String(p))))throw Error('Complete official finish order required');
