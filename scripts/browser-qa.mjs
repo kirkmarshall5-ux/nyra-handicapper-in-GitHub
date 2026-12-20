@@ -376,6 +376,40 @@ for(const profile of profiles){
    await page.screenshot({path:`${out}/${profile.name}-equibase-updates.png`,fullPage:true});
   }finally{await page.unroute(eqRoute);await page.unroute(nyRoute);await page.evaluate(async value=>{if(value!==null)await window.qaSetActive(JSON.parse(value));},original);await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});}
  });
+ await check('D18c-Equibase-Gulfstream-card-routing-and-track-isolation',async()=>{
+  // Synthetic replay of the archived RSS structure, not a claim of live Gulfstream prices.
+  const original=await page.evaluate(async()=>JSON.stringify(await window.qaReadActive()));
+  const eqRoute='**/api/race-feed?feed=equibase&*',date='2026-11-12';
+  const xml=readFileSync('fixtures/equibase/BEL-2026-11-12.rss','utf8').replaceAll('Equibase BEL Changes &amp; Scratches','Equibase GP Changes &amp; Scratches');
+  const parsed=parseEquibaseFeed(xml,{date,track:'GP',now:Date.parse('2026-11-12T20:00:00Z')});
+  let wrongTrack=true,requested;
+  await page.route(eqRoute,async route=>{
+   requested=new URL(route.request().url());
+   await route.fulfill({contentType:'application/json',body:JSON.stringify({...parsed,track:wrongTrack?'BEL':'GP',fetchedAt:new Date().toISOString()})});
+  });
+  try{
+   await page.evaluate(async()=>{
+    const date='2026-11-12',track='Gulfstream Park',horses=[['1',"Bobby M's Girl"],['3','Toes'],['4','Stand the Rain'],['6','Consensus View (GB)']].map(([n,name])=>({n,name,ml:'4/1',odds:'8/1',entry_status:'REGULAR',included_in_frozen_field:true,life_starts:1,lifeStarts:1,angles:[],source_context:{},parser_blockers:['BRISNET_SPEED_NOT_BEYER'],ratings:{provider:'BRISNET',run_style:'P',lines:[{date:'2026-10-01',surface:'Synth',furlongs:9.5,speed:80,e1:80,e2:85,late:90,source:{provider:'BRISNET',text:'QA row'}}]}}));
+    const r={race:7,track,date,surface:'Turf',dist:'10 Furlongs',distance_furlongs:10,header:'10 Furlongs',conditions:{surface:'Turf',primaryDistanceLine:'10 Furlongs'},horses,parser_blockers:[]};
+    await window.qaSetActive({id:'qa-equibase-gp',schemaVersion:3,track,date,races:{7:r},source_format:'BRISNET_PREMIUM_PLUS',warnings:[]});
+   });
+   await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});await openPrep(page);
+   assert.match(await page.locator('#equibaseSourceLink').getAttribute('href'),/latechangesGP-USA\.html$/);
+   const before=JSON.stringify(await page.evaluate(async()=>(await window.qaReadActive()).races[7]));
+   await page.locator('#updateEquibase').click();await page.locator('#equibaseUpdateStatus').getByText('Equibase update unavailable:',{exact:false}).waitFor();
+   assert.equal(requested.searchParams.get('track'),'GP');assert.equal(requested.searchParams.get('date'),date);
+   assert.equal(JSON.stringify(await page.evaluate(async()=>(await window.qaReadActive()).races[7])),before);
+   wrongTrack=false;await page.locator('#updateEquibase').click();await page.locator('#equibaseUpdateStatus').getByText('Equibase updated ',{exact:false}).waitFor();
+   const saved=await page.evaluate(async()=>(await window.qaReadActive()).races[7]);
+   assert.equal(saved.surface,'Synth');assert.equal(saved.distance_furlongs,9.5);assert.equal(saved.going,'Fast');
+   assert.deepEqual(saved.horses.map(h=>h.odds),['8/1','SCR','8/1','SCR']);assert.deepEqual(saved.horses.map(h=>h.ml),['4/1','4/1','4/1','4/1']);
+   assert.equal(saved.equibase_snapshot.sourceUrl,parsed.sourceUrl);
+   await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});await openPrep(page);
+   assert.match(await page.locator('#equibaseUpdateStatus').innerText(),/Equibase checked/);
+   assert.equal((await page.evaluate(async()=>(await window.qaReadActive()).races[7])).horses[1].odds,'SCR');
+   assert.equal(errors.length,0,'Gulfstream Equibase page errors: '+errors.join(' | '));
+  }finally{await page.unroute(eqRoute);await page.evaluate(async value=>{if(value!==null)await window.qaSetActive(JSON.parse(value));},original);await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});}
+ });
  await check('D19-structured-recorder-interface-acceptance',async()=>{
   await page.locator('[data-tab="raceday"]').click();
   const control=page.locator('#recorderFreezeRace'),status=page.locator('#recorderFreezeStatus');
