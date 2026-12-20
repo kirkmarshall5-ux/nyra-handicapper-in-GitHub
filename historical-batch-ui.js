@@ -101,10 +101,10 @@ export function initHistoricalBatch(root,pdfPages){
    const table=(headers,parent=report)=>{const wrap=add('div','',parent);wrap.style.overflowX='auto';const t=add('table','',wrap),h=add('tr','',t);for(const label of headers)add('th',label,h);return t;};
    const row=(t,values)=>{const r=add('tr','',t);for(const v of values)add('td',String(v),r);};
    const wagerHeaders=CURRENT_REPORT_WAGERS.map(([,label])=>label+' ROI');
-   const values=m=>[m.label,m.wagers.win.races,m.wagers.win.hits,m.wagers.exacta12.hits,m.wagers.exacta123.hits,...CURRENT_REPORT_WAGERS.map(([key])=>roi(m.wagers[key],m.wagers.win.races))];
+   const values=m=>{const [winROI,exacta12ROI,exacta123ROI,combined12ROI,combined123ROI]=CURRENT_REPORT_WAGERS.map(([key])=>roi(m.wagers[key],m.wagers.win.races));return [m.label,m.wagers.win.races,m.wagers.win.hits,winROI,m.wagers.exacta12.hits,exacta12ROI,m.wagers.exacta123.hits,exacta123ROI,combined12ROI,combined123ROI];};
    add('h3','Current model and wager results');
    add('p','Straight exactas use model ranks. The $4 and $6 combined strategies are alternatives. ROI uses the displayed race count unless a different eligible count is shown. Excludes PASS, FTS and unverified or unavailable data.');
-   const headers=['Model','Races','Winners','1→2 hits','1→2,3 hits',...wagerHeaders];
+   const headers=['Model','Races','Winners',wagerHeaders[0],'1→2 hits',wagerHeaders[1],'1→2,3 hits',wagerHeaders[2],...wagerHeaders.slice(3)];
    const main=table([...headers,'Median exacta ($2)']);
    for(const m of current.summary)row(main,[...values(m),fmt(m.exactaStats.medianExacta)]);
    const riskDetails=add('details','');add('summary','Combined strategy stake and risk details',riskDetails);
