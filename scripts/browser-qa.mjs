@@ -32,6 +32,23 @@ for(const profile of profiles){
   await page.locator('#raceTitle').waitFor();
   assert.equal(errors.length,0,'Uncaught page errors: '+errors.join(' | '));
  });
+ await check('D01-address-autolinks-disabled-with-real-links-preserved',async()=>{
+  // Chromium verifies the page's opt-out and CSS fallback; iPadOS detection itself requires device acceptance.
+  const detection=await page.locator('meta[name="format-detection"]').getAttribute('content');
+  assert.match(detection,/address=no/);
+  const states=await page.evaluate(()=>{
+   const fixture=document.createElement('div');
+   fixture.style.color='rgb(241, 245, 251)';
+   fixture.innerHTML='<a x-apple-data-detectors="true" href="x-apple-data-detectors://1/0" style="color: blue; text-decoration: underline">#9 Maricamp Road</a><a x-apple-data-detectors-type="address" href="https://maps.apple.com/">#2 Example Street</a><a href="x-apple-data-detectors://2/0">#3 Example Avenue</a><a href="#raceContext">Normal app link</a>';
+   document.body.append(fixture);
+   try{return [...fixture.querySelectorAll('a')].map(el=>({text:el.textContent,pointer:getComputedStyle(el).pointerEvents,decoration:getComputedStyle(el).textDecorationLine,color:getComputedStyle(el).color}));}
+   finally{fixture.remove();}
+  });
+  assert.deepEqual(states.slice(0,3).map(s=>s.pointer),['none','none','none']);
+  assert.deepEqual(states.slice(0,3).map(s=>s.decoration),['none','none','none']);
+  assert.equal(states[0].text,'#9 Maricamp Road');assert.equal(states[0].color,'rgb(241, 245, 251)');
+  assert.equal(states[3].pointer,'auto','Intentional site links remain usable');
+ });
  await check('D01a-shared-race-header-across-tabs',async()=>{
   for(const tab of ['raceday','pace','connections','public']){
    await page.locator(`[data-tab="${tab}"]`).click();
