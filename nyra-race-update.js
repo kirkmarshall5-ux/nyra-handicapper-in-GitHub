@@ -1,6 +1,6 @@
 import {cardProvider,pairedRace} from './dual-pp-cards.js';
 import {oddsSourceForTrack} from './multitrack-odds.js';
-import {applyOddsSnapshot} from './odds-snapshot.js?v=20261112-preserve-scratches';
+import {applyOddsSnapshot} from './odds-snapshot.js?v=20261220-odds-fix';
 export const NYRA_UPDATE_SERVICE='https://nyra-odds-snapshot.kirkmarshall5.chatgpt.site/odds';
 export function nyraRaceUpdateSource(race){return oddsSourceForTrack(race.track);}
 export async function fetchNyraRaceUpdate(race,{fetcher=globalThis.fetch,now=()=>Date.now()}={}){
@@ -16,7 +16,7 @@ export async function fetchNyraRaceUpdate(race,{fetcher=globalThis.fetch,now=()=
 }
 
 // Reuse the strict snapshot validator for a matching saved PP source.
-export {applyOddsSnapshot as applyNyraSnapshotToRace} from './odds-snapshot.js?v=20261112-preserve-scratches';
+export {applyOddsSnapshot as applyNyraSnapshotToRace} from './odds-snapshot.js?v=20261220-odds-fix';
 
 // Stage both matching PP sources before writing either one.
 export function prepareNyraCardUpdate(activeCard,providerCards,race,snapshot,now=Date.now()){
@@ -28,3 +28,4 @@ export function prepareNyraCardUpdate(activeCard,providerCards,race,snapshot,now
  if(paired.race)cards[other].races[race.race]=apply(paired.race);
  return {cards,selected,race:updated,pairedStatus:paired.race?'Matching '+other+' odds and scratches also refreshed.':paired.reason};
 }
+
