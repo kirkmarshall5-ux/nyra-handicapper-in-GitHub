@@ -10,3 +10,28 @@ test('changed target, missing anchor or a changed official fails closed',()=>{as
 test('does not mask any new verified result',()=>{const altered={...a,officials:{1:{verified:true}}};assert.throws(()=>projectCertifiedRecovery([altered,b],plan),/missing or changed/);});
 test('cannot import arbitrary plan or overwrite stored plan',async()=>{assert.equal(await validateCertifiedRecoveryPlan(null,webcrypto),null);await assert.rejects(()=>validateCertifiedRecoveryPlan({schema:'nyra-certified-recovery-plan-v1',rules:[],nonRun:[]},webcrypto),/Unrecognized/);assert.equal(mergeCertifiedRecoveryPlan(plan,null),plan);assert.throws(()=>mergeCertifiedRecoveryPlan(plan,{rules:[]}),/conflict/);});
 test('non-run exclusion requires retained chart proof and never masks a verified result',()=>{const d={track:'Aqueduct',date:'2026-01-01',race:1,sourceSha256:'a',parserPending:{reason:'cancelled'}};const p={nonRun:[d]},chart={sha256:'a',parsed:{pending:[{race:1,date:d.date,reason:'cancelled'}]}};assert.equal(confirmedNonRunKeys([a],[chart],p).size,1);assert.equal(confirmedNonRunKeys([a],[],p).size,0);assert.equal(confirmedNonRunKeys([a,b],[chart],p).size,0);});
+
+
+test('database export and compact round-trip retain the stored recovery plan and chart metadata',async()=>{
+ const {downloadEvidenceData,compactEvidenceBackup,expandEvidenceBackup}=await import('./historical-evidence-storage.js');
+ const previous=globalThis.indexedDB;
+ const charts=[{sha256:'fixture-chart-sha'}],storedPlan={schema:'nyra-certified-recovery-plan-v1',rules:[],nonRun:[]};
+ try{
+  for(const plan of [storedPlan,null]){
+   const values={records:[],pendingCharts:charts,recoveryPlan:plan},requested=[];
+   globalThis.indexedDB={open(){
+    const q={};
+    queueMicrotask(()=>{q.result={close(){},transaction(){
+     const t={objectStore(){return {get(key){requested.push(key);return {result:values[key]};}};}};
+     queueMicrotask(()=>t.oncomplete());return t;
+    }};q.onsuccess();});
+    return q;
+   }};
+   const backup=await downloadEvidenceData();
+   assert.deepEqual(requested,['records','pendingCharts','recoveryPlan']);
+   assert.deepEqual(backup.pendingCharts,charts);
+   assert.deepEqual(backup.recoveryPlan,plan??undefined);
+   assert.deepEqual(expandEvidenceBackup(compactEvidenceBackup(backup)),backup);
+  }
+ }finally{if(previous===undefined)delete globalThis.indexedDB;else globalThis.indexedDB=previous;}
+});
