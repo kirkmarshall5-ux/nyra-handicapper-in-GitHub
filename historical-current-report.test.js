@@ -29,9 +29,22 @@ test('excludes PASS, FTS, unverified and missing ranks/payouts without false los
 });
 test('surface/distance/track totals and $2 median use same report rules',()=>{
  const cards=[card('2026-01-01',['1','2','3'],{payout:15.68,base:1}),card('2026-01-02',['1','3','2'],{payout:65.77,base:1}),card('2026-01-03',['1','2','3'],{surface:'Dirt',distance:'8F',track:'Other',payout:10})];
- const report=evaluateCurrentReport(cards),native=report.summary.at(-1);
+ const report=evaluateCurrentReport(cards),native=report.summary.find(m=>m.id==='brisTapetaNative');
  assert.equal(native.wagers.exacta123.races,2);assert.equal(native.exactaStats.medianExacta.toFixed(2),'81.45');assert.equal(native.exactaStats.buckets.reduce((a,b)=>a+b.count,0),2);
  for(const groups of Object.values(report.breakdowns))for(const model of report.summary)for(const key of Object.keys(model.wagers)){
   const subsets=groups.map(g=>g.summary.find(m=>m.id===model.id).wagers[key]);assert.equal(subsets.reduce((a,w)=>a+w.stake,0),model.wagers[key].stake);assert.ok(Math.abs(subsets.reduce((a,w)=>a+w.returned,0)-model.wagers[key].returned)<1e-9);
  }
+});
+
+test('DRF V4.4c is last, settles its own rankings and never substitutes retired DRF models',()=>{
+ const c=card('2026-01-01',['2','1','3'],{payout:30});
+ const model=c.snapshot.races[0].models.find(m=>m.id==='drfV44c');
+ model.rankings=[model.rankings[1],model.rankings[0],model.rankings[2]].map((r,i)=>({...r,rank:i+1}));
+ const report=evaluateCurrentReport([c]);
+ assert.equal(report.summary.at(-1).id,'drfV44c');
+ assert.equal(report.summary.at(-1).wagers.combined12.returned,38);
+ assert.equal(report.summary[0].wagers.combined12.returned,0);
+ c.snapshot.races[0].models=c.snapshot.races[0].models.filter(m=>m.id!=='drfV44c');
+ const missing=evaluateCurrentReport([c]).summary.at(-1);
+ assert.equal(missing.wagers.win.races,0);assert.equal(missing.wagers.win.roi,null);
 });
