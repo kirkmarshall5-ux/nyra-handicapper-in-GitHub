@@ -5,7 +5,7 @@ import {parseEquibaseResults} from './equibase-results-parser.js';
 import {pairHistoricalCards} from './historical-batch-pairing.js';
 import {reconcileBatchPair} from './historical-batch-reconcile.js?v=20261207-adaptive';
 import {evaluateHistoricalBatch} from './historical-batch.js?v=20261207-adaptive';
-import {evaluateCurrentReport,CURRENT_REPORT_WAGERS} from './historical-current-report.js?v=20261220-current-report';
+import {evaluateCurrentReport,CURRENT_REPORT_WAGERS} from './historical-current-report.js?v=20261220-report-v2';
 import {readEvidence,readConfirmedNonRunKeys,readConflictSummary,migrateLegacyEvidence,appendEvidence,downloadEvidenceData,readPendingCharts,appendPendingCharts,importEvidenceData,compactEvidenceBackup} from './historical-evidence-storage.js';
 import {mergeEvidence} from './historical-archive-evidence.js';
 // Validate legacy migration once per page lifetime; subsequent inventory reads
@@ -97,19 +97,20 @@ export function initHistoricalBatch(root,pdfPages){
   const add=(tag,value,parent=report)=>{const n=document.createElement(tag);n.textContent=value;parent.append(n);return n;};
   if(result){
    add('p',result.cards.length+' cards evaluated. '+result.notice);
-   const current=result.currentReport,fmt=n=>n==null?'—':n.toFixed(2),roi=w=>w.roi==null?'—':fmt(w.roi)+'% (n='+w.races+')';
-   const table=(headers)=>{const wrap=add('div','');wrap.style.overflowX='auto';const t=add('table','',wrap),h=add('tr','',t);for(const label of headers)add('th',label,h);return t;};
+   const current=result.currentReport,fmt=n=>n==null?'—':n.toFixed(2),roi=(w,reference=w.races)=>w.roi==null?'—':fmt(w.roi)+'%'+(w.races!==reference?' ('+w.races+' races)':'');
+   const table=(headers,parent=report)=>{const wrap=add('div','',parent);wrap.style.overflowX='auto';const t=add('table','',wrap),h=add('tr','',t);for(const label of headers)add('th',label,h);return t;};
    const row=(t,values)=>{const r=add('tr','',t);for(const v of values)add('td',String(v),r);};
    const wagerHeaders=CURRENT_REPORT_WAGERS.map(([,label])=>label+' ROI');
-   const values=m=>[m.label,m.wagers.win.races,m.wagers.win.hits,m.exactSecond,m.wagers.exacta12.hits,m.wagers.exacta123.hits,...CURRENT_REPORT_WAGERS.map(([key])=>roi(m.wagers[key]))];
+   const values=m=>[m.label,m.wagers.win.races,m.wagers.win.hits,m.wagers.exacta12.hits,m.wagers.exacta123.hits,...CURRENT_REPORT_WAGERS.map(([key])=>roi(m.wagers[key],m.wagers.win.races))];
    add('h3','Current model and wager results');
-   add('p','Numbers are model ranks, not program numbers. #1 must win every exacta; no reverse tickets. Each ROI shows eligible races (n). The $4 and $6 combined strategies are alternatives, not added together. PASS, FTS, unavailable ranks and unverified payouts are excluded.');
-   const headers=['Model','Win races','Winners','Exact #2','1→2 hits','1→2,3 hits',...wagerHeaders];
+   add('p','Straight exactas use model ranks. The $4 and $6 combined strategies are alternatives. ROI uses the displayed race count unless a different eligible count is shown. Excludes PASS, FTS and unverified or unavailable data.');
+   const headers=['Model','Races','Winners','1→2 hits','1→2,3 hits',...wagerHeaders];
    const main=table([...headers,'Median exacta ($2)']);
    for(const m of current.summary)row(main,[...values(m),fmt(m.exactaStats.medianExacta)]);
+   const riskDetails=add('details','');add('summary','Combined strategy stake and risk details',riskDetails);
    for(const [key,title,riskKey] of [['combined12','Win + exacta 1→2 ($4)','bankroll12'],['combined123','Win + exacta 1→2,3 ($6)','bankroll123']]){
-    add('h3',title+' — stake and risk');
-    const t=table(['Model','Races','Stake','Return','ROI','Drawdown','No-return streak','Net losing streak']);
+    add('h3',title,riskDetails);
+    const t=table(['Model','Races','Stake','Return','ROI','Drawdown','No-return streak','Net losing streak'],riskDetails);
     for(const m of current.summary){const w=m.wagers[key],b=m[riskKey];row(t,[m.label,w.races,fmt(w.stake),fmt(w.returned),roi(w),fmt(b.maxDrawdown),b.longestNoReturn,b.longestNetLoss]);}
    }
    add('h3','Exacta payout consistency ($2 basis)');
