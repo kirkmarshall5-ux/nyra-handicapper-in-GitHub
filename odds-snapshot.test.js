@@ -15,3 +15,14 @@ test('name-only odds and scratches match by unique name without copying snapshot
  for(const runners of [[s.runners[0],s.runners[0]],[{...s.runners[0],program:'3'},s.runners[1]],[{...s.runners[0],name:'Unknown'},s.runners[1]]])assert.throws(()=>applyOddsSnapshot(r,{...s,runners},now));
  const numbered={...race,horses:[{n:'8',name:'Hedge Book',odds:'—'}]};assert.throws(()=>applyOddsSnapshot(numbered,snapshot,now),/identity/);
 });
+
+
+test('explicit source scratches excluded from PP and omitted already scratched runners reconcile safely',()=>{
+ const r={...race,horses:[...race.horses,{n:'2',name:'Previous Scratch',odds:'SCR'}],predeclared_scratches:[{program:'3',name:'Printed Scratch'}]};
+ const s={...snapshot,runners:[...snapshot.runners,{program:'3',name:'Printed Scratch',odds:'SCR'}]};
+ const out=applyOddsSnapshot(r,s,now,{preserveScratches:true});
+ assert.equal(out.horses[0].odds,'9/2');assert.equal(out.horses[1].odds,'SCR');assert.equal(out.horses.length,2);assert.deepEqual(out.predeclared_scratches,r.predeclared_scratches);
+ for(const runners of [[{...s.runners[0],name:'Wrong'},s.runners[1]],[s.runners[0],{...s.runners[1],odds:'5/1'}],[s.runners[0],{...s.runners[1],name:'Unknown Scratch'}],[s.runners[1]]])assert.throws(()=>applyOddsSnapshot(r,{...s,runners},now,{preserveScratches:true}));
+ assert.throws(()=>applyOddsSnapshot({...r,horses:r.horses.map(h=>({...h,odds:'—'}))},s,now,{preserveScratches:true}),/Incomplete field/);
+ assert.equal(r.horses[0].odds,'—');
+});
