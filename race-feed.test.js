@@ -6,7 +6,16 @@ test('fixed gateway sends only allowed public race parameters and preserves payl
 });
 test('Equibase route uses only track and date; malformed input and upstream failure reject',async()=>{
  const q={feed:'equibase',track:'BEL',date:'2026-12-20'};let actual;assert.equal((await feedResponse(q,{fetcher:async u=>{actual=u;return Response.json({events:[]})}})).status,200);assert.equal(actual.pathname,'/equibase');assert.equal(actual.searchParams.has('race'),false);
- for(const bad of [{...q,track:'CD'},{...q,date:'today'},{...q,feed:'other'},{...q,feed:'odds',track:'belmont',race:'99'}])assert.equal((await feedResponse(bad,{fetcher:()=>assert.fail('must not fetch')})).status,400);
+ for(const bad of [{...q,track:'UNKNOWN'},{...q,date:'today'},{...q,feed:'other'},{...q,feed:'odds',track:'belmont',race:'99'}])assert.equal((await feedResponse(bad,{fetcher:()=>assert.fail('must not fetch')})).status,400);
  assert.equal((await feedResponse(q,{fetcher:async()=>new Response('<html>')})).status,502);
  assert.equal((await feedResponse(q,{fetcher:async()=>Response.json({error:'No valid data'},{status:503})})).status,503);
+});
+
+import {readFileSync} from 'node:fs';
+test('non-NYRA gateway requests allowlisted official track RSS, rejects wrong dates and mismatched feed',async()=>{
+ const date='2026-11-12',clock=()=>Date.parse(date+'T20:00:00Z');const xml=readFileSync(new URL('./fixtures/equibase/BEL-2026-11-12.rss',import.meta.url),'utf8');
+ const req={feed:'equibase',track:'TP',date};let called;const result=await feedResponse(req,{clock,fetcher:async u=>{called=u;return new Response(xml.replaceAll('Equibase BEL Changes &amp; Scratches','Equibase TP Changes &amp; Scratches'))}});
+ assert.equal(called,'https://www.equibase.com/static/latechanges/rss/TP-USA.rss');assert.equal(result.status,200);assert.equal(result.body.track,'TP');assert.equal(result.body.events.filter(x=>x.type==='scratch').length,9);
+ assert.equal((await feedResponse({...req,date:'2026-11-11'},{clock,fetcher:()=>assert.fail('past dates must not fetch')})).status,400);
+ assert.equal((await feedResponse(req,{clock,fetcher:async()=>new Response(xml)})).status,502);
 });
