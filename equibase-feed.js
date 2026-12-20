@@ -5,7 +5,15 @@ const rssDecode=s=>String(s).replace(/&#(?:x([\da-f]+)|(\d+));/gi,(_,h,d)=>Strin
 const tag=(s,n)=>{const m=s.match(new RegExp('<'+n+'(?:\\s[^>]*)?>([\\s\\S]*?)</'+n+'>'));if(!m)throw Error('RSS missing '+n);return rssDecode(m[1].replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/,'$1'));};
 export const easternDate=t=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(t));
 export function distanceFurlongs(text){
- const normalized=text.toLowerCase().replace(/-/g,' ').replace(/\s+/g,' ').trim(),m=normalized.match(/^(.+?)\s+(furlongs?|miles?)$/);if(!m)throw Error('Unrecognized Equibase distance: '+text);
+ const normalized=text.toLowerCase().replace(/-/g,' ').replace(/\s+/g,' ').trim();
+ const yards=normalized.match(/^(.+?\s+miles?)\s+and\s+(.+?)\s+yards?$/);
+ if(yards){
+  const units={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
+  const parts=yards[2].split(' ');let n=/^\d+$/.test(yards[2])?Number(yards[2]):parts.length===1?units[parts[0]]:parts.length===2&&units[parts[0]]>=20&&units[parts[0]]%10===0&&units[parts[1]]<10?units[parts[0]]+units[parts[1]]:NaN;
+  if(!Number.isFinite(n)||n<1||n>=220)throw Error('Unrecognized Equibase yard distance: '+text);
+  const v=distanceFurlongs(yards[1])+n/220;if(v>32)throw Error('Distance outside supported range');return v;
+ }
+ const m=normalized.match(/^(.+?)\s+(furlongs?|miles?)$/);if(!m)throw Error('Unrecognized Equibase distance: '+text);
  const values={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12};
  const number=s=>values[s]??(/^\d+(?:\.\d+)?$/.test(s)?Number(s):null);
  let parts=m[1].split(' and '),whole=number(parts[0]),v=whole;
