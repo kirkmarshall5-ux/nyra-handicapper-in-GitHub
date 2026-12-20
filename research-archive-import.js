@@ -1,5 +1,7 @@
 // Independent research backup; no writes to the Handicapper's historical store.
 import {expandEvidenceBackup} from './historical-evidence-storage.js';
+import {validateCertifiedRecoveryPlan,projectCertifiedRecovery} from './historical-certified-recovery.js';
+import {mergeEvidence} from './historical-archive-evidence.js';
 import {projectRecoveredCA2} from './ca2-key3-archive.js';
 import {auditVerticalPayouts} from './research-exotic-payout-audit.js';
 const DB='nyra-roi-research-archive-v1',STORE='research',KEY='backup';
@@ -7,10 +9,18 @@ export async function prepareResearchArchive(blob){
  if(!blob||typeof blob.text!=='function'||blob.size===0)throw Error('Choose a nonempty historical database JSON file.');
  const backup=JSON.parse(await blob.text());
  if(!['nyra-historical-archive-compact-v1','nyra-historical-archive-evidence-v1'].includes(backup?.schema)||!Array.isArray(backup.records)||!backup.records.length)throw Error('Choose a nonempty Compact Database or Historical Database backup.');
- const {records:original}=expandEvidenceBackup(backup);
+ const expanded=expandEvidenceBackup(backup);
+ const original=expanded.records;
+ const plan=await validateCertifiedRecoveryPlan(expanded.recoveryPlan);
+ const records=projectCertifiedRecovery(original,plan);
+ if(plan){
+  const charts=expanded.pendingCharts??[];
+  for(const d of plan.nonRun)if(!charts.some(c=>c.sha256===d.sourceSha256))throw Error('Certified non-run chart evidence missing');
+  if(mergeEvidence([],records).conflicts.length)throw Error('Certified recovery would introduce unresolved conflicts; research copy preserved');
+ }
  // Validate and recover with the same archive evidence policy as the master path.
- const projection=projectRecoveredCA2(original);
- const audit=auditVerticalPayouts(original);
+ const projection=projectRecoveredCA2(records);
+ const audit=auditVerticalPayouts(records);
  return {projection,audit,originalCount:original.length};
 }
 function open(){
@@ -41,3 +51,4 @@ export async function saveResearchArchive(blob,name){
  await use('readwrite',s=>s.put(row,KEY));
 }
 export function clearResearchArchive(){return use('readwrite',s=>s.delete(KEY));}
+
