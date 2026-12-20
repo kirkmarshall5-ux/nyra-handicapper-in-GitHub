@@ -400,9 +400,14 @@ try{
  assert.deepEqual(guarded,{rejected:true,unchanged:true,duplicate:true,previousCount:true});
  console.log('PASS: guarded recovery rejects conflicting payouts atomically and deduplicates identical evidence');
  const savePanel=dashboard.locator('.historical-batch-actions');
- const batchFixture={schema:'nyra-historical-batch-v1',strategyId:await savePanel.locator('[data-strategy]').inputValue(),cards:[chartBackup.records[0]],importIssues:[]};
+ const batchFixture={schema:'nyra-historical-batch-v1',strategyId:'WIN_EXACTA',cards:[chartBackup.records[0]],importIssues:[]};
  await savePanel.locator('[data-open]').setInputFiles({name:'batch.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(batchFixture))});
  await dashboard.waitForFunction(()=>document.querySelector('.historical-batch-actions [data-status]').textContent.includes('Batch reopened and recalculated'));
+ // The report now calculates all five wagers together; legacy batch files still open.
+ assert.equal(await savePanel.locator('[data-strategy]').count(),0);
+ const summaryTable=savePanel.locator('[data-report] table').first();
+ assert.deepEqual(await summaryTable.locator('th').allTextContents(),['Model','Races','Winners','Win ($2) ROI','1→2 hits','Exacta 1→2 ($2) ROI','1→2,3 hits','Exacta 1→2,3 ($4) ROI','Win + 1→2 ($4) ROI','Win + 1→2,3 ($6) ROI','Median exacta ($2)']);
+ assert.deepEqual(await summaryTable.locator('tr td:first-child').allTextContents(),['M/L','Prime Power','CA-2','Brisnet RR','Brisnet Contender','Tapeta Native','DRF V4.4c']);
  assert.equal(await savePanel.locator('[data-append]').isDisabled(),false);
  await savePanel.locator('[data-append]').evaluate(button=>button.click());
  await dashboard.waitForFunction(()=>document.querySelector('.historical-batch-actions [data-status]').textContent.includes('Batch saved successfully'));

@@ -5,7 +5,7 @@ import {parseEquibaseResults} from './equibase-results-parser.js';
 import {pairHistoricalCards} from './historical-batch-pairing.js';
 import {reconcileBatchPair} from './historical-batch-reconcile.js?v=20261207-adaptive';
 import {evaluateHistoricalBatch} from './historical-batch.js?v=20261207-adaptive';
-import {STRATEGIES} from './historical-results.js?v=20261207-adaptive';
+import {evaluateCurrentReport,CURRENT_REPORT_WAGERS} from './historical-current-report.js?v=20261220-report-v2';
 import {readEvidence,readConfirmedNonRunKeys,readConflictSummary,migrateLegacyEvidence,appendEvidence,downloadEvidenceData,readPendingCharts,appendPendingCharts,importEvidenceData,compactEvidenceBackup} from './historical-evidence-storage.js';
 import {mergeEvidence} from './historical-archive-evidence.js';
 // Validate legacy migration once per page lifetime; subsequent inventory reads
@@ -19,11 +19,11 @@ const readArchive=async()=>{
 const hash=async file=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))).map(b=>b.toString(16).padStart(2,'0')).join('');
 export function initHistoricalBatch(root,pdfPages){
  const panel=document.createElement('section');panel.className='card span12';
- panel.innerHTML='<h2>Add Historical Files</h2><p><a class="tab" href="./historical-database-management.html">Historical Database Management</a> <a class="tab" href="https://nyra-roi-research.kirkmarshall5.chatgpt.site/#audit">Historical Research &amp; ROI Simulator</a></p><p>Step 1: Select PP PDFs, Equibase result PDFs, or both. Step 2: Process selected files. Step 3: Review the batch and save it to the database. Unmatched charts are retained; PP-only races await official results.</p><label>PP files (Brisnet or DRF) <input data-pp type="file" multiple accept=".pdf,application/pdf"></label><label>Equibase charts (result PDFs) <input data-chart type="file" multiple accept=".pdf,application/pdf"></label><label>Strategy <select data-strategy></select></label><button data-run type="button">2. Process selected files</button><button data-recover type="button">Preview retained chart recovery</button><button data-append type="button">3. Save batch to database</button><button data-save type="button" disabled>Download batch JSON</button><label>Reopen batch <input data-open type="file" accept=".json,application/json"></label><p data-status role="status" aria-live="polite"></p><div data-report></div><hr><h3>Historical database</h3><p data-archive-status role="status"></p><label>Database coverage <select data-coverage-track></select></label><div data-coverage></div><label>Import saved history <input data-archive-import type="file" multiple accept=".json,application/json"></label><button data-archive-export type="button">Export database backup</button><button data-archive-open type="button">Open Historical Research &amp; ROI Simulator</button><p>Export the database backup, then import it in the ROI Simulator. The two sites keep separate browser-local copies.</p>';
+ panel.innerHTML='<h2>Add Historical Files</h2><p><a class="tab" href="./historical-database-management.html">Historical Database Management</a> <a class="tab" href="https://nyra-roi-research.kirkmarshall5.chatgpt.site/#audit">Historical Research &amp; ROI Simulator</a></p><p>Step 1: Select PP PDFs, Equibase result PDFs, or both. Step 2: Process selected files. Step 3: Review the batch and save it to the database. Unmatched charts are retained; PP-only races await official results.</p><label>PP files (Brisnet or DRF) <input data-pp type="file" multiple accept=".pdf,application/pdf"></label><label>Equibase charts (result PDFs) <input data-chart type="file" multiple accept=".pdf,application/pdf"></label><p>Current report: $2 win and $2 straight exactas. Both combined strategies are calculated automatically.</p><button data-run type="button">2. Process selected files</button><button data-recover type="button">Preview retained chart recovery</button><button data-append type="button">3. Save batch to database</button><button data-save type="button" disabled>Download batch JSON</button><label>Reopen batch <input data-open type="file" accept=".json,application/json"></label><p data-status role="status" aria-live="polite"></p><div data-report></div><hr><h3>Historical database</h3><p data-archive-status role="status"></p><label>Database coverage <select data-coverage-track></select></label><div data-coverage></div><label>Import saved history <input data-archive-import type="file" multiple accept=".json,application/json"></label><button data-archive-export type="button">Export database backup</button><button data-archive-open type="button">Open Historical Research &amp; ROI Simulator</button><p>Export the database backup, then import it in the ROI Simulator. The two sites keep separate browser-local copies.</p>';
  root.prepend(panel);const el=k=>panel.querySelector('[data-'+k+']'),status=s=>el('status').textContent=s;
  const styles=document.createElement('style');styles.textContent='.historical-batch-actions button{min-height:44px;margin:4px 6px 4px 0;padding:10px 14px;font-weight:600;border-radius:6px}.historical-batch-actions button[data-run]:not(:disabled){background:#285b9b;color:#fff;border:1px solid #285b9b}.historical-batch-actions button[data-append]:not(:disabled){background:#23764b;color:#fff;border:1px solid #23764b}.historical-batch-actions button:disabled{opacity:.55;cursor:default}.historical-batch-actions [data-status]{font-weight:600;min-height:1.5em;overflow-wrap:anywhere}.historical-batch-actions details summary{cursor:pointer;padding:8px 0}';panel.classList.add('historical-batch-actions');panel.prepend(styles);
  el('append').disabled=true;
- for(const [id,s] of Object.entries(STRATEGIES))el('strategy').add(new Option(s.label,id));
+ const backupStrategy='WIN_EXACTA'; // Legacy export/reconciliation contract, not the displayed report.
  let cards=[],issues=[],result=null,busy=false;
  const archiveStatus=s=>el('archive-status').textContent=s;
  let coverageCards=[],coverageCharts=[],conflictSummary=null,nonRunKeys=new Set();
@@ -91,34 +91,36 @@ export function initHistoricalBatch(root,pdfPages){
  el('archive-open').onclick=async()=>{if(busy)return;lock(true);try{await migrateLegacyEvidence();location.href='https://nyra-roi-research.kirkmarshall5.chatgpt.site/#audit';}catch(e){archiveStatus(e.message);lock(false);}};
  refreshArchive();
  function render(){
-  result=cards.length?{...evaluateHistoricalBatch(cards,el('strategy').value),importIssues:issues}:null;
+  result=cards.length?{...evaluateHistoricalBatch(cards,backupStrategy),importIssues:issues}:null;
+  if(result)result.currentReport=evaluateCurrentReport(result.cards);
   const report=el('report');report.replaceChildren();
   const add=(tag,value,parent=report)=>{const n=document.createElement(tag);n.textContent=value;parent.append(n);return n;};
   if(result){
    add('p',result.cards.length+' cards evaluated. '+result.notice);
-   const wrap=add('div','');wrap.style.overflowX='auto';const table=add('table','',wrap),head=add('tr','',table);
-   for(const h of ['Model','Races','Winners','Exact #2','Exactas','Stake','Return','ROI','Drawdown','No-return streak','Median exacta'])add('th',h,head);
-   for(const s of result.summary){const row=add('tr','',table);for(const v of [s.label,s.races,s.winners,s.exactSecond,s.exactaHits,s.stake.toFixed(2),s.returned.toFixed(2),s.roi===null?'—':s.roi.toFixed(2)+'%',s.bankroll.maxDrawdown.toFixed(2),s.bankroll.longestNoReturn,s.bankroll.medianExacta??'—'])add('td',String(v),row);}
-   for(const g of result.commonComparisons||[]){
-    add('h3','RR vs RR Adaptive — common races');
-    add('p',g.races+' common eligible races; equal stakes per model.');
-    const w=add('div','');w.style.overflowX='auto';const t=add('table','',w),h=add('tr','',t);
-    for(const label of ['Model','Races','Wins','Ordered top two','Stake','Return','ROI'])add('th',label,h);
-    for(const m of g.summary){const row=add('tr','',t);for(const v of [m.label,m.races,m.winners,m.orderedTopTwo,m.stake.toFixed(2),m.returned.toFixed(2),m.roi==null?'—':m.roi.toFixed(2)+'%'])add('td',String(v),row);}
+   const current=result.currentReport,fmt=n=>n==null?'—':n.toFixed(2),roi=(w,reference=w.races)=>w.roi==null?'—':fmt(w.roi)+'%'+(w.races!==reference?' ('+w.races+' races)':'');
+   const table=(headers,parent=report)=>{const wrap=add('div','',parent);wrap.style.overflowX='auto';const t=add('table','',wrap),h=add('tr','',t);for(const label of headers)add('th',label,h);return t;};
+   const row=(t,values)=>{const r=add('tr','',t);for(const v of values)add('td',String(v),r);};
+   const wagerHeaders=CURRENT_REPORT_WAGERS.map(([,label])=>label+' ROI');
+   const values=m=>{const [winROI,exacta12ROI,exacta123ROI,combined12ROI,combined123ROI]=CURRENT_REPORT_WAGERS.map(([key])=>roi(m.wagers[key],m.wagers.win.races));return [m.label,m.wagers.win.races,m.wagers.win.hits,winROI,m.wagers.exacta12.hits,exacta12ROI,m.wagers.exacta123.hits,exacta123ROI,combined12ROI,combined123ROI];};
+   add('h3','Current model and wager results');
+   add('p','Straight exactas use model ranks. The $4 and $6 combined strategies are alternatives. ROI uses the displayed race count unless a different eligible count is shown. Excludes PASS, FTS and unverified or unavailable data.');
+   const headers=['Model','Races','Winners',wagerHeaders[0],'1→2 hits',wagerHeaders[1],'1→2,3 hits',wagerHeaders[2],...wagerHeaders.slice(3)];
+   const main=table([...headers,'Median exacta ($2)']);
+   for(const m of current.summary)row(main,[...values(m),fmt(m.exactaStats.medianExacta)]);
+   const riskDetails=add('details','');add('summary','Combined strategy stake and risk details',riskDetails);
+   for(const [key,title,riskKey] of [['combined12','Win + exacta 1→2 ($4)','bankroll12'],['combined123','Win + exacta 1→2,3 ($6)','bankroll123']]){
+    add('h3',title,riskDetails);
+    const t=table(['Model','Races','Stake','Return','ROI','Drawdown','No-return streak','Net losing streak'],riskDetails);
+    for(const m of current.summary){const w=m.wagers[key],b=m[riskKey];row(t,[m.label,w.races,fmt(w.stake),fmt(w.returned),roi(w),fmt(b.maxDrawdown),b.longestNoReturn,b.longestNetLoss]);}
    }
-   add('h3','Exacta payout consistency ($1 basis)');
-   const riskWrap=add('div','');riskWrap.style.overflowX='auto';const risk=add('table','',riskWrap),rh=add('tr','',risk);
-   for(const h of ['Model','Mean payout','Under $5','$5–9.99','$10–19.99','$20–49.99','$50–99.99','$100+','Longest exacta miss','Longest $20+ drought','Top 3 payout share','Net losing streak'])add('th',h,rh);
-   for(const m of result.summary){const b=m.bankroll,row=add('tr','',risk),fmt=n=>n==null?'—':n.toFixed(2);for(const v of [m.label,fmt(b.meanExacta),...b.buckets.map(x=>x.count),b.longestExactaMiss,b.longestGap20,b.topThreeExactaShare==null?'—':fmt(b.topThreeExactaShare)+'%',b.longestNetLoss])add('td',String(v),row);}
-   for(const [dimension,groups] of Object.entries(result.breakdowns||{})){
+   add('h3','Exacta payout consistency ($2 basis)');
+   add('p','Straight 1→2 and 1→3 tickets; winning $2 payouts counted once. Streaks use eligible $4 exacta-only races.');
+   const risk=table(['Model','Mean payout','Median payout','Under $5','$5–9.99','$10–19.99','$20–49.99','$50–99.99','$100+','Longest exacta miss','Longest $20+ drought','Top 3 payout share','Net losing streak']);
+   for(const m of current.summary){const b=m.exactaStats;row(risk,[m.label,fmt(b.meanExacta),fmt(b.medianExacta),...b.buckets.map(x=>x.count),b.longestExactaMiss,b.longestGap20,b.topThreeExactaShare==null?'—':fmt(b.topThreeExactaShare)+'%',b.longestNetLoss]);}
+   for(const [dimension,groups] of Object.entries(current.breakdowns)){
     add('h3','Results by '+dimension);
-    const w=add('div','');w.style.overflowX='auto';const t=add('table','',w),h=add('tr','',t);
-    for(const label of ['Group','Model','Races','Wins','Exact #2','Exactas','Win ROI','Box ROI','Combined ROI'])add('th',label,h);
-    for(const g of groups)for(const m of g.summary){
-     const row=add('tr','',t),a=m.byWager.exacta12||{stake:0,returned:0},b=m.byWager.exacta21||{stake:0,returned:0},stake=a.stake+b.stake;
-     const fmt=n=>n===null?'—':n.toFixed(2)+'%';
-     for(const v of [g.value,m.label,m.races,m.winners,m.exactSecond,m.exactaHits,fmt(m.byWager.win?.roi??null),fmt(stake?100*((a.returned+b.returned)/stake-1):null),fmt(m.roi)])add('td',String(v),row);
-    }
+    const t=table(['Group',...headers]);
+    for(const g of groups)for(const m of g.summary)row(t,[g.value,...values(m)]);
    }
   }
   const diagnostics=[...issues,...(result?.pending||[])];
@@ -132,7 +134,7 @@ export function initHistoricalBatch(root,pdfPages){
   }
   el('save').disabled=!result;el('append').disabled=busy||!cards.length;
  }
- function lock(value){busy=value;for(const k of ['pp','chart','strategy','run','recover','open','append','archive-import','archive-export','archive-open'])el(k).disabled=value;el('save').disabled=value||!result;el('append').disabled=value||!cards.length;}
+ function lock(value){busy=value;for(const k of ['pp','chart','run','recover','open','append','archive-import','archive-export','archive-open'])el(k).disabled=value;el('save').disabled=value||!result;el('append').disabled=value||!cards.length;}
  let recoveryPreview=false;
  async function runBatch(recover=false){
   if(busy)return;const ppFiles=recover?[]:[...el('pp').files],chartFiles=recover?[]:[...el('chart').files];
@@ -166,7 +168,7 @@ export function initHistoricalBatch(root,pdfPages){
      if(unique.size!==1){if(!unique.size){if(!recover){await appendPendingCharts(group);await refreshArchive();}issues.push({file:chart.file,identity,reason:'Chart retained; awaiting matching PP'});}else issues.push({file:chart.file,identity,reason:'Multiple pending PP source sets ('+unique.size+'); manual review required'});continue;}
      const paired=pairHistoricalCards([...unique.values()][0],group,{allowPending:true});
      issues.push(...paired.issues);
-     for(const pair of paired.pairs){try{const c=reconcileBatchPair(pair,el('strategy').value);issues.push(...c.issues);if(c.snapshot){
+     for(const pair of paired.pairs){try{const c=reconcileBatchPair(pair,backupStrategy);issues.push(...c.issues);if(c.snapshot){
       if(recover){
        const sourceKey=x=>JSON.stringify((x.snapshot.sources||[]).map(s=>[s.provider,s.sha256,s.parserVersion]).sort());
        const prior=stored.filter(x=>norm(x.snapshot.track)===norm(c.snapshot.track)&&x.snapshot.date===c.snapshot.date&&sourceKey(x)===sourceKey(c));
@@ -186,14 +188,14 @@ export function initHistoricalBatch(root,pdfPages){
     for(let i=charts.length-1;i>=0;i--){const ids=charts[i].parsed.identities||[];if(ids.length&&!pps.some(p=>ids.some(id=>norm(p.card.track)===norm(id.track)&&p.card.date===id.date)))charts.splice(i,1);}
    }
    const paired=pairHistoricalCards(pps,charts,{allowPending:true});issues.push(...paired.issues);
-   for(const [i,pair] of paired.pairs.entries()){status('Scoring card '+(i+1)+' of '+paired.pairs.length);try{const c=reconcileBatchPair(pair,el('strategy').value);issues.push(...c.issues);if(c.snapshot)cards.push(c);}catch(e){issues.push({identity:pair.identity,reason:e.message});}await new Promise(resolve=>setTimeout(resolve,0));}
+   for(const [i,pair] of paired.pairs.entries()){status('Scoring card '+(i+1)+' of '+paired.pairs.length);try{const c=reconcileBatchPair(pair,backupStrategy);issues.push(...c.issues);if(c.snapshot)cards.push(c);}catch(e){issues.push({identity:pair.identity,reason:e.message});}await new Promise(resolve=>setTimeout(resolve,0));}
    render();status(cards.length+' cards evaluated; '+issues.length+' import or reconciliation issues.');
   }catch(e){status(e.message);}finally{lock(false);}
  }
  el('run').onclick=()=>runBatch(false);
  el('recover').onclick=()=>runBatch(true);
- el('strategy').onchange=()=>{if(!busy)render();};
  el('save').onclick=()=>{if(!result||busy)return;const url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='Historical_Batch_'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};
- el('open').onchange=async()=>{const file=el('open').files[0];if(!file||busy)return;lock(true);try{const v=JSON.parse(await file.text());if(v.schema!=='nyra-historical-batch-v1')throw Error('Invalid batch backup');evaluateHistoricalBatch(v.cards,v.strategyId);recoveryPreview=true;cards=v.cards;issues=Array.isArray(v.importIssues)?v.importIssues:[];el('strategy').value=v.strategyId;render();status('Batch reopened and recalculated.');}catch(e){cards=[];issues=[];result=null;recoveryPreview=false;el('report').replaceChildren();status('Batch could not be reopened: '+e.message);}finally{el('open').value='';lock(false);}};
+ el('open').onchange=async()=>{const file=el('open').files[0];if(!file||busy)return;lock(true);try{const v=JSON.parse(await file.text());if(v.schema!=='nyra-historical-batch-v1')throw Error('Invalid batch backup');evaluateHistoricalBatch(v.cards,v.strategyId);recoveryPreview=true;cards=v.cards;issues=Array.isArray(v.importIssues)?v.importIssues:[];render();status('Batch reopened and recalculated.');}catch(e){cards=[];issues=[];result=null;recoveryPreview=false;el('report').replaceChildren();status('Batch could not be reopened: '+e.message);}finally{el('open').value='';lock(false);}};
 }
+
 
