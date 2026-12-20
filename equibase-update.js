@@ -2,11 +2,11 @@ import {cardProvider,matchingCard} from './dual-pp-cards.js';
 import {matchUpdateRunner,runnerName} from './runner-identity.js';
 import {decodeTodayDistance} from './finisher-drf-distance.js';
 import {correctRaceConditions} from './manual-race-conditions.js';
-export const EQUiBASE_SERVICE='https://nyra-odds-snapshot.kirkmarshall5.chatgpt.site/equibase';
+export const EQUiBASE_SERVICE='/api/race-feed';
 export const equibaseSupported=r=>/^(bel|belmont|belmontpark)$/i.test(String(r?.track||'').replace(/[^a-z]/gi,''));
 export async function fetchEquibaseUpdate(race,{fetcher=globalThis.fetch,now=()=>Date.now()}={}){
  if(!equibaseSupported(race))throw Error('Equibase connection currently supports Belmont Park');
- const url=new URL(EQUiBASE_SERVICE);url.search=new URLSearchParams({track:'BEL',date:race.date});
+ const url=new URL(EQUiBASE_SERVICE,globalThis.location?.origin||'https://nyra-handicapper-gate13-test.vercel.app');url.search=new URLSearchParams({feed:'equibase',track:'BEL',date:race.date});
  const response=await fetcher(url,{cache:'no-store',signal:AbortSignal.timeout(25000)});
  if(!(response.headers.get('content-type')||'').includes('application/json'))throw Error('Equibase service did not return race data');
  const body=await response.json();if(!response.ok)throw Error(body.error||'Equibase service unavailable');
