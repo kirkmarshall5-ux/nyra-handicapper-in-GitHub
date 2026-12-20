@@ -1,4 +1,5 @@
 // Equibase RSS carries chronological change batches, not a complete entry list.
+import {equibaseTrackByCode} from './equibase-tracks.js';
 export const EQUiBASE_RSS='https://www.equibase.com/static/latechanges/rss/BEL-USA.rss';
 const rssDecode=s=>String(s).replace(/&#(?:x([\da-f]+)|(\d+));/gi,(_,h,d)=>String.fromCodePoint(parseInt(h||d,h?16:10))).replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;|&rsquo;|&lsquo;/g,"'").replace(/&nbsp;/g,' ').replace(/&amp;/g,'&');
 const tag=(s,n)=>{const m=s.match(new RegExp('<'+n+'(?:\\s[^>]*)?>([\\s\\S]*?)</'+n+'>'));if(!m)throw Error('RSS missing '+n);return rssDecode(m[1].replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/,'$1'));};
@@ -13,11 +14,11 @@ export function distanceFurlongs(text){
  if(whole===null||v===null||!Number.isFinite(v))throw Error('Unrecognized distance');
  v*=m[2].startsWith('mile')?8:1;if(v<2||v>32)throw Error('Distance outside supported range');return v;
 }
-export function parseEquibaseFeed(xml,{date,now=Date.now()}={}){
+export function parseEquibaseFeed(xml,{date,track='BEL',now=Date.now()}={}){
  if(typeof xml!=='string'||xml.length>1000000||/<!DOCTYPE|<!ENTITY/i.test(xml)||!/^\s*<\?xml[\s\S]*<rss\b/.test(xml)||!/<\/rss>\s*$/.test(xml))throw Error('Invalid Equibase RSS');
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))throw Error('A card date is required');
  const head=xml.split('<item>')[0],title=tag(head,'title'),publishedAt=new Date(tag(head,'pubDate')).toISOString();
- if(title!=='Equibase BEL Changes & Scratches')throw Error('RSS track does not match Belmont');
+ const provider=equibaseTrackByCode(track);if(!provider||title!=='Equibase '+provider.code+' Changes & Scratches')throw Error('RSS track does not match requested track');
  if(easternDate(publishedAt)!==date)throw Error('Equibase feed date does not match loaded card: '+easternDate(publishedAt));
  if(Date.parse(publishedAt)>now+60000)throw Error('RSS publication time is in the future');
  const events=[],notices=[];let batches=0;
@@ -41,5 +42,5 @@ export function parseEquibaseFeed(xml,{date,now=Date.now()}={}){
  }
  if(!batches)throw Error('RSS contains no change batches');
  events.sort((a,b)=>Date.parse(a.postedAt)-Date.parse(b.postedAt));
- return {schemaVersion:1,track:'BEL',date,sourceUrl:EQUiBASE_RSS,publishedAt,events,notices};
+ return {schemaVersion:1,track:provider.code,date,sourceUrl:provider.rssUrl,publishedAt,events,notices};
 }
