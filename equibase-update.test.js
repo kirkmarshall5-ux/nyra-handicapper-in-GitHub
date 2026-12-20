@@ -32,3 +32,5 @@ test('track-aware route and source identity for Turfway, Gulfstream, Woodbine an
  }
  assert.equal(equibaseTrack('unknown'),null);assert.equal(equibaseTrackByCode('https://bad.invalid'),null);
 });
+
+test('Gulfstream miles plus yards convert exactly without rounding',()=>{assert.equal(distanceFurlongs('One Mile And Seventy Yards'),8+70/220);assert.equal(distanceFurlongs('One Mile And Forty Yards'),8+40/220);assert.throws(()=>distanceFurlongs('One Mile And Unknown Yards'));});
