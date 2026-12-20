@@ -16,3 +16,21 @@ test('both button orders preserve scratches, provenance, new odds and new condit
 test('different card source untouched; conflicting paired identity rolls back',()=>{const c=cards();c.BRISNET.date='2026-11-11';const p=prepareEquibaseCardUpdate(c.DRF,c,c.DRF.races[7],feed(),now);assert.deepEqual(p.cards.BRISNET,c.BRISNET);const bad=cards();bad.BRISNET.races[7].horses[1].name='Wrong horse';const before=structuredClone(bad);assert.throws(()=>prepareEquibaseCardUpdate(bad.DRF,bad,bad.DRF.races[7],feed(),now),/identity/);assert.deepEqual(bad,before);});
 test('older feed, stale retrieval, future publication and wrong card reject; newer manual corrections retained',()=>{const c=cards(),s=feed();c.DRF.races[7].equibase_snapshot={publishedAt:'2026-11-12T21:00:00Z'};assert.throws(()=>prepareEquibaseCardUpdate(c.DRF,c,c.DRF.races[7],s,now),/older/);delete c.DRF.races[7].equibase_snapshot;assert.throws(()=>prepareEquibaseCardUpdate(c.DRF,c,c.DRF.races[7],s,now+61000),/stale/);const race=c.DRF.races[7];race.manual_conditions={source:'USER_MANUAL_OVERRIDE',observed_at:new Date(now).toISOString()};race.surface='Dirt';race.horses[1].field_status_evidence={action:'running',observedAt:new Date(now).toISOString()};const p=prepareEquibaseCardUpdate(c.DRF,c,race,s,now);assert.equal(p.race.surface,'Dirt');assert.equal(p.race.horses[1].odds,'4/1');});
 test('fetch rejects service failures and requests exact card date',async()=>{const race=r(7);let requested;const got=await fetchEquibaseUpdate(race,{now:()=>now,fetcher:async url=>{requested=url;return {ok:true,headers:new Headers({'content-type':'application/json'}),json:async()=>feed()};}});assert.equal(requested.searchParams.get('date'),date);assert.equal(got.track,'BEL');await assert.rejects(fetchEquibaseUpdate(race,{fetcher:async()=>({ok:false,headers:new Headers({'content-type':'application/json'}),json:async()=>({error:'Wrong feed date'})})}),/Wrong feed date/);});
+
+import {equibaseTrack,equibaseTrackByCode} from './equibase-tracks.js';
+test('track-aware route and source identity for Turfway, Gulfstream, Woodbine and NYRA',async()=>{
+ for(const [name,code,country] of [['Turfway Park','TP','USA'],['Gulfstream Park','GP','USA'],['Woodbine','WO','CAN'],['Aqueduct','AQU','USA'],['Saratoga','SAR','USA'],['Parx Racing','PRX','USA']]){
+  const source=equibaseTrack(name);assert.equal(source.code,code);assert.equal(source.country,country);
+  const adapted=xml.replaceAll('Equibase BEL Changes &amp; Scratches','Equibase '+code+' Changes &amp; Scratches');
+  const snapshot={...parseEquibaseFeed(adapted,{date,track:code,now}),fetchedAt:new Date(now).toISOString()};
+  assert.equal(snapshot.sourceUrl,source.rssUrl);assert.equal(snapshot.track,code);
+  const c=cards();for(const card of Object.values(c)){card.track=name;for(const race of Object.values(card.races))race.track=name;}
+  let requested;await fetchEquibaseUpdate(c.DRF.races[7],{now:()=>now,fetcher:async u=>{requested=u;return Response.json(snapshot)}});assert.equal(requested.searchParams.get('track'),code);
+  const p=prepareEquibaseCardUpdate(c.DRF,c,c.DRF.races[7],snapshot,now);assert.equal(p.race.horses[1].odds,'SCR');assert.equal(p.race.horses[0].odds,'4/1');assert.equal(p.race.surface,'Synth');
+  assert.throws(()=>prepareEquibaseCardUpdate(c.DRF,c,c.DRF.races[7],feed(),now),/identity/);
+  assert.throws(()=>parseEquibaseFeed(xml,{date,track:code,now}),/track/);
+ }
+ assert.equal(equibaseTrack('unknown'),null);assert.equal(equibaseTrackByCode('https://bad.invalid'),null);
+});
+
+test('Gulfstream miles plus yards convert exactly without rounding',()=>{assert.equal(distanceFurlongs('One Mile And Seventy Yards'),8+70/220);assert.equal(distanceFurlongs('One Mile And Forty Yards'),8+40/220);assert.throws(()=>distanceFurlongs('One Mile And Unknown Yards'));});

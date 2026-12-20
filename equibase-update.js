@@ -1,21 +1,24 @@
+import {equibaseTrack} from './equibase-tracks.js';
 import {cardProvider,matchingCard} from './dual-pp-cards.js';
 import {matchUpdateRunner,runnerName} from './runner-identity.js';
 import {decodeTodayDistance} from './finisher-drf-distance.js';
 import {correctRaceConditions} from './manual-race-conditions.js';
 export const EQUiBASE_SERVICE='/api/race-feed';
-export const equibaseSupported=r=>/^(bel|belmont|belmontpark)$/i.test(String(r?.track||'').replace(/[^a-z]/gi,''));
+export const equibaseSource=r=>equibaseTrack(r?.track);
+export const equibaseSupported=r=>Boolean(equibaseSource(r));
 export async function fetchEquibaseUpdate(race,{fetcher=globalThis.fetch,now=()=>Date.now()}={}){
- if(!equibaseSupported(race))throw Error('Equibase connection currently supports Belmont Park');
- const url=new URL(EQUiBASE_SERVICE,globalThis.location?.origin||'https://nyra-handicapper-gate13-test.vercel.app');url.search=new URLSearchParams({feed:'equibase',track:'BEL',date:race.date});
+ const source=equibaseSource(race);if(!source)throw Error('Equibase connection is not configured for '+(race.track||'this track'));
+ const url=new URL(EQUiBASE_SERVICE,globalThis.location?.origin||'https://nyra-handicapper-gate13-test.vercel.app');url.search=new URLSearchParams({feed:'equibase',track:source.code,date:race.date});
  const response=await fetcher(url,{cache:'no-store',signal:AbortSignal.timeout(25000)});
  if(!(response.headers.get('content-type')||'').includes('application/json'))throw Error('Equibase service did not return race data');
  const body=await response.json();if(!response.ok)throw Error(body.error||'Equibase service unavailable');
  validateSnapshot(race,body,now());return body;
 }
 function validateSnapshot(race,s,now){
- if(!equibaseSupported(race)||s.schemaVersion!==1||s.track!=='BEL'||s.date!==race.date||!Array.isArray(s.events))throw Error('Equibase race-day identity mismatch');
+ const source=equibaseSource(race);
+ if(!source||s.schemaVersion!==1||s.track!==source.code||s.date!==race.date||!Array.isArray(s.events))throw Error('Equibase race-day identity mismatch');
  const t=Date.parse(s.fetchedAt),pub=Date.parse(s.publishedAt);if(!Number.isFinite(t)||t>now+5000||now-t>60000||!Number.isFinite(pub)||pub>t+60000)throw Error('Equibase retrieval time is invalid or stale');
- if(s.sourceUrl!=='https://www.equibase.com/static/latechanges/rss/BEL-USA.rss')throw Error('Unexpected Equibase source');
+ if(s.sourceUrl!==source.rssUrl)throw Error('Unexpected Equibase source');
  if(new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(pub))!==s.date)throw Error('Equibase publication date mismatch');
  for(const e of s.events)if(!Number.isInteger(e.race)||e.race<1||e.race>20||!['scratch','surface','distance','going','notice','cancelled'].includes(e.type)||!Number.isFinite(Date.parse(e.postedAt))||Date.parse(e.postedAt)>pub)throw Error('Malformed Equibase change');
 }

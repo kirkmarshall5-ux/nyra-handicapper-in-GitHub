@@ -263,7 +263,7 @@ import {sealSingleRaceResearchSnapshot} from "./pre-race-provider-freeze.js";
 import {readResearchFreezes,writeResearchFreezes} from "./pre-race-recorder-storage.js";
 import {fetchOtherTrackCombinedUpdate,otherTrackSource,OTHER_TRACK_FEEDS_READY} from "./other-track-updates.js?v=20261025-staged1";
 import {prepareCombinedOtherTrackUpdate} from "./other-track-update-plan.js?v=20261025-staged1";
-import {fetchEquibaseUpdate,prepareEquibaseCardUpdate,equibaseSupported} from "./equibase-update.js?v=20261220-proxy";
+import {fetchEquibaseUpdate,prepareEquibaseCardUpdate,equibaseSupported,equibaseSource} from "./equibase-update.js?v=20261220-multitrack";
 import {fetchNyraRaceUpdate,nyraRaceUpdateSource,prepareNyraCardUpdate} from "./nyra-race-update.js?v=20261220-proxy";
 import {initKnowledgeBase} from "./knowledge-base.js?v=20261008-kb1";
 import {connectionRows,LEADER_SCOPE,LEADER_SOURCE} from "./connection-research.js?v=20261008-jt1";
@@ -1180,10 +1180,10 @@ function renderEquibaseControls(){
  const button=document.getElementById('updateEquibase'),status=document.getElementById('equibaseUpdateStatus');
  button.disabled=raceUpdateBusy()||!equibaseSupported(race);
  document.getElementById('applyRaceConditions').disabled=raceUpdateBusy();
- document.getElementById('equibaseSourceLink').hidden=!equibaseSupported(race);
+ const source=equibaseSource(race),link=document.getElementById('equibaseSourceLink');link.hidden=!source;if(source)link.href=source.changesUrl;
  if(equibaseUpdatePending){status.textContent='Fetching Equibase scratches and race changes for the loaded card…';return;}
  const last=race.equibase_snapshot;
- status.textContent=!equibaseSupported(race)?'Equibase connection currently supports Belmont Park.':last?'Equibase checked '+new Date(last.fetchedAt).toLocaleTimeString()+'. Latest feed change '+new Date(last.publishedAt).toLocaleTimeString()+'. '+(race.going?'Current '+race.surface+' condition: '+race.going+'. ':'')+(race.equibase_cancelled?'RACE CANCELLED. ':'')+'Odds are updated separately.':'Equibase updates scratches, surface, distance and track conditions across the loaded Belmont card. NYRA retains odds updates.';
+ status.textContent=!equibaseSupported(race)?'Equibase updates are not configured for this track.':last?'Equibase checked '+new Date(last.fetchedAt).toLocaleTimeString()+'. Latest feed change '+new Date(last.publishedAt).toLocaleTimeString()+'. '+(race.going?'Current '+race.surface+' condition: '+race.going+'. ':'')+(race.equibase_cancelled?'RACE CANCELLED. ':'')+'Odds are updated separately.':'Equibase updates scratches, surface, distance and track conditions across the loaded '+source.label+' card. Current odds are updated separately.';
 }
 async function updateEquibase(){
  if(raceUpdateBusy()||!equibaseSupported(race))return;
