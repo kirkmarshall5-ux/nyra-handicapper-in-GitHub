@@ -3,7 +3,7 @@ import {settleCustomWagers} from './historical-wager-simulator.js';
 
 export const CURRENT_REPORT_MODELS=Object.freeze([
  ['morningLine','M/L'],['primePower','Prime Power'],['ca2','CA-2'],
- ['brisResearch','Brisnet RR'],['brisContender','Brisnet Contender'],['brisTapetaNative','Tapeta Native']
+ ['brisResearch','Brisnet RR'],['brisContender','Brisnet Contender'],['brisTapetaNative','Tapeta Native'],['drfV44c','DRF V4.4c']
 ]);
 export const CURRENT_REPORT_WAGERS=Object.freeze([
  ['win','Win ($2)',{win:2}],
