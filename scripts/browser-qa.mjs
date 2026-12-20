@@ -323,7 +323,7 @@ for(const profile of profiles){
  });
  await check('D18-direct-NYRA-update-scratches-persist-and-fail-safe',async()=>{
   const original=await page.evaluate(async()=>JSON.stringify(await window.qaReadActive()));
-  const service='https://nyra-odds-snapshot.kirkmarshall5.chatgpt.site/odds?*';let fail=false,pause=false,release=null;
+  const service='**/api/race-feed?feed=odds&*';let fail=false,pause=false,release=null;
   await page.route(service,async route=>{
    if(pause)await new Promise(resolve=>{release=resolve;});
    if(fail){await route.fulfill({status:503,headers:{'access-control-allow-origin':'*'},body:'Unavailable'});return;}
@@ -351,7 +351,7 @@ for(const profile of profiles){
  });
  await check('D18b-Equibase-and-NYRA-buttons-both-orders-and-stale-date',async()=>{
   const original=await page.evaluate(async()=>JSON.stringify(await window.qaReadActive()));
-  const eqRoute='https://nyra-odds-snapshot.kirkmarshall5.chatgpt.site/equibase?*',nyRoute='https://nyra-odds-snapshot.kirkmarshall5.chatgpt.site/odds?*';
+  const eqRoute='**/api/race-feed?feed=equibase&*',nyRoute='**/api/race-feed?feed=odds&*';
   const parsed=parseEquibaseFeed(readFileSync('fixtures/equibase/BEL-2026-11-12.rss','utf8'),{date:'2026-11-12',now:Date.parse('2026-11-12T20:00:00Z')});
   let wrongDate=false,pause=false,release=null;
   await page.route(eqRoute,async route=>{if(pause)await new Promise(resolve=>{release=resolve;});await route.fulfill({contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({...parsed,date:wrongDate?'2026-11-13':parsed.date,fetchedAt:new Date().toISOString()})});});
@@ -681,7 +681,7 @@ for(const profile of profiles){
    await first.getByRole('button',{name:'Restore',exact:true}).click();await restoreDialog.getByRole('button',{name:'Confirm restore',exact:true}).click();await first.getByRole('button',{name:'Scratch',exact:true}).waitFor();
    const timing=JSON.parse((await timingMessage).text().split('[Gate 13 field correction timing] ')[1]);for(const key of ['confirmationMs','prepareMs','storageMs','refreshMs','processingMs'])assert.ok(Number.isFinite(timing[key])&&timing[key]>=0,key);assert.ok(Math.abs(timing.processingMs-timing.prepareMs-timing.storageMs-timing.refreshMs)<5);console.log('FIELD TIMING '+profile.name+' '+JSON.stringify(timing));
    await second.locator('button[data-field-action="running"]').click();await second.getByRole('button',{name:'Scratch',exact:true}).waitFor();
-   const route='https://nyra-odds-snapshot.kirkmarshall5.chatgpt.site/odds?*';
+   const route='**/api/race-feed?feed=odds&*';
    await page.route(route,async request=>{
     const c=await page.evaluate(()=>window.qaReadActive()),r=c.races[1];
     await request.fulfill({status:200,contentType:'application/json',body:JSON.stringify({schemaVersion:1,track:'belmont',date:r.date,race:1,fetchedAt:new Date().toISOString(),sourceUrl:'https://www.nyra.com/belmont/racing/entries/',runners:r.horses.map((h,i)=>({program:String(i+1),name:h.name,odds:i===0?'SCR':'7/1'}))})});
