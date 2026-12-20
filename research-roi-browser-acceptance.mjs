@@ -53,6 +53,11 @@ try{
  await page.locator('#researchArchiveFile').setInputFiles(file('bad-research.json',{schema:'nyra-historical-archive-compact-v1',records:[{pendingInputRefs:[8]}],ppInputs:[]}));
  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Import not saved'));
  assert.match(await page.locator('#coverage').innerText(),/2 common eligible/);
+ // A well-formed archive with an unauthorized recovery plan must also fail closed.
+ await page.locator('#researchArchiveFile').setInputFiles(file('unrecognized-plan.json',{schema:'nyra-historical-archive-evidence-v1',records:subset(1),recoveryPlan:{schema:'nyra-certified-recovery-plan-v1',rules:[],nonRun:[]}}));
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Unrecognized or modified certified database recovery plan'));
+ assert.match(await page.locator('#archiveSource').innerText(),/compact-research.json/);
+ assert.match(await page.locator('#coverage').innerText(),/2 common eligible/);
  await page.reload();
  await page.waitForFunction(()=>document.querySelector('#archiveSource').textContent.includes('compact-research.json')&&document.querySelector('#coverage').textContent.includes('2 common eligible'));
  await page.locator('#researchArchiveFile').setInputFiles(file('normal-research.json',{schema:'nyra-historical-archive-evidence-v1',records:subset(1)}));
