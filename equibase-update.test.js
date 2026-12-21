@@ -34,3 +34,20 @@ test('track-aware route and source identity for Turfway, Gulfstream, Woodbine an
 });
 
 test('Gulfstream miles plus yards convert exactly without rounding',()=>{assert.equal(distanceFurlongs('One Mile And Seventy Yards'),8+70/220);assert.equal(distanceFurlongs('One Mile And Forty Yards'),8+40/220);assert.throws(()=>distanceFurlongs('One Mile And Unknown Yards'));});
+
+// Public NYRA entries, BEL 2026-11-12 R7:
+// https://www.nyra.com/belmont/racing/entries/?day=2026-11-12&limit=entries&race=7
+// Full program identity cross-check of archived RSS vs published final field.
+// Program identities only; no private PP content or invented MTO designations.
+test('real BEL Nov 12 R7 full roster agrees with NYRA final Tapeta course, distance, going and five starters',()=>{
+ const c=cards(),names=["Bobby M's Girl","Alibi","Toes","Stand the Rain","Abigail","Consensus View (GB)","Tiz the Lady"];
+ for(const card of Object.values(c))card.races[7].horses=names.map((name,i)=>({n:String(i+1),name,odds:'—',entry_status:'REGULAR'}));
+ const out=prepareEquibaseCardUpdate(c.DRF,c,c.DRF.races[7],feed(),now);
+ for(const card of Object.values(out.cards)){
+  const r=card.races[7];
+  assert.equal(r.surface,'Synth');assert.equal(r.distance_furlongs,9.5);assert.equal(r.going,'Fast');
+  assert.deepEqual(r.horses.filter(h=>h.odds==='SCR').map(h=>h.n),['3','6']);
+  assert.deepEqual(r.horses.filter(h=>h.odds!=='SCR').map(h=>h.n),['1','2','4','5','7']);
+ }
+ assert.equal(out.activated.length,0);
+});

@@ -259,7 +259,7 @@ import {rankCA2} from "./ca2-raceday.js";
 import {initHistoricalResults} from "./historical-results-ui.js?v=20261220-report-v3";
 import {buildPicksSheet,createPicksPreview} from "./print-picks.js?v=20261207-compact";
 import {activeRunner} from './active-field.js';
-import {correctRaceField} from "./race-field-corrections.js?v=20261124-mto";
+import {correctRaceField} from "./race-field-corrections.js?v=20261221-mto2";
 import {prepareRaceDayResearchFreeze} from "./pre-race-raceday-integration.js?v=20261113-status";
 import {parseOfficialStarterRoster} from "./official-starter-input.js";
 import {officialPostTimeSourceType} from "./scripts/gate43-post-source.js";
@@ -267,8 +267,8 @@ import {sealSingleRaceResearchSnapshot} from "./pre-race-provider-freeze.js";
 import {readResearchFreezes,writeResearchFreezes} from "./pre-race-recorder-storage.js";
 import {fetchOtherTrackCombinedUpdate,otherTrackSource,OTHER_TRACK_FEEDS_READY} from "./other-track-updates.js?v=20261025-staged1";
 import {prepareCombinedOtherTrackUpdate} from "./other-track-update-plan.js?v=20261025-staged1";
-import {fetchEquibaseUpdate,prepareEquibaseCardUpdate,equibaseSupported,equibaseSource} from "./equibase-update.js?v=20261221-mto";
-import {fetchNyraRaceUpdate,nyraRaceUpdateSource,prepareNyraWithConditions} from "./nyra-race-update.js?v=20261221-mto";
+import {fetchEquibaseUpdate,prepareEquibaseCardUpdate,equibaseSupported,equibaseSource} from "./equibase-update.js?v=20261221-mto2";
+import {fetchNyraRaceUpdate,nyraRaceUpdateSource,prepareNyraWithConditions} from "./nyra-race-update.js?v=20261221-mto2";
 import {conditionalFieldSummary} from "./conditional-entry-update.js?v=20261221-mto";
 import {initKnowledgeBase} from "./knowledge-base.js?v=20261008-kb1";
 import {connectionRows,LEADER_SCOPE,LEADER_SOURCE} from "./connection-research.js?v=20261008-jt1";
@@ -285,7 +285,7 @@ import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineFo
 import {rankContenders} from "./contender-rankings.js?v=20261115-beyer";
 import {rankBrisnetModels} from "./brisnet-models.js?v=20261113-status";
 import {decodeTodayDistance} from "./finisher-drf-distance.js?v=20261018-5316";
-import {correctRaceConditions} from "./manual-race-conditions.js?v=20261124-mto";
+import {correctRaceConditions} from "./manual-race-conditions.js?v=20261221-mto2";
 import {rankBrisnetResearch} from "./brisnet-research.js?v=20261113-status";
 import {brisnetRaceModelAudit} from "./brisnet-model-audit.js?v=20261113-status";
 import {brisnetRankingHtml,updateBrisnetMethods} from "./brisnet-ranking-display.js?v=20261113-paper";
@@ -835,20 +835,21 @@ function renderHorses(){
   const attrs=' data-name="'+escapeText(h.name)+'" data-program="'+escapeText(h.n)+'"';
   const scratch='<button type="button" data-field-action="scratch"'+attrs+'>Scratch</button>';
   const ae=['AE','ALSO_ELIGIBLE'].includes(h.entry_status),mto=['MTO','MAIN_TRACK_ONLY'].includes(h.entry_status);
-  const conditional=(ae||(mto&&race.surface==='Dirt'))&&h.included_in_frozen_field!==true;
-  const running='<button type="button" data-field-action="running"'+attrs+(h.odds==='SCR'?' data-restore="true"':'')+'>'+(h.odds==='SCR'?'Restore':ae?'AE In':'MTO In')+'</button>';
+  const conditional=(ae||(mto&&['Dirt','Synth'].includes(race.surface)))&&h.included_in_frozen_field!==true;
+  const provisional=h.field_status_evidence?.status==='EQUIBASE_MTO_ELIGIBLE'&&h.entry_status==='REGULAR';
+  const running='<button type="button" data-field-action="running"'+attrs+(h.odds==='SCR'?' data-restore="true"':' data-confirm-entry="true"')+'>'+(h.odds==='SCR'?'Restore':provisional?'Confirm MTO':ae?'AE In':'MTO In')+'</button>';
   const price=h.odds!=='SCR'&&h.pre_race_evidence&&/^\d+(?:\.\d+)?\/\d+(?:\.\d+)?$/.test(h.odds)?'<span class="compact-price">Odds '+escapeText(h.odds)+'</span>':'';
-  return '<div class="compact-horse'+(h.odds==='SCR'?' scratched':'')+'" data-program="'+escapeText(h.n)+'"><span class="compact-number">'+escapeText(n||'—')+'</span><span class="compact-name">'+escapeText(h.name)+price+'</span><span class="compact-actions">'+(h.odds==='SCR'?running:conditional?running+(ae?scratch:''):scratch)+'</span></div>';
+  return '<div class="compact-horse'+(h.odds==='SCR'?' scratched':'')+'" data-program="'+escapeText(h.n)+'"><span class="compact-number">'+escapeText(n||'—')+'</span><span class="compact-name">'+escapeText(h.name)+price+'</span><span class="compact-actions">'+(h.odds==='SCR'?running:conditional||provisional?running+scratch:scratch)+'</span></div>';
  }).join('');
 }
-function confirmRunnerRestore(name){
+function confirmRunnerRestore(name,entry=false){
  return new Promise(resolve=>{
   const dialog=document.createElement('dialog');
   const form=document.createElement('form');form.method='dialog';
-  const message=document.createElement('p');message.textContent='Confirm '+name+' is running? This clears its scratch status and resets current odds to unavailable.';
+  const message=document.createElement('p');message.textContent=entry?'Confirm '+name+' is listed among the official starters on the current surface?':'Confirm '+name+' is running? This clears its scratch status and resets current odds to unavailable.';
   const cancel=document.createElement('button');cancel.type='submit';cancel.value='cancel';cancel.textContent='Cancel';cancel.autofocus=true;
-  const accept=document.createElement('button');accept.type='submit';accept.value='restore';accept.textContent='Confirm restore';
-  form.append(message,cancel,accept);dialog.append(form);dialog.setAttribute('aria-label','Confirm horse restoration');document.body.append(dialog);
+  const accept=document.createElement('button');accept.type='submit';accept.value='restore';accept.textContent=entry?'Confirm entry':'Confirm restore';
+  form.append(message,cancel,accept);dialog.append(form);dialog.setAttribute('aria-label',entry?'Confirm official starter':'Confirm horse restoration');document.body.append(dialog);
   dialog.addEventListener('close',()=>{const accepted=dialog.returnValue==='restore';dialog.remove();resolve(accepted);},{once:true});
   dialog.showModal();
  });
@@ -859,7 +860,7 @@ horseTable.addEventListener('click',async event=>{
  const timing={action:button.dataset.restore==='true'?'restore':button.dataset.fieldAction};const started=performance.now();
  try{
   const originalCard=activeCard.id,originalRace=race.race;
-  if(button.dataset.restore==='true'&&!await confirmRunnerRestore(button.dataset.name)){button.disabled=false;return;}
+  if((button.dataset.restore==='true'||button.dataset.confirmEntry==='true')&&!await confirmRunnerRestore(button.dataset.name,button.dataset.confirmEntry==='true')){button.disabled=false;return;}
   if(activeCard.id!==originalCard||race.race!==originalRace||raceUpdateBusy()||!button.isConnected){button.disabled=false;return;}
   const confirmed=performance.now();timing.confirmationMs=confirmed-started;
   const selected=cardProvider(activeCard),cards=putProviderCard(providerCards,{...activeCard,races:{...activeCard.races,[race.race]:structuredClone(race)}});

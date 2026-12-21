@@ -70,3 +70,35 @@ test('CA-2 and RR rerank using the transferred race and newly eligible MTO with 
  assert.deepEqual(out.horses[1].ratings,before);
  assert.deepEqual([...rankCA2(original,date).order].sort(),['1','6']);
 });
+
+import {correctRaceField} from './race-field-corrections.js';
+import {correctRaceConditions} from './manual-race-conditions.js';
+test('confirmed synthetic admission persists on repeat feed and is revoked on surface reversal; scratches still win',()=>{
+ const transfer=event('surface',{surface:'Synth'});
+ const notice=event('notice',{text:'# 2 Dirt Only Drawn In'},5);
+ const p=apply(cards(),[transfer,notice]);
+ assert.equal(activeRunner(p.race.horses[1]),true);
+ assert.equal(p.race.horses[1].field_status_evidence.status,'EQUIBASE_DRAWN_IN');
+ assert.deepEqual(apply(p.cards,[transfer,notice]).race,p.race);
+ const reversal=apply(p.cards,[transfer,notice,event('surface',{surface:'Turf'},20)]);
+ assert.equal(activeRunner(reversal.race.horses[1]),false);
+ const returned=apply(reversal.cards,[transfer,notice,event('surface',{surface:'Turf'},20),event('surface',{surface:'Synth'},30)]);
+ assert.equal(activeRunner(returned.race.horses[1]),false);
+ const scr=apply(p.cards,[transfer,notice,event('scratch',{program:'2',name:'Dirt Only'},12)]);
+ assert.equal(activeRunner(scr.race.horses[1]),false);
+ const cancelled=apply(cards(),[transfer,notice,event('cancelled',{},10)]);
+ assert.equal(activeRunner(cancelled.race.horses[1]),false);
+});
+test('manual official starter confirmation is permitted on Tapeta, cleared when course changes, and not inferred from wet conditions',()=>{
+ const p=apply(cards(),[event('surface',{surface:'Synth'})]);
+ assert.equal(activeRunner(p.race.horses[1]),false);
+ const confirmed=correctRaceField(p.cards,'DRF',1,'2','running',observedAt);
+ assert.equal(activeRunner(confirmed.DRF.races[1].horses[1]),true);
+ assert.equal(confirmed.DRF.races[1].horses[1].field_status_evidence.status,'USER_CONFIRMED');
+ assert.equal(activeRunner(apply(confirmed,[event('surface',{surface:'Synth'})]).race.horses[1]),true);
+ const changed=correctRaceConditions(confirmed,'DRF',1,{surface:'Dirt',furlongs:8},observedAt);
+ assert.equal(activeRunner(changed.DRF.races[1].horses[1]),false);
+ const provisional=apply(cards(),base);
+ const finalized=correctRaceField(provisional.cards,'DRF',1,'2','running',observedAt);
+ assert.doesNotMatch(conditionalFieldSummary(finalized.DRF.races[1]),/MTO eligible/);
+});

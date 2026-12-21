@@ -1,7 +1,7 @@
 import {cardProvider,pairedRace} from './dual-pp-cards.js';
 import {oddsSourceForTrack} from './multitrack-odds.js';
 import {applyOddsSnapshot} from './odds-snapshot.js?v=20261221-mto';
-import {prepareEquibaseCardUpdate} from './equibase-update.js?v=20261221-mto';
+import {prepareEquibaseCardUpdate} from './equibase-update.js?v=20261221-mto2';
 export const NYRA_UPDATE_SERVICE='/api/race-feed';
 export function nyraRaceUpdateSource(race){return oddsSourceForTrack(race.track);}
 export async function fetchNyraRaceUpdate(race,{fetcher=globalThis.fetch,now=()=>Date.now(),deferApply=false}={}){

@@ -2,7 +2,7 @@ import {equibaseTrack} from './equibase-tracks.js';
 import {cardProvider,matchingCard} from './dual-pp-cards.js';
 import {matchUpdateRunner,runnerName} from './runner-identity.js';
 import {decodeTodayDistance} from './finisher-drf-distance.js';
-import {correctRaceConditions} from './manual-race-conditions.js';
+import {correctRaceConditions} from './manual-race-conditions.js?v=20261221-mto2';
 import {mtoEntry,conditionalEntry,activateConditional,drawnInNotice} from './conditional-entry-update.js';
 export const EQUiBASE_SERVICE='/api/race-feed';
 export const equibaseSource=r=>equibaseTrack(r?.track);
@@ -58,12 +58,12 @@ export function prepareEquibaseCardUpdate(activeCard,providerCards,currentRace,s
    // scratch is never undone by a course change or a drawn-in notice.
    const evidence=e=>({sourceUrl:snapshot.sourceUrl,observedAt:snapshot.fetchedAt,postedAt:e.postedAt});
    for(const e of events){
-    if(e.type!=='notice')continue;
+    if(e.type!=='notice'||r.equibase_cancelled)continue;
     const identity=drawnInNotice(e.text);if(!identity)continue;
     const present=r.horses.some(h=>runnerName(h.name)===runnerName(identity.name)||String(h.n)===identity.program);
     if(!present){unmatched++;continue;}
     const h=matchUpdateRunner(r.horses,identity);
-    if(conditionalEntry(h)&&(!mtoEntry(h)||r.surface==='Dirt')&&activateConditional(h,{...evidence(e),status:'EQUIBASE_DRAWN_IN'}))activated.push({race:Number(number),name:h.name,provider:cardProvider(card),status:'EQUIBASE_DRAWN_IN'});
+    if(conditionalEntry(h)&&(!mtoEntry(h)||(['Dirt','Synth'].includes(r.surface)&&(!surface||Date.parse(e.postedAt)>=Date.parse(surface.postedAt))))&&activateConditional(h,{...evidence(e),status:'EQUIBASE_DRAWN_IN'}))activated.push({race:Number(number),name:h.name,provider:cardProvider(card),status:'EQUIBASE_DRAWN_IN'});
    }
    // Only a feed-confirmed transfer to dirt (not wet dirt alone or a
    // synthetic transfer) makes a main-track-only entry eligible.
