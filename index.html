@@ -267,8 +267,9 @@ import {sealSingleRaceResearchSnapshot} from "./pre-race-provider-freeze.js";
 import {readResearchFreezes,writeResearchFreezes} from "./pre-race-recorder-storage.js";
 import {fetchOtherTrackCombinedUpdate,otherTrackSource,OTHER_TRACK_FEEDS_READY} from "./other-track-updates.js?v=20261025-staged1";
 import {prepareCombinedOtherTrackUpdate} from "./other-track-update-plan.js?v=20261025-staged1";
-import {fetchEquibaseUpdate,prepareEquibaseCardUpdate,equibaseSupported,equibaseSource} from "./equibase-update.js?v=20261220-multitrack";
-import {fetchNyraRaceUpdate,nyraRaceUpdateSource,prepareNyraCardUpdate} from "./nyra-race-update.js?v=20261220-proxy";
+import {fetchEquibaseUpdate,prepareEquibaseCardUpdate,equibaseSupported,equibaseSource} from "./equibase-update.js?v=20261221-mto";
+import {fetchNyraRaceUpdate,nyraRaceUpdateSource,prepareNyraWithConditions} from "./nyra-race-update.js?v=20261221-mto";
+import {conditionalFieldSummary} from "./conditional-entry-update.js?v=20261221-mto";
 import {initKnowledgeBase} from "./knowledge-base.js?v=20261008-kb1";
 import {connectionRows,LEADER_SCOPE,LEADER_SOURCE} from "./connection-research.js?v=20261008-jt1";
 import {fieldConnections} from "./pp-context.js?v=20261008-qa1";
@@ -829,7 +830,7 @@ function selectRace(n){if(!activeCard.races[n])return;race=structuredClone(activ
 function renderHorses(){
  const entries=new Map((contenderGridRating().rankings||[]).map(h=>[gridRunnerKey(h),h]));
  const horses=[...race.horses,...scratchedGridRows()].map(h=>({h,n:String(h.n??'').trim()||String(entries.get(gridRunnerKey(h))?.n??'').trim()})).sort((a,b)=>a.n.localeCompare(b.n,undefined,{numeric:true}));
- document.getElementById('gridFieldStatus').textContent='';
+ document.getElementById('gridFieldStatus').textContent=conditionalFieldSummary(race);
  horseTable.innerHTML=horses.map(({h,n})=>{
   const attrs=' data-name="'+escapeText(h.name)+'" data-program="'+escapeText(h.n)+'"';
   const scratch='<button type="button" data-field-action="scratch"'+attrs+'>Scratch</button>';
@@ -1205,7 +1206,7 @@ async function updateEquibase(){
   document.getElementById('freezeAllStatus').textContent='Equibase changes applied. Freeze again before the race to capture updated selections.';
   equibaseUpdatePending=false;renderAll();
   const scratchRaces=Object.values(activeCard.races).filter(r=>r.horses?.some(h=>h.odds==='SCR')).map(r=>'Race '+r.race+': '+r.horses.filter(h=>h.odds==='SCR').map(h=>h.n?'#'+h.n:h.name).join(', '));
-  status.textContent='Equibase updated '+plan.applied.length+' races at '+new Date(snapshot.fetchedAt).toLocaleTimeString()+'. '+(race.going?'Current '+race.surface+' condition: '+race.going+'. ':'')+'Saved card scratches: '+(scratchRaces.join('; ')||'none')+'. Odds retained. Freeze again before post time.'+(plan.unmatched?' Some listed scratches were absent from the loaded PPs.':'');
+  status.textContent='Equibase updated '+plan.applied.length+' races at '+new Date(snapshot.fetchedAt).toLocaleTimeString()+'. '+(race.going?'Current '+race.surface+' condition: '+race.going+'. ':'')+'Saved card scratches: '+(scratchRaces.join('; ')||'none')+'. Odds retained. Freeze again before post time.'+(plan.activated.length?' Conditional entries updated in '+new Set(plan.activated.map(x=>x.race)).size+' races.':'')+' '+conditionalFieldSummary(race)+(plan.unmatched?' Some listed runner changes were absent from the loaded PPs.':'');
  }catch(e){status.textContent='Equibase update unavailable: '+e.message+'. Saved odds, scratches and conditions retained.';}
  finally{equibaseUpdatePending=false;document.getElementById('updateOddsScratches').disabled=nyraRaceUpdateSource(race).mode!=='automatic'&&(!otherTrackSource(race.track).supported||!OTHER_TRACK_FEEDS_READY);document.getElementById('updateEquibase').disabled=!equibaseSupported(race);document.getElementById('applyRaceConditions').disabled=false;}
 }
@@ -1227,10 +1228,16 @@ async function updateNyraTrack(){
  const initial={card:activeCard.id,race:race.race,date:race.date,track:race.track},unchanged=()=>activeCard.id===initial.card&&race.race===initial.race&&race.date===initial.date&&race.track===initial.track;
  const before=JSON.stringify(race),status=document.getElementById('nyraUpdateStatus');nyraUpdatePending=true;renderNyraUpdateControls();
  try{
-  const result=await fetchNyraRaceUpdate(race);
+  const requestRace=structuredClone(race);
+  // A missing Equibase service must not break the existing NYRA price refresh.
+  const [result,eq]=await Promise.all([fetchNyraRaceUpdate(requestRace,{deferApply:true}),
+   equibaseSupported(requestRace)?fetchEquibaseUpdate(requestRace).then(snapshot=>({snapshot})).catch(error=>({error:error.message})):Promise.resolve({error:'Equibase not configured'})]);
+
   if(!unchanged())return;
   if(JSON.stringify(race)!==before)throw Error('Race information changed during the request; please update again');
-  const plan=prepareNyraCardUpdate(activeCard,providerCards,race,result.snapshot);
+  const plan=prepareNyraWithConditions(activeCard,providerCards,race,result.snapshot,eq.snapshot);
+  document.getElementById('recorderSurfaceVerified').checked=false;document.getElementById('recorderFieldVerified').checked=false;
+  document.getElementById('freezeAllStatus').textContent='Race updates applied. Freeze again before post time.';
   await writeProviderCardsSession(plan.cards,state,plan.selected);
   if(!unchanged()||JSON.stringify(race)!==before){status.textContent='Update saved for the original race; current selection retained. Refresh before using it.';return;}
   providerCards=plan.cards;activeCard=structuredClone(plan.cards[plan.selected]);race=structuredClone(plan.race);
@@ -1238,7 +1245,7 @@ async function updateNyraTrack(){
   nyraUpdatePending=false;renderAll();
   const scratches=race.horses.filter(h=>h.odds==='SCR').map(h=>(h.n?'#'+h.n+' ':'')+h.name).join(', ');
   const priceCount=race.horses.filter(h=>h.odds!=='SCR'&&h.pre_race_evidence?.importedAt===result.snapshot.fetchedAt).length;
-  status.textContent='Updated odds for '+priceCount+' runners at '+new Date(result.snapshot.fetchedAt).toLocaleTimeString()+'. Scratches: '+(scratches||'none')+'. Selected-source models refreshed.'+pairedUpdate+' Prices may be delayed.';
+  status.textContent='Updated odds for '+priceCount+' runners at '+new Date(result.snapshot.fetchedAt).toLocaleTimeString()+'. Scratches: '+(scratches||'none')+'. Selected-source models refreshed.'+pairedUpdate+' Prices may be delayed. '+(eq.error?'Equibase surface/field check unavailable: '+eq.error+'.':'Equibase checked '+plan.equibaseApplied.length+' changed races.')+' '+conditionalFieldSummary(race);
  }catch(e){if(unchanged())status.textContent='Update failed: '+e.message+'. Previous odds and scratches retained.';}
  finally{nyraUpdatePending=false;renderEquibaseControls();document.getElementById('updateOddsScratches').disabled=nyraRaceUpdateSource(race).mode!=='automatic';if(!unchanged())renderNyraUpdateControls();}
 }
