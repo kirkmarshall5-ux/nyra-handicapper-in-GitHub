@@ -3,7 +3,7 @@ import {historicalCoverageView} from './historical-coverage-view.js';
 import {parsePPCard} from './pp-format-router.js?v=20261115-beyer';
 import {parseEquibaseResults} from './equibase-results-parser.js';
 import {pairHistoricalCards} from './historical-batch-pairing.js';
-import {reconcileBatchPair} from './historical-batch-reconcile.js?v=20261207-adaptive';
+import {reconcileBatchPair} from './historical-batch-reconcile.js?v=20261222-race-isolation-v1';
 import {evaluateHistoricalBatch} from './historical-batch.js?v=20261207-adaptive';
 import {evaluateCurrentReport,CURRENT_REPORT_WAGERS} from './historical-current-report.js?v=20261222-combined-distance-v1';
 import {readEvidence,readConfirmedNonRunKeys,readConflictSummary,migrateLegacyEvidence,appendEvidence,downloadEvidenceData,readPendingCharts,appendPendingCharts,importEvidenceData,compactEvidenceBackup} from './historical-evidence-storage.js';

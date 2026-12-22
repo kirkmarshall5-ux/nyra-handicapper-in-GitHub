@@ -13,13 +13,18 @@ export function reconcileBatchPair(pair,strategyId='WIN_EXACTA'){
  const dashboards=[],issues=[],officials={};
  const inputs=pair.pps||[pair.pp];
  const sources=inputs.map(p=>({provider:cardProvider(p.card),name:p.card.sourceName||p.file,sha256:p.card.source_sha256,parserVersion:p.card.parser_version}));
+ // Validate pending snapshots at race scope: an unsupported field must not discard settled races.
+ const addPendingDashboard=original=>{
+  const slots=Object.fromEntries(inputs.map(p=>[cardProvider(p.card),p.card]));
+  const dashboard=buildRaceDashboard({anchor:original,sources:{BRISNET:pairedRace(slots,'BRISNET',original),DRF:pairedRace(slots,'DRF',original)}});
+  historicalSnapshot({dashboards:[dashboard],sources});
+  dashboards.push(dashboard);
+ };
  for(const original of Object.values(card.races)){
   const number=Number(original.race),chart=charts.find(c=>c.parsed.identities.some(i=>Number(i.race)===number)),parsed=chart?.parsed,o=parsed?.races.find(x=>x.race===number);
   try{
    if(!parsed){
-    const slots=Object.fromEntries(inputs.map(p=>[cardProvider(p.card),p.card]));
-    const dashboard=buildRaceDashboard({anchor:original,sources:{BRISNET:pairedRace(slots,'BRISNET',original),DRF:pairedRace(slots,'DRF',original)}});
-    dashboards.push(dashboard);continue;
+    addPendingDashboard(original);continue;
    }
    if(!o)throw Error(parsed.pending.find(x=>x.race===number)?.reason||'Official race unavailable');
    if(!parsed.identities.some(x=>x.race===number&&x.date===card.date&&trackKey(x.track)===trackKey(card.track)))throw Error('Chart identity mismatch');
@@ -47,7 +52,7 @@ export function reconcileBatchPair(pair,strategyId='WIN_EXACTA'){
    if(!matched.officials[number])throw Error(matched.pending.find(x=>x.race===number)?.reason||'Official result not verified');
    dashboards.push(dashboard);officials[number]={...matched.officials[number],sourceSha256:chart.sha256};
   }catch(e){issues.push({track:card.track,date:card.date,race:number,reason:e.message});
-   if(parsed){try{const slots=Object.fromEntries(inputs.map(p=>[cardProvider(p.card),p.card]));dashboards.push(buildRaceDashboard({anchor:original,sources:{BRISNET:pairedRace(slots,'BRISNET',original),DRF:pairedRace(slots,'DRF',original)}}));}catch(fallback){issues.push({track:card.track,date:card.date,race:number,reason:'Pending snapshot unavailable: '+fallback.message});}}
+   if(parsed){try{addPendingDashboard(original);}catch(fallback){issues.push({track:card.track,date:card.date,race:number,reason:'Pending snapshot unavailable: '+fallback.message});}}
   }
  }
  return {snapshot:dashboards.length?historicalSnapshot({dashboards,sources}):null,officials,...(!charts.length||issues.length||Object.keys(officials).length<Object.keys(card.races).length?{pendingInputs:structuredClone(inputs)}:{}),issues,expectedRaces:Object.keys(card.races).length};
