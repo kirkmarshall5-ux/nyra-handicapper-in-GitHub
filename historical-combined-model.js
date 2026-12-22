@@ -12,10 +12,25 @@ const versions={
 const ids={CA2:'ca2',RR:'brisResearch',Contender:'brisContender',PP:'primePower'};
 const name=h=>String(h?.name??h?.horse??'').replace(/\s*\([A-Za-z]{2,3}\)\s*$/,'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const program=h=>String(h?.n??h?.program??'').trim();
+// Snapshot distances use compact PP/chart labels, including fractions and mile + yard distances.
 export function historicalDistance(r){
- const m=/^(\d+(?:\.\d+)?)F$/i.exec(String(r.distance??'').trim());
- const d=typeof r.distance==='number'?r.distance:m?Number(m[1]):null;
- return Number.isFinite(d)&&d>0?d:null;
+ const raw=String(r.distance??'').trim().toUpperCase();
+ let d=null;
+ if(typeof r.distance==='number')d=r.distance;
+ else {
+  const yards=raw.match(/^(\d+)\s*M\s+(\d+)\s*Y$/);
+  if(yards){
+   const miles=Number(yards[1]),extra=Number(yards[2]);
+   if(miles>=1&&extra>0&&extra<220)d=miles*8+extra/220;
+  }else{
+   const m=raw.match(/^(\d+(?:\.\d+)?)(?:\s+(\d+)\/(\d+))?\s*(M|F)$/);
+   if(m){
+    const numerator=Number(m[2]??0),denominator=Number(m[3]??1);
+    if(denominator>0&&numerator<denominator&&(!m[2]||!m[1].includes('.')))d=(Number(m[1])+numerator/denominator)*(m[4]==='M'?8:1);
+   }
+  }
+ }
+ return Number.isFinite(d)&&d>=2&&d<=32?d:null;
 }
 export function historicalSurfaceDistance(r){
  const d=historicalDistance(r),s=['Synth','Synthetic','Tapeta'].includes(r.surface)?'Synthetic':r.surface;

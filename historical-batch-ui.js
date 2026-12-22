@@ -5,7 +5,7 @@ import {parseEquibaseResults} from './equibase-results-parser.js';
 import {pairHistoricalCards} from './historical-batch-pairing.js';
 import {reconcileBatchPair} from './historical-batch-reconcile.js?v=20261207-adaptive';
 import {evaluateHistoricalBatch} from './historical-batch.js?v=20261207-adaptive';
-import {evaluateCurrentReport,CURRENT_REPORT_WAGERS} from './historical-current-report.js?v=20261222-combined-v1';
+import {evaluateCurrentReport,CURRENT_REPORT_WAGERS} from './historical-current-report.js?v=20261222-combined-distance-v1';
 import {readEvidence,readConfirmedNonRunKeys,readConflictSummary,migrateLegacyEvidence,appendEvidence,downloadEvidenceData,readPendingCharts,appendPendingCharts,importEvidenceData,compactEvidenceBackup} from './historical-evidence-storage.js';
 import {mergeEvidence} from './historical-archive-evidence.js';
 // Validate legacy migration once per page lifetime; subsequent inventory reads

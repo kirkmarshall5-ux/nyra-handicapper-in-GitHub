@@ -1,6 +1,6 @@
 import {bankrollMetrics} from './historical-batch.js?v=20261220-current-report';
 import {settleCustomWagers} from './historical-wager-simulator.js';
-import {historicalCombinedModel,historicalSurfaceDistance,COMBINED_MODEL_ID,COMBINED_MODEL_LABEL,COMBINED_MODEL_VERSION} from './historical-combined-model.js';
+import {historicalCombinedModel,historicalSurfaceDistance,COMBINED_MODEL_ID,COMBINED_MODEL_LABEL,COMBINED_MODEL_VERSION} from './historical-combined-model.js?v=20261222-compact-distance';
 
 export const CURRENT_REPORT_MODELS=Object.freeze([
  ['morningLine','M/L'],['primePower','Prime Power'],['ca2','CA-2'],[COMBINED_MODEL_ID,COMBINED_MODEL_LABEL],

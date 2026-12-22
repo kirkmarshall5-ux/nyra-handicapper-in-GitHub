@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {historicalCombinedModel,COMBINED_MODEL_ID} from './historical-combined-model.js';
+import {historicalCombinedModel,historicalDistance,historicalSurfaceDistance,COMBINED_MODEL_ID} from './historical-combined-model.js';
 import {evaluateCurrentReport} from './historical-current-report.js';
 import {evaluateHistoricalBatch} from './historical-batch.js';
 import {historicalSnapshot} from './historical-results.js';
@@ -54,4 +54,18 @@ test('historical chart correction changes roles and incomplete inactive inputs r
  r.race.surface='Synth';c.officials[1].surface='Synth';assert.equal(order(r).join(''),'12345');
  r.models=r.models.filter(m=>m.id!=='primePower');assert.equal(order(r).join(''),'12345'); // reference not required here
  r.race.surface='Dirt';c.officials[1].surface='Dirt';assert.equal(order(r).join(''),'34215');
+});
+
+test('all compact historical PP/chart distance forms route correctly, including fractions and mile plus yards',()=>{
+ for(const [distance,expected,segment] of [['5 1/2F',5.5,'sprint'],['6 1/2F',6.5,'sprint'],['7 1/2F',7.5,'sprint'],['1M',8,'route'],['1 1/16M',8.5,'route'],['1 1/8M',9,'route'],['1M 70Y',8+70/220,'route'],['1M 40Y',8+40/220,'route'],['8.5F',8.5,'route']]){
+  const c=fixture('Dirt',distance),r=c.snapshot.races[0];
+  assert.equal(historicalDistance(r.race),expected);
+  assert.equal(historicalSurfaceDistance(r.race),'Dirt '+segment);
+  assert.equal(order(r).join(''),segment==='route'?'34215':'45213');
+  assert.equal(evaluateCurrentReport([c]).summary.find(m=>m.id===COMBINED_MODEL_ID).wagers.win.races,1);
+ }
+ for(const distance of ['1 1/0M','1 9/8M','1M 220Y','1M 70Y extra','5.5 1/2F','unknown','6','1F','33F']){
+  const r=fixture('Dirt',distance).snapshot.races[0];
+  assert.equal(historicalDistance(r.race),null);assert.equal(historicalCombinedModel(r).decision,'PASS');
+ }
 });
