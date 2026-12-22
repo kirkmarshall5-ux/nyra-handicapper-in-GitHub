@@ -54,3 +54,14 @@ test('production Race Day renders escaped horse names and details in standard an
   assert.match(html,/Only 1 career start/);assert.doesNotMatch(html,/<Horse & One>/);
  }
 });
+
+test('verified unused pace-shape blanks do not produce a misleading PASS message',()=>{
+ const a=structuredClone(full[0]);a.shape1=null;a.shape2=null;
+ a.source.text=a.source.text.replace(' 0 -1 ',' ');a.source.cells={shape1:{status:'SOURCE_BLANK'},shape2:{status:'SOURCE_BLANK'}};
+ const b={...a,date:'2026-10-28'};
+ const horses=[horse(1,[a,b]),horse(2,[a,{...b,source:{text:'Missing calls'}}])];
+ const r={date,horses,ca2_input_revision:'OPERATOR_CALLS_V1'};
+ const details=ca2PassDiagnostics(r,pass);
+ assert.deepEqual(details.map(h=>h.n),['2']);
+ assert.doesNotMatch(details[0].reasons.join(' '),/race shape/);
+});

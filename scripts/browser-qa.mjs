@@ -557,7 +557,7 @@ for(const profile of profiles){
    const beforeFieldCorrection=await page.evaluate(async()=>{const m=await import('./dual-pp-cards.js');return JSON.stringify(await m.readProviderCards());});
    await page.evaluate(async()=>{const m=await import('./dual-pp-cards.js'),cards=await m.readProviderCards();for(const c of Object.values(cards)){const h=c.races[2].horses.find(h=>String(h.n)==='2');h.entry_status='AE';h.included_in_frozen_field=false;}await m.writeProviderCardsSession(cards,{},'DRF');});
    await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});await page.locator('#racebar button').nth(1).click();
-   await page.locator('#horseTable [data-program="2"][data-field-action="running"]').click();await page.locator('#horseTable .compact-horse[data-program="2"] button[data-field-action="scratch"]').waitFor();await page.locator('#horseTable .compact-horse[data-program="2"] button[data-field-action="running"]').waitFor({state:'detached'});
+   await page.locator('#horseTable [data-program="2"][data-field-action="running"]').click();await page.getByRole('dialog',{name:'Confirm official starter'}).getByRole('button',{name:'Confirm entry',exact:true}).click();await page.locator('#horseTable .compact-horse[data-program="2"] button[data-field-action="scratch"]').waitFor();await page.locator('#horseTable .compact-horse[data-program="2"] button[data-field-action="running"]').waitFor({state:'detached'});
    const researchBefore=await page.locator('#brisResearchCandidates').textContent();assert.match(researchBefore,/QA Paired/);
    await page.locator('#horseTable [data-program="1"][data-field-action="scratch"]').click();await page.locator('#horseTable .compact-horse[data-program="1"].scratched').waitFor();assert.equal(await page.locator('#horseTable .compact-horse[data-program="1"]').count(),1);
    await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});
@@ -683,7 +683,7 @@ for(const profile of profiles){
 
    const row=page.locator('#horseTable .compact-horse').filter({hasText:'QA Inactive MTO'});
    assert.equal(await row.count(),1);
-   assert.equal(await row.locator('button[data-field-action="running"]').count(),(await page.evaluate(async()=>{const c=await window.qaReadActive();return c.races[Object.keys(c.races)[0]].surface==='Dirt';}))?1:0);
+   assert.equal(await row.locator('button[data-field-action="running"]').count(),(await page.evaluate(async()=>{const c=await window.qaReadActive();return ['Dirt','Synth'].includes(c.races[Object.keys(c.races)[0]].surface);}))?1:0);
    await page.screenshot({path:`${out}/${profile.name}-inactive-mto.png`,fullPage:true});
   }finally{await page.evaluate(async saved=>{const m=await import('./dual-pp-cards.js');await m.writeProviderCardsSession(saved.cards,saved.session?.state||{},saved.session?.selectedProvider);},saved);await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});}
  });
@@ -731,7 +731,7 @@ for(const profile of profiles){
    await first.getByRole('button',{name:'Restore',exact:true}).click();const restoreDialog=page.getByRole('dialog',{name:'Confirm horse restoration'});await restoreDialog.getByRole('button',{name:'Cancel',exact:true}).click();await first.locator('button[data-restore="true"]:enabled').waitFor();assert.equal(await first.getByRole('button',{name:'Restore',exact:true}).isEnabled(),true);
    await first.getByRole('button',{name:'Restore',exact:true}).click();await restoreDialog.getByRole('button',{name:'Confirm restore',exact:true}).click();await first.getByRole('button',{name:'Scratch',exact:true}).waitFor();
    const timing=JSON.parse((await timingMessage).text().split('[Gate 13 field correction timing] ')[1]);for(const key of ['confirmationMs','prepareMs','storageMs','refreshMs','processingMs'])assert.ok(Number.isFinite(timing[key])&&timing[key]>=0,key);assert.ok(Math.abs(timing.processingMs-timing.prepareMs-timing.storageMs-timing.refreshMs)<5);console.log('FIELD TIMING '+profile.name+' '+JSON.stringify(timing));
-   await second.locator('button[data-field-action="running"]').click();await second.getByRole('button',{name:'Scratch',exact:true}).waitFor();
+   await second.locator('button[data-field-action="running"]').click();const entryDialog=page.getByRole('dialog',{name:'Confirm official starter'});await entryDialog.getByRole('button',{name:'Cancel',exact:true}).click();await second.locator('button[data-field-action="running"]:enabled').waitFor();await second.locator('button[data-field-action="running"]').click();await entryDialog.getByRole('button',{name:'Confirm entry',exact:true}).click();await second.getByRole('button',{name:'Scratch',exact:true}).waitFor();
    const route='**/api/race-feed?feed=odds&*';
    await page.route(route,async request=>{
     const c=await page.evaluate(()=>window.qaReadActive()),r=c.races[1];

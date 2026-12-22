@@ -15,7 +15,7 @@ export function correctRaceField(cards,selected,raceNumber,program,action,now=ne
   if(action==='running'){
    if(horse.odds==='SCR'){horse.odds='—';delete horse.scratch_evidence;}
    const status=horse.original_entry_status||horse.entry_status||'REGULAR';
-   if(['MTO','MAIN_TRACK_ONLY'].includes(status)){if(race.surface!=='Dirt')throw Error('MTO can only be confirmed running on dirt; verify official starters.');}
+   if(['MTO','MAIN_TRACK_ONLY'].includes(status)){if(!['Dirt','Synth'].includes(race.surface))throw Error('MTO can only be confirmed running on dirt or synthetic; verify official starters.');}
    else if(!['AE','ALSO_ELIGIBLE','REGULAR'].includes(status))throw Error('Unsupported conditional entry status');
    horse.original_entry_status??=horse.entry_status||'REGULAR';horse.entry_status='REGULAR';horse.included_in_frozen_field=true;
   }else{horse.odds='SCR';horse.scratch_evidence={status:'USER_CONFIRMED_SCRATCH',observedAt:now};}

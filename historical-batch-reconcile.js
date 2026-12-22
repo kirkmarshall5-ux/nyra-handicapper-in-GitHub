@@ -1,3 +1,5 @@
+import {rankCA2Validated} from './ca2-raceday.js';
+import {captureCombinedValidation} from './historical-combined-validation.js';
 import {captureHistoricalCA2} from './ca2-historical-capture.js';
 import {reconcileChartStarters} from './historical-chart-reconcile.js';
 import {historicalStarterSelection} from './historical-starter-selection.js';
@@ -19,7 +21,7 @@ export function reconcileBatchPair(pair,strategyId='WIN_EXACTA'){
    if(!parsed){
     const slots=Object.fromEntries(inputs.map(p=>[cardProvider(p.card),p.card]));
     const dashboard=buildRaceDashboard({anchor:original,sources:{BRISNET:pairedRace(slots,'BRISNET',original),DRF:pairedRace(slots,'DRF',original)}});
-    dashboards.push(dashboard);continue;
+    historicalSnapshot({dashboards:[dashboard],sources});dashboards.push(dashboard);continue;
    }
    if(!o)throw Error(parsed.pending.find(x=>x.race===number)?.reason||'Official race unavailable');
    if(!parsed.identities.some(x=>x.race===number&&x.date===card.date&&trackKey(x.track)===trackKey(card.track)))throw Error('Chart identity mismatch');
@@ -33,6 +35,9 @@ export function reconcileBatchPair(pair,strategyId='WIN_EXACTA'){
     prepared=correctRaceConditions(prepared,provider,number,{surface:o.surface,furlongs:o.distanceFurlongs});
     // Preserve the recognized override source used by the single-card scorer.
     for(const c of Object.values(prepared))c.races[number].manual_conditions.provenance='AUTOMATIC_EQUIBASE_CHART';
+    // A surface correction deliberately clears MTO admissions. The verified official
+    // roster is authoritative here, so reapply it after the correction.
+    prepared=historicalStarterSelection(prepared,provider,number,checked.starters);
    }
    const anchor=prepared[provider].races[number];
    const dashboard=buildRaceDashboard({anchor,sources:{BRISNET:pairedRace(prepared,'BRISNET',anchor),DRF:pairedRace(prepared,'DRF',anchor)}});
@@ -42,12 +47,17 @@ export function reconcileBatchPair(pair,strategyId='WIN_EXACTA'){
     const capture=captureHistoricalCA2(dashboard,bris.race);
     if(capture.race.ca2)dashboard.ca2=capture.race.ca2;
    }
+   if(bris.race){
+    const ca=rankCA2Validated(bris.race,bris.race.date);
+    const validation=captureCombinedValidation(dashboard,bris.race,ca);
+    if(validation)dashboard.models.push(validation);
+   }
    const single=historicalSnapshot({dashboards:[dashboard],sources});
    const matched=matchEquibaseResults(single,parsed,strategyId);
    if(!matched.officials[number])throw Error(matched.pending.find(x=>x.race===number)?.reason||'Official result not verified');
    dashboards.push(dashboard);officials[number]={...matched.officials[number],sourceSha256:chart.sha256};
   }catch(e){issues.push({track:card.track,date:card.date,race:number,reason:e.message});
-   if(parsed){try{const slots=Object.fromEntries(inputs.map(p=>[cardProvider(p.card),p.card]));dashboards.push(buildRaceDashboard({anchor:original,sources:{BRISNET:pairedRace(slots,'BRISNET',original),DRF:pairedRace(slots,'DRF',original)}}));}catch(fallback){issues.push({track:card.track,date:card.date,race:number,reason:'Pending snapshot unavailable: '+fallback.message});}}
+   if(parsed){try{const slots=Object.fromEntries(inputs.map(p=>[cardProvider(p.card),p.card]));const fallbackDashboard=buildRaceDashboard({anchor:original,sources:{BRISNET:pairedRace(slots,'BRISNET',original),DRF:pairedRace(slots,'DRF',original)}});historicalSnapshot({dashboards:[fallbackDashboard],sources});dashboards.push(fallbackDashboard);}catch(fallback){issues.push({track:card.track,date:card.date,race:number,reason:'Pending snapshot unavailable: '+fallback.message});}}
   }
  }
  return {snapshot:dashboards.length?historicalSnapshot({dashboards,sources}):null,officials,...(!charts.length||issues.length||Object.keys(officials).length<Object.keys(card.races).length?{pendingInputs:structuredClone(inputs)}:{}),issues,expectedRaces:Object.keys(card.races).length};

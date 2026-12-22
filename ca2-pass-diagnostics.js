@@ -1,22 +1,24 @@
 // Display only: reuse the locked CA-2 parser; never alter model inputs or eligibility.
 import {activeRunner} from './active-field.js';
-import {parse,profile} from './ca2-profile.mjs';
+import {ca2InputVersion,CA2_CALLS_ID} from './ca2-raceday.js';
+import {parse,profile,parseLegacyLocked} from './ca2-profile.mjs';
 const paceFields=[['e1','E1'],['e2','E2'],['late','Late'],['speed','Speed']];
-const positionFields=[...paceFields,['shape1','race shape 1'],['shape2','race shape 2'],['past_post','post position']];
+const positionFields=[...paceFields];
 const count=(ls,p)=>ls.filter(p).length;
 const starts=h=>h.life_starts??h.lifeStarts;
 export function ca2PassDiagnostics(race,result,rr){
  if(result?.decision!=='PASS'||!Array.isArray(race?.horses))return [];
  const active=race.horses.filter(activeRunner);
+ const parser=(result.model_id??ca2InputVersion(race))===CA2_CALLS_ID?parse:parseLegacyLocked;
  const key=h=>String(h.n);
  const item=(h,reasons)=>({n:key(h),name:h.name??'',reasons});
  if(result.reason==='Missing active horse profile'){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(race.date??''))return [];
   return active.flatMap(h=>{
    const lines=h.ratings?.lines??[];
-   if(profile(lines,race.date))return [];
+   if(profile(lines,race.date,parser))return [];
    const ls=lines.filter(l=>typeof l.date==='string'&&l.date<race.date);
-   const positions=count(ls,l=>!!parse(l)),pace=count(ls,l=>paceFields.every(([k])=>Number.isFinite(l[k])));
+   const positions=count(ls,l=>!!parser(l)),pace=count(ls,l=>paceFields.every(([k])=>Number.isFinite(l[k])));
    const reasons=[];
    if(Number(starts(h))===1)return [item(h,['Only 1 career start; CA-2 requires at least 2 usable prior starts'])];
    if(ls.length<2)return [item(h,[ls.length+' dated prior PP line(s) available; at least 2 required'])];
@@ -24,7 +26,7 @@ export function ca2PassDiagnostics(race,result,rr){
     reasons.push(positions+'/2 usable running-position lines (positions at calls, finish and field size required)');
     const missing=positionFields.filter(([k])=>count(ls,l=>Number.isInteger(l[k]))<2).map(([,label])=>label);
     if(missing.length)reasons.push('Fewer than 2 lines with '+missing.join(', '));
-    else if(ls.length>=2)reasons.push('Other running-position source details could not be verified');
+    else if(ls.length>=2)reasons.push('Other running-position source details could not be verified (including legacy source anchors)');
    }
    if(pace<2)reasons.push(pace+'/2 complete pace/speed lines (E1, E2, Late, Speed required)');
    return reasons.length?[item(h,reasons)]:[];

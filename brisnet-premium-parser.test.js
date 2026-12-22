@@ -58,3 +58,23 @@ test('Woodbine imported main course is synthetic while turf remains turf',()=>{
  f[0].items.find(x=>x.str==='1 Mile. October 16, 2026 Race 1').str='1 Mile (T). October 16, 2026 Race 1';
  assert.equal(parsePPCard(f).races[1].surface,'Turf');
 });
+
+test('operator-backed source cells feed CA-2 without unused margins and preserve old parser identity',async()=>{
+ const {parse,parseLegacyLocked}=await import('./ca2-profile.mjs');
+ const {PREMIUM_CALLS_PARSER_ID}=await import('./brisnet-premium-parser.js');
+ const {ca2InputVersion,CA2_CALLS_ID,CA2_LOCKED_ID}=await import('./ca2-raceday.js');
+ const f=fixture();
+ f[0].items.push(i('1C',317,600),i('2C',332.96,600),i('Str',347.55,600),i('Fin',362.12,600),i('JOCKEY',378,600));
+ const cells=[[0,'7',321],[2,'2',350],[3,'1',366],[4,'12',608]];
+ f[0].printedIntegers=cells.map(([column,str,end],operator)=>({column,str,end,x:end-str.length*3.16,y:590,operator}));
+ const a=parsePPCard(f),r=a.races[1],l=r.horses[0].ratings.lines[0];
+ assert.equal(a.parser_version,PREMIUM_CALLS_PARSER_ID);assert.equal(ca2InputVersion(r),CA2_CALLS_ID);
+ assert.deepEqual(parse(l),[[7,null,2,1],12]);
+ assert.deepEqual(parse(JSON.parse(JSON.stringify(l))),parse(l));
+ assert.deepEqual(parse({...l,shape1:null,shape2:null,past_post:null}),[[7,null,2,1],12]);
+ assert.equal(parse({...l,e1:999}),null);
+ assert.equal(parse({...l,source:{...l.source,y:591}}),null);
+ const bad=structuredClone(l);bad.source.ca2_calls.proof.field.str='13';assert.equal(parse(bad),null);
+ const unresolved=structuredClone(l);unresolved.source.ca2_calls={status:'OPERATOR_CALLS_UNRESOLVED'};assert.equal(parse(unresolved),null);
+ const old=parsePPCard(f.map(({printedIntegers,...page})=>page));assert.equal(ca2InputVersion(old.races[1]),CA2_LOCKED_ID);assert.equal(parseLegacyLocked(old.races[1].horses[0].ratings.lines[0]),null);
+});

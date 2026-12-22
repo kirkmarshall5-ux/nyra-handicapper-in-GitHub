@@ -1,3 +1,4 @@
+import {premiumPrintedIntegers} from './brisnet-positioned-operators-candidate.mjs';
 import {parsePPCard} from './pp-format-router.js';
 import {rankBrisnetModels,isBrisnetRace} from './brisnet-models.js';
 import {rankBrisnetResearch} from './brisnet-research.js';
@@ -12,9 +13,9 @@ export async function importResearchPDF(file,getDocument,pdfPages){
  const doc=await task.promise,pages=[];
  for(let p=1;p<=doc.numPages;p++){
  const page=await doc.getPage(p);
- await page.getOperatorList();
+ const operators=await page.getOperatorList();
  const c=await page.getTextContent({disableNormalization:true});
- pages.push({pageNumber:p,items:c.items});
+ pages.push({pageNumber:p,items:c.items,printedIntegers:premiumPrintedIntegers(c.items,operators)});
  }
  return scorePages(pages,file);
  }finally{await task.destroy();}
