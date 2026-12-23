@@ -175,8 +175,8 @@ export function pp60D15Plan(d){
  if(d.demonstration||d.race?.cancelled||/steeple/i.test(d.race?.surface||'')||['MISMATCH','UNVERIFIED_ROSTER'].includes(d.starter_audit?.status))return stop('Race or field not verified for this calculation.');
  if(!rr?.available||!rr.complete||ranks.length!==f.length||f.length<2||d.has_fts||ids.some(n=>!/^\d+$/.test(n))||new Set(ids).size!==ids.length||new Set(ranks.map(program)).size!==ids.length||ranks.some(h=>!ids.includes(program(h))))return stop('Complete RR field and unambiguous betting interests required.');
  const first=program(ranks[0]),second=program(ranks[1]);
- const tickets=[{label:'Win #'+first,amount:2},{label:'Place #'+first,amount:2}];
- const base=reason=>({tickets,total:4,reason});
+ const tickets=[{label:'Win #'+first,amount:2}];
+ const base=reason=>({tickets,total:2,reason});
  if(!['Dirt','Turf','Synth'].includes(d.race?.surface))return base('Exacta research requires a recognized dirt, turf or synthetic surface.');
  const pp=f.map(h=>({n:program(h),rating:d.prime_power_numeric?.[key(h)]}));
  if(pp.some(h=>!Number.isFinite(h.rating)))return base('Complete numerical Prime Power ratings required for exactas.');
@@ -187,7 +187,7 @@ export function pp60D15Plan(d){
  const extra=pp.find(h=>h.n!==first&&h.n!==second);
  if(!extra)return base('No distinct Prime Power extra.');
  tickets.push({label:'Exacta '+first+' → '+second,amount:2},{label:'Exacta '+first+' → '+extra.n,amount:2});
- return {tickets,total:8,reason:reason+' Exacta qualifies.'};
+ return {tickets,total:6,reason:reason+' Exacta qualifies.'};
 }
 function pp60D15Html(d){
  const p=pp60D15Plan(d);
