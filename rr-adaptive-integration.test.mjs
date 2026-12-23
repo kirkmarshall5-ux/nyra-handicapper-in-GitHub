@@ -7,12 +7,12 @@ const rankings=field.map((h,i)=>({...h,rank:i+1,score:1-i}));
 const rr={id:'brisResearch',model_id:'RR',available:true,complete:true,decision:'RATEABLE',rankings};
 const adaptive={...rr,id:'brisAdaptive',model_id:'BRISNET-RR-ADAPTIVE-BASELINE-v1',adaptive:{configuration:'tapeta:route',applied:'RR_BASELINE',adjustment:null}};
 const d={race:{track:'Belmont Park',date:'2026-12-07',number:1,surface:'Synth',distance:'1m'},field,models:[rr,adaptive,{...rr,id:'brisTapeta'},{...rr,id:'brisTapetaNative'},{...rr,id:'brisContender'}],morning_line:{id:'morningLine',rankings},shortlist:field,prime_power:{one:'100 (1)',two:'90 (2)'}};
-test('Adaptive print replaces legacy synthetic columns',()=>{
+test('print uses current models, not retired Adaptive or synthetic columns',()=>{
  const p=printableRace(d,{race:1,surface:'Synth',distance_furlongs:8,horses:[]});
- assert.deepEqual(p.columns.map(c=>c.id),['primePower','brisResearch','brisAdaptive','brisContender','morningLine']);
- assert.equal(p.rows[0].ranks.brisAdaptive,1);
+ assert.deepEqual(p.columns.map(c=>c.id),['primePower','ca2','combinedValidation','brisResearch','brisContender','morningLine']);
+ assert.equal(p.rows[0].ranks.brisResearch,1);assert.equal(p.rows[0].ranks.brisAdaptive,undefined);
  const pdf=new TextDecoder().decode(picksPdf({track:d.race.track,date:d.race.date,generatedAt:'2026-12-07T16:00:00Z',races:[p]}));
- assert.match(pdf,/\(Adaptive\)/);
+ assert.doesNotMatch(pdf,/\(Adaptive\)/);assert.match(pdf,/Combo/);
 });
 test('freeze JSON round trip preserves Adaptive and RR and legacy snapshots',()=>{
  const frozen={schema:'nyra-local-research-freeze-v1',captured_at_utc:'2026-12-07T16:00:00Z',races:[{dashboard:d}]};

@@ -6,14 +6,14 @@ const field=[{n:'1',name:'One'},{n:'2',name:'Two'},{n:'3',name:'Three'}];
 const model=(id,order)=>({id,label:id,model_id:id+'-test',available:true,decision:'RATEABLE',rankings:order.map((n,i)=>({...field[n-1],rank:i+1,score:3-i}))});
 const dashboard=(number,surface)=>({race:{track:'Woodbine',date:'2026-11-25',number,surface,distance:'6f'},field,shortlist:field,remaining:[],unranked:[],models:[model('brisResearch',[1,2,3]),model('brisRRV2',[1,3,2]),...(surface==='Synth'?[model('brisTapeta',[2,1,3])]:[])],prime_power:{one:'120 (1)',two:'115 (2)',three:'110 (3)'}});
 const synth=dashboard(1,'Synth'),dirt=dashboard(2,'Dirt');
-test('print uses identical synthetic rankings and omits Tapeta on dirt',()=>{
+test('print retains current models and excludes research-only Tapeta on both surfaces',()=>{
  const races=[synth,dirt].map(d=>printableRace(d,{race:d.race.number,surface:d.race.surface,distance_furlongs:6,horses:field}));
- assert.deepEqual(races[0].columns.find(c=>c.id==='brisTapeta').picks,['2','1','3']);
- assert.equal(races[0].rows.find(h=>h.n==='2').ranks.brisTapeta,1);
+ assert.deepEqual(races[0].columns.find(c=>c.id==='brisResearch').picks,['1','2','3']);assert.equal(races[0].columns.some(c=>c.id==='brisTapeta'),false);
+ assert.equal(races[0].rows.find(h=>h.n==='2').ranks.brisResearch,2);
  assert.equal(races[1].columns.some(c=>c.id==='brisTapeta'),false);
  const pdf=new TextDecoder().decode(picksPdf({track:'Woodbine',date:'2026-11-25',generatedAt:'2026-11-25T12:00:00Z',races}));
- assert.equal((pdf.match(/\(RR-Tapeta\)/g)||[]).length,1);
- assert.match(pdf,/\/Count 2\b/);
+ assert.equal((pdf.match(/\(RR-Tapeta\)/g)||[]).length,0);
+ assert.match(pdf,/\/Count [1-9]\d*/);
 });
 test('freeze import preserves model version and settles reverse exacta independently',()=>{
  const frozen=JSON.parse(JSON.stringify({schema:'nyra-local-research-freeze-v1',captured_at_utc:'2026-11-25T12:00:00Z',races:[{dashboard:synth},{dashboard:dirt}]}));

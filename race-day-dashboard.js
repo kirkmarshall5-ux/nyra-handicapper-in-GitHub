@@ -310,7 +310,7 @@ export function dashboardHtml(d,selected='brisResearch',preview=null){
  <p class="tiny muted race-day-explanation">Prime Power shows the number and rank printed in the Brisnet PP; printed ranks stay unchanged after scratches. RATEABLE means the field has ranking evidence; model validation and pre-race freeze verification are separate. Other numbers are each system’s rank. “—” means unranked or unavailable. ${d.has_fts?'FTS Research shows pedigree, trainer debut stats and recent workout percentile; it does not change model ranks. ?/* flag small pedigree samples.':''}</p>
  ${[...d.shortlist,...(d.remaining||[]),...(d.unranked||[])].length?table(order.rows):'<p class="small muted">Load verified PPs to compare selections.</p>'}
  ${compact&&d.has_fts?`<section class="fts-horizontal" aria-label="First-time starter research"><b>First-time starters</b>${order.rows.filter(h=>d.fts_research?.[key(h)]).map(h=>`<p><b>#${esc(h.n)} ${esc(h.name)}</b> · ${esc(ftsResearchLine(d.fts_research[key(h)]))}</p>`).join('')}</section>`:''}
- ${preview!==null?combinedWagersHtml(combined,d,ca):''}
+ ${preview!==null&&showBris?combinedWagersHtml(combined,d,ca):''}
  ${pp60D15Html(d)}
  <p class="tiny muted dashboard-footer">Morning line: ${esc(d.morning_line.provider)} · ${d.morning_line.ranked}/${d.morning_line.eligible} priced.</p><div class="dashboard-plan-controls"><button type="button" class="secondary" id="dashboardFreeze">Freeze full card</button><span id="dashboardSnapshotStatus" class="tiny muted" role="status"></span></div>`;
 }

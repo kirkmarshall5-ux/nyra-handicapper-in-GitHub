@@ -35,23 +35,23 @@ test('compact Race Day keeps PP60 visible and hides original CA-2 wagering panel
  assert.match(html,/aria-label="Combined model support"/);
  assert.match(html,/<section class="note" aria-label="PP60-D15 wagering strategy"/);
  assert.doesNotMatch(html,/secondary-wager/);
- assert.match(html,/<div><b>CA-2<\/b>[\s\S]*?<div class="model-combined-summary"><b>Combined \(Validation Needed\)/);
- assert.match(html,/<th scope="col">CA-2<\/th><th scope="col" class="model-combined">Combined<br>Validation Needed<\/th><th scope="col">Brisnet-RR<\/th>/);
+ assert.match(html,/data-model-id="ca2" class="ranking-source"><b>CA-2<\/b>[\s\S]*?data-model-id="combinedValidation" class="model-combined-summary"><b>Combined \(Validation Needed\)/);
+ assert.match(html,/<th scope="col" class="ranking-source-column">CA-2<\/th><th scope="col">Combined<br>Validation Needed<\/th><th scope="col">Brisnet-RR<\/th>/);
  assert.doesNotMatch(html,/model-rr/);
  assert.doesNotMatch(html,/aria-label="CA-2 Key 3 wagering strategy"/);
  assert.doesNotMatch(html,/data-combined-coverage/); // PASS: no ticket selector
  assert.doesNotMatch(dashboardHtml(d,'brisResearch',{compact:true,brisnet:false,drf:true}),/aria-label="Combined wagering strategy"/);
 });
-test('compact dashboard permanently displays seven retained model boxes and columns for either PP source',()=>{
+test('compact dashboard displays current models and hides DRF when not loaded',()=>{
  const race={track:'Belmont Park',date:'2026-12-20',race:1,surface:'Dirt',distance_furlongs:6,horses:field.map(n=>({n,name:'Horse '+n,life_starts:4,ml:'3/1',ratings:{prime_power:100+Number(n)}}))};
  for(const provider of ['DRF','BRISNET']){
   const d=buildRaceDashboard({anchor:race,sources:{[provider]:{race}},morningLineProvider:provider},(id,r)=>({decision:'RATEABLE',model_id:'fixture',rankings:r.horses}));
   const html=dashboardHtml(d,'brisResearch',{compact:true,brisnet:provider==='BRISNET',drf:provider==='DRF',brisRace:provider==='BRISNET'?race:null});
-  for(const name of ['CA-2','Combined (Validation Needed)','Brisnet-RR','Brisnet Contender','Prime Power','DRF V4.4c','Morning Line'])assert.ok(html.includes(name),provider+': '+name);
-  const header=html.match(/<thead>(.*?)<\/thead>/s)[1];assert.equal((header.match(/<th /g)||[]).length,8);
-  assert.match(header,/CA-2<\/th><th scope="col" class="model-combined">Combined/);
-  if(provider==='DRF'){assert.match(html,/Matching Brisnet PP required/);assert.match(html,/<td>—<\/td><td>—<\/td><td class="model-combined">—<\/td>/);}
-  else assert.match(html,/Matching DRF PP required/);
+  for(const name of ['CA-2','Combined (Validation Needed)','Brisnet-RR','Brisnet Contender','Prime Power','Morning Line'])assert.ok(html.includes(name),provider+': '+name);
+  const header=html.match(/<thead>(.*?)<\/thead>/s)[1];assert.equal((header.match(/<th /g)||[]).length,provider==='DRF'?9:8);
+  assert.match(header,/CA-2<\/th><th scope="col">Combined/);
+  if(provider==='DRF'){assert.match(html,/Matching Brisnet PP required/);assert.match(html,/<td class="shared-order-rank">—<\/td>/);assert.match(html,/DRF V4\.4c/);}
+  else assert.doesNotMatch(html,/DRF V4\.4c/);
   assert.match(html,/aria-label="PP60-D15 wagering strategy"/);
  }
 });
