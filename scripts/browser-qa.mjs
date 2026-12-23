@@ -95,7 +95,10 @@ for(const profile of profiles){
   const detail=page.locator('details').filter({has:page.locator('.comparison-row')});assert.equal(await detail.getAttribute('open'),null);await detail.locator(':scope > summary').click();assert.equal(await page.locator('#contenderCandidates').isVisible(),false);
   const boxes=await Promise.all(['brisResearchCandidates','topMl'].map(id=>page.locator('#'+id).locator('..').boundingBox()));
   assert.ok(boxes.every(Boolean));assert.ok(boxes.every(b=>Math.abs(b.y-boxes[0].y)<2),'All individual model boxes share one row');assert.equal(await page.locator('#raceNotes').isVisible(),false);
-  const sharedHeaders=await page.locator('#raceDayDashboard .dashboard-table').first().locator('thead th').allTextContents();assert.deepEqual(sharedHeaders.map(s=>s.replace(/\s+/g,'')),['Horse','DRFV4.4c','M/Lrank']);
+  const sharedHeaders=await page.locator('#raceDayDashboard .dashboard-table').first().locator('thead th').allTextContents();assert.deepEqual(sharedHeaders.map(s=>s.replace(/\s+/g,'')),['Horse','PrimePower','CA-2','CombinedValidationNeeded','Brisnet-RR','BrisnetContender','DRFV4.4c','M/Lrank']);
+  assert.equal(await page.locator('#raceDayDashboard .dashboard-readiness > div').count(),7);
+  assert.match(await page.locator('#raceDayDashboard .model-combined-summary').innerText(),/Matching Brisnet PP required/);
+  const unranked=await page.locator('#raceDayDashboard .dashboard-table tbody tr').evaluateAll(rows=>rows.every(row=>[...row.querySelectorAll('td')].slice(0,5).every(cell=>cell.textContent.trim()==='—')));assert.equal(unranked,true,'Missing Brisnet source must leave all five Brisnet-dependent columns blank');
   assert.equal(await page.locator('#raceDayDashboard option[value=drfFinisher]').count(),0);
   for(const note of await page.locator('#raceday .model-evidence-note').all())assert.equal(await note.isVisible(),false,'Coverage and optional-gap boxes must not appear below models');
   assert.ok(boxes.every((b,i)=>i===0||boxes[i-1].x<b.x),'Panels match shared grid order across one scrollable row');
@@ -535,7 +538,7 @@ for(const profile of profiles){
    assert.equal(await page.locator('#contenderCandidates').isVisible(),false);
    const panel=page.locator('#brisContenderCandidates');assert.equal(await panel.isVisible(),false);
    const shared=page.locator('#raceDayDashboard .dashboard-table').first();
-   assert.deepEqual((await shared.locator('thead th').allTextContents()).map(s=>s.replace(/\s+/g,'')),['Horse','PrimePower','CA-2','Brisnet-RR','BrisnetContender','DRFV4.4c','M/Lrank','FTSResearch']);
+   assert.deepEqual((await shared.locator('thead th').allTextContents()).map(s=>s.replace(/\s+/g,'')),['Horse','PrimePower','CA-2','CombinedValidationNeeded','Brisnet-RR','BrisnetContender','DRFV4.4c','M/Lrank','FTSResearch']);
    assert.equal(await shared.locator('tbody tr').count(),3);
    assert.match(await shared.locator('tbody tr').filter({hasText:'#3 QA Paired R1 Runner 3'}).innerText(),/—/);
    const brBox=await page.locator('#brisResearchCandidates').locator('..').boundingBox(),mlBox=await page.locator('#topMl').locator('..').boundingBox();assert.ok(brBox.x<mlBox.x&&Math.abs(mlBox.y-brBox.y)<2,'Single-row visible model layout');assert.equal(await page.locator('#topMl table.candidate-table tbody tr').count(),3);assert.match(await page.locator('#topMl').textContent(),/M.L Odds/);assert.equal(await page.locator('#topMl thead th').count(),3);
@@ -845,10 +848,11 @@ for(const profile of profiles){
    const cards=source.slice(0,12).map(c=>({...c,snapshot:{...c.snapshot,races:c.snapshot.races.map(r=>({...r,race:{...r.race,surface:'Synthetic'},models}))},officials:Object.fromEntries(Object.entries(c.officials).map(([k,v])=>[k,{...v,surface:'Synthetic'}]))}));
    const d={race:{track:'QA Archive',date:'2025-05-01',surface:'Synth',distance_furlongs:6},models,field,demonstration:false};
    const render=data=>{const target=document.createElement('div');target.innerHTML='<div class="dashboard-readiness">'+models.map(x=>'<div><b>'+x.label+'</b></div>').join('')+'</div><section aria-label="Combined model support"><p data-combined-rr-history>No verified matching RR history available.</p></section><section aria-label="PP60-D15 wagering strategy">Existing wager</section>';window.qaRenderHistoricalPerformance(target,d,data,{mode:'all'});return {text:target.querySelector('[data-combined-rr-history]').textContent,old:!!target.querySelector('[aria-label="Historical Win Leader"]'),existing:target.querySelector('[aria-label="PP60-D15 wagering strategy"]').textContent};};
-   return {full:render(cards),empty:render([])};
+   return {full:render(cards),small:render(cards.slice(0,1)),empty:render([])};
   });
   assert.match(result.full.text,/RR historical win performance/);
-  assert.match(result.full.text,/small sample/);
+  assert.doesNotMatch(result.full.text,/small sample/);
+  assert.match(result.small.text,/9\/9 .*small sample/);
   assert.match(result.empty.text,/No verified matching RR history/);
   assert.equal(result.full.old,false);
   assert.equal(result.full.existing,'Existing wager');
