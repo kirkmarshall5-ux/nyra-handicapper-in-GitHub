@@ -27,15 +27,15 @@ export function buildPicksSheet({cards,card,currentRace=null,currentDashboard=nu
 }
 // Retained as an API for existing research callers; never rendered on the printout.
 export function paperWagers(picks){return {win:picks[0]||'Unavailable',exacta:picks.length>=2?`${picks[0]}-${picks[1]}, ${picks[1]}-${picks[0]}`:'Unavailable',trifecta:picks.length>=3?picks.slice(0,3).join('-')+' box':'Unavailable'};}
-const ascii=s=>String(s??'').normalize('NFKD').replace(/[‘’]/g,"'").replace(/[–—]/g,'-').replace(/→/g,' > ').replace(/·/g,' | ').replace(/[^\x20-\x7e]/g,'?');
+const ascii=s=>String(s??'').normalize('NFKD').replace(/[‘’]/g,"'").replace(/[–—]/g,'-').replace(/·/g,' | ').replace(/[^\x20-\x7e→]/g,'?');
 const escape=s=>ascii(s).replace(/([\\()])/g,'\\$1');
 const advances=[278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584];
 
-const width=(s,size)=>[...ascii(s)].reduce((n,c)=>n+(advances[c.charCodeAt(0)-32]||556),0)*size/1000;
+const width=(s,size)=>[...ascii(s)].reduce((n,c)=>n+(c==='→'?987:advances[c.charCodeAt(0)-32]||556),0)*size/1000;
 function wrap(s,max,size){const out=[];let line='';for(const word of ascii(s).split(/\s+/)){if(width((line?line+' ':'')+word,size)>max&&line){out.push(line);line=word;}else line+=(line?' ':'')+word;}if(line)out.push(line);return out.length?out:[''];}
 function planLine(label,plan){
  const p=plan||{tickets:[],total:0,reason:'Unavailable'};
- return label+': '+(p.tickets.length?p.tickets.map(t=>t.label+' $'+t.amount.toFixed(2)).join(' | ')+' | Total $'+p.total.toFixed(2):'PASS — '+(p.reason||'Unavailable'));
+ return label+': '+(p.tickets.length?p.tickets.map(t=>t.label.replace(/^Exacta #?(\d+[A-Z]?)\s*(?:→|>)\s*#?(\d+[A-Z]?)$/,'Exacta #$1 → #$2')+' $'+t.amount.toFixed(2)).join(' | ')+' | Total $'+p.total.toFixed(2):'PASS — '+(p.reason||'Unavailable'));
 }
 function raceLayout(r){
  const bodySize=8.5,lineHeight=10,headerHeight=30,rowHeight=12;
@@ -55,7 +55,13 @@ export function picksPdf(sheet){
  if(current.length)groups.push(current);if(!groups.length)groups.push([]);
  const pages=[];
  for(let pageIndex=0;pageIndex<groups.length;pageIndex++){
-  const commands=[],text=(x,y,s,size=8,bold=false)=>commands.push(`BT /${bold?'F2':'F1'} ${size} Tf 1 0 0 1 ${x} ${y} Tm (${escape(s)}) Tj ET`),line=(x,y,x2,y2)=>commands.push(`0.76 G 0.35 w ${x} ${y} m ${x2} ${y2} l S 0 G`);
+  // Helvetica does not encode Unicode arrows. Use the PDF standard Symbol font
+  // (arrowright = octal 256), keeping the PDF stream ASCII and offsets exact.
+  const commands=[],text=(x,y,s,size=8,bold=false)=>{
+   const font=bold?'F2':'F1',parts=ascii(s).split('→');
+   const runs=parts.map(part=>`(${escape(part)}) Tj`).join(` /F3 ${size} Tf (\\256) Tj /${font} ${size} Tf `);
+   commands.push(`BT /${font} ${size} Tf 1 0 0 1 ${x} ${y} Tm ${runs} ET`);
+  },line=(x,y,x2,y2)=>commands.push(`0.76 G 0.35 w ${x} ${y} m ${x2} ${y2} l S 0 G`);
   text(30,757,'Race Day Handicapper',18,true);text(30,738,sheet.track+' - '+sheet.date,10,true);text(414,757,'SELECTIONS / '+(pageIndex+1)+' OF '+groups.length,8,true);
   const stamp=new Date(sheet.generatedAt).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
   text(30,723,(sheet.previewLabel?sheet.previewLabel+' | ':'')+'Updated '+stamp+' ET',7.4);line(30,714,582,714);
@@ -80,8 +86,8 @@ export function picksPdf(sheet){
   text(30,20,'Static snapshot - reprint after scratches or race changes. PASS remains PASS.',7);
   pages.push(commands.join('\n'));
  }
- const objects=[null,'<< /Type /Catalog /Pages 2 0 R >>',null,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>'],kids=[];
- for(const content of pages){const id=objects.length;kids.push(`${id} 0 R`);objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${id+1} 0 R >>`);objects.push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`);}
+ const objects=[null,'<< /Type /Catalog /Pages 2 0 R >>',null,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>','<< /Type /Font /Subtype /Type1 /BaseFont /Symbol >>'],kids=[];
+ for(const content of pages){const id=objects.length;kids.push(`${id} 0 R`);objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents ${id+1} 0 R >>`);objects.push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`);}
  objects[2]=`<< /Type /Pages /Count ${pages.length} /Kids [${kids.join(' ')}] >>`;let pdf='%PDF-1.4\n',offsets=[0];for(let i=1;i<objects.length;i++){offsets.push(pdf.length);pdf+=`${i} 0 obj\n${objects[i]}\nendobj\n`;}const offset=pdf.length;pdf+=`xref\n0 ${objects.length}\n0000000000 65535 f \n`+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${offset}\n%%EOF\n`;return new TextEncoder().encode(pdf);
 }
 
