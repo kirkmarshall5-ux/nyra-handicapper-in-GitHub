@@ -53,7 +53,7 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 /* Dashboard styles stay scoped so existing model panels retain their layout. */
 #raceDayDashboard{min-width:0;border-top:3px solid var(--gold)}
 .dashboard-heading{display:flex;justify-content:space-between;gap:12px;align-items:center}.dashboard-heading .sectiontitle{margin:5px 0 14px}
-.dashboard-readiness{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.dashboard-readiness>div{min-width:0;border:1px solid rgba(240,194,83,.55);border-radius:8px;padding:8px 10px;font-size:12px}.dashboard-readiness span{display:block;color:var(--muted);margin-top:5px;line-height:1.5}
+.dashboard-readiness{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.dashboard-readiness>div{min-width:0;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px}.dashboard-readiness span{display:block;color:var(--muted);margin-top:5px;line-height:1.5}
 .dashboard-scroll{overflow-x:auto}.dashboard-table{min-width:680px;table-layout:fixed}.dashboard-table th{position:static;background:transparent;text-transform:none;letter-spacing:0;white-space:normal}.dashboard-table th:first-child{width:36%}.dashboard-table th:not(:first-child),.dashboard-table td{text-align:center;font-variant-numeric:tabular-nums}.dashboard-table tbody th{font-size:13px;color:var(--text);overflow-wrap:anywhere}
 .dashboard-more,.dashboard-paper{margin-top:14px;font-size:12px}.dashboard-more summary,.dashboard-paper summary{cursor:pointer;padding:5px 0}.dashboard-paper{border-top:1px solid var(--line);padding-top:10px}.dashboard-plan-controls{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0}.dashboard-plan-controls select{width:auto;max-width:100%}.dashboard-tickets{max-width:520px}.dashboard-tickets>div{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--line)}.dashboard-footer{margin-bottom:0;line-height:1.6}.combined-wager-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;margin-top:12px;align-items:start}.combined-primary-wager{border:1px solid var(--gold)}.combined-primary-wager select{width:auto;max-width:100%;margin-left:6px}.combined-support-role b{color:var(--gold)}
 @media(max-width:600px){.dashboard-readiness{grid-template-columns:1fr}.dashboard-heading{align-items:flex-start}.dashboard-heading .badge{white-space:nowrap}.dashboard-heading .sectiontitle{font-size:17px}.dashboard-table th:first-child{width:32%}}
@@ -78,17 +78,18 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 /* Keep coverage calculations internal; omit coverage/gap boxes from Race Day. */
 #raceday .model-evidence-note{display:none}
 
-/* Combined is the primary model; other models use the same unobtrusive gold box border. */
-.dashboard-table .model-combined{background:rgba(240,194,83,.045);border-left:1px solid rgba(240,194,83,.45);border-right:1px solid rgba(240,194,83,.45)}
-.dashboard-table thead .model-combined{border-top:1px solid rgba(240,194,83,.45);color:var(--gold);font-weight:800;font-size:12px}
-.dashboard-table tbody td.model-combined{font-size:15px;font-weight:750;color:#f3dfaa}
-.dashboard-table tbody tr:last-child td.model-combined{border-bottom:1px solid rgba(240,194,83,.45)}
-.dashboard-readiness>.model-combined-summary{border:2px solid var(--gold);background:rgba(240,194,83,.07);padding:7px 9px}
-.dashboard-readiness>.model-combined-summary>b,.dashboard-readiness>.model-combined-summary>.combined-model-order{color:var(--gold);font-weight:750}
+/* Gold marks the single model supplying the display order. */
+.dashboard-table .ranking-source-column{background:rgba(240,194,83,.045);border-left:1px solid rgba(240,194,83,.45);border-right:1px solid rgba(240,194,83,.45)}
+.dashboard-table thead .ranking-source-column{border-top:1px solid rgba(240,194,83,.45);color:var(--gold);font-weight:800;font-size:12px}
+.dashboard-table tbody td.ranking-source-column{font-size:15px;font-weight:750;color:#f3dfaa}
+.dashboard-table tbody tr:last-child td.ranking-source-column{border-bottom:1px solid rgba(240,194,83,.45)}
+.dashboard-readiness>.ranking-source{border:2px solid var(--gold);background:rgba(240,194,83,.07);padding:7px 9px}
+.dashboard-readiness>.ranking-source>b,.dashboard-readiness>.ranking-source>.combined-model-order{color:var(--gold);font-weight:750}
 .dashboard-table:has(.fts-research-cell) th:first-child{width:23%}.dashboard-table:has(.fts-research-cell) thead th:last-child{width:24%}.fts-research-cell{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere;white-space:normal;text-align:left;font-size:11px;line-height:1.25}.fts-research-cell b{font-size:12px}
 .historical-performance{border-top:1px solid var(--line);margin-top:4px;padding-top:4px;display:grid;gap:3px}.historical-performance small{font-size:11px;line-height:1.3;overflow-wrap:anywhere}.history-group{display:grid;gap:0;line-height:1.2}.history-group-title{font-weight:700}.history-group small{margin:0}.history-group.history-period .history-group-title{color:inherit}.history-period{color:#b8d8fa}.history-race{color:#f3e6c9}.history-race .history-group-title{color:#f5cb72;font-weight:800}.dashboard-readiness .history-group small>span{display:inline;color:inherit;margin:0;line-height:inherit}.history-leader{font-weight:800;text-decoration:underline;text-underline-offset:2px}
 .model-angle{display:inline!important;font-size:10px;font-weight:400;font-style:italic;margin-left:6px;color:var(--muted);white-space:normal}
  .compact-price{font-size:11px;font-weight:700;color:var(--gold);white-space:nowrap;display:block;margin-top:2px}
+.dashboard-table:has(.shared-order-rank) th:first-child{width:7%;text-align:center}.dashboard-table:has(.shared-order-rank) th:nth-child(2){width:28%;text-align:left}.dashboard-table .shared-order-rank{font-weight:800;color:var(--gold);font-variant-numeric:tabular-nums}.combined-model-note{margin-top:12px;font-size:12px;line-height:1.6}.combined-model-note [data-combined-rr-history]{display:block}.fts-horizontal{margin-top:12px;font-size:12px;line-height:1.5}.fts-horizontal p{margin:6px 0;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -257,7 +258,7 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 <script type="module">
 import {rankCA2,rankCA2Validated} from "./ca2-raceday.js";
 import {initHistoricalResults} from "./historical-results-ui.js?v=20261222-validation-v2";
-import {buildPicksSheet,createPicksPreview} from "./print-picks.js?v=20261207-compact";
+import {buildPicksSheet,createPicksPreview} from "./print-picks.js?v=20261223-shared-order";
 import {activeRunner} from './active-field.js';
 import {correctRaceField} from "./race-field-corrections.js?v=20261221-mto2";
 import {prepareRaceDayResearchFreeze} from "./pre-race-raceday-integration.js?v=20261113-status";
@@ -281,7 +282,7 @@ import {readArchive,archivePerformance,distanceBand} from "./historical-archive.
 import {loadSummaryCache,saveSummaryCache} from './historical-summary-cache.js';
 import {migrateLegacyEvidence,readEvidenceRevision,readEvidenceSnapshot,ensureEvidenceRevision} from "./historical-evidence-storage.js";
 import {dashboardModels} from "./historical-results.js?v=20261207-adaptive";
-import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261222-permanent-models";
+import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261223-shared-order";
 import {rankContenders} from "./contender-rankings.js?v=20261115-beyer";
 import {rankBrisnetModels} from "./brisnet-models.js?v=20261113-status";
 import {decodeTodayDistance} from "./finisher-drf-distance.js?v=20261018-5316";
@@ -406,7 +407,7 @@ function renderModelRow(race,ids){
 }
 const picksPreview=createPicksPreview({getSheet:()=>{
  if(activeCard.id===sampleCard.id)throw Error('Load a current PP card before printing.');
- return buildPicksSheet({cards:providerCards,card:activeCard,currentRace:race,notes:state.cards?.[activeCard.id]?.notes||{}});
+ return buildPicksSheet({cards:providerCards,card:activeCard,currentRace:race,currentDashboard:currentDashboard(),drfLoaded:!!providerCards.DRF&&providerCards.DRF.id!==sampleCard.id,supportHistory:printRRSupport,notes:state.cards?.[activeCard.id]?.notes||{}});
 }});
 document.getElementById('printPicks').onclick=()=>{
  const status=document.getElementById('printPicksStatus');
@@ -478,6 +479,15 @@ function cachedArchivePerformance(cards,options){
  const revision=raceArchiveRevision,cache=historyPerformanceCache;
  historySummaryTimer=setTimeout(()=>{if(revision===raceArchiveRevision&&cache===historyPerformanceCache&&!historicalArchiveError){try{saveSummaryCache(localStorage,revision,cache);}catch{}}},250);
  return value;
+}
+function printRRSupport(d){
+ const rr=d.models.find(m=>m.id==='brisResearch');
+ if(historicalArchiveError||!rr||!d.race.date||!d.race.track)return 'No verified matching RR history available.';
+ const to=new Date(Date.parse(d.race.date+'T00:00:00Z')-86400000).toISOString().slice(0,10),period=historicalPeriods.get(d.race.track)||{mode:'all'};
+ const from=['30','15','7'].includes(period.mode)?new Date(Date.parse(to+'T00:00:00Z')-(Number(period.mode)-1)*86400000).toISOString().slice(0,10):'';
+ const distance=d.race.distance_furlongs??decodeTodayDistance(d.race.distance||'').furlongs;
+ const v=cachedArchivePerformance(historicalArchiveCards,{track:d.race.track,model:rr.id,version:rr.model_id,surface:d.race.surface,distance,from,to}).matched.win;
+ return v.races?'RR historical win performance · '+v.hits+'/'+v.races+' ('+v.rate.toFixed(1)+'%) · ROI '+(v.roi>0?'+':'')+v.roi.toFixed(1)+'%'+(v.races<20?' · small sample':''):'No verified matching RR history in selected period.';
 }
 function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCards,periodOverride=null){
  const host=target.querySelector('.dashboard-readiness');if(!host)return;
@@ -566,9 +576,8 @@ function renderDashboard(dashboardOverride=null){
  const target=document.getElementById('raceDayDashboard'),openDetails=[...target.querySelectorAll('details[open]')].map(el=>el.className);
  if(qaHistoricalFixture){target.replaceChildren();const host=document.createElement('div');host.className='dashboard-readiness';target.append(host);for(const m of qaHistoricalFixture.models){const box=document.createElement('div'),heading=document.createElement('b');heading.textContent=m.label;box.append(heading);host.append(box);}renderHistoricalPerformance(target,qaHistoricalFixture);return;}
  const dashboard=dashboardOverride||currentDashboard();const compact=true;let preview=null;
- {const bris=providerRace('BRISNET'),drf=providerRace('DRF');const brisnet=!!bris.race;let ca2=null;if(brisnet&&!dashboard.models.find(m=>m.id==='brisResearch')?.available){ca2={decision:'PASS',reason:dashboard.models.find(m=>m.id==='brisResearch')?.reason||'Matching field unavailable'};}else if(brisnet){try{ca2=rankCA2(bris.race,bris.race.date||providerCards.BRISNET?.date||activeCard.date);}catch(e){ca2={decision:'PASS',reason:'CA-2 input unavailable'};}}let validationCA2=null;if(brisnet&&dashboard.models.find(m=>m.id==="brisResearch")?.available){try{validationCA2=rankCA2Validated(bris.race,bris.race.date||providerCards.BRISNET?.date||activeCard.date);}catch(e){validationCA2={decision:"PASS",reason:"Verified CA-2 input unavailable"};}}preview={compact,brisnet,drf:!!drf.race,ca2,validationCA2,brisRace:bris.race};}
+ {const bris=providerRace('BRISNET'),drf=providerRace('DRF');const brisnet=!!bris.race;let ca2=null;if(brisnet&&!dashboard.models.find(m=>m.id==='brisResearch')?.available){ca2={decision:'PASS',reason:dashboard.models.find(m=>m.id==='brisResearch')?.reason||'Matching field unavailable'};}else if(brisnet){try{ca2=rankCA2(bris.race,bris.race.date||providerCards.BRISNET?.date||activeCard.date);}catch(e){ca2={decision:'PASS',reason:'CA-2 input unavailable'};}}let validationCA2=null;if(brisnet&&dashboard.models.find(m=>m.id==="brisResearch")?.available){try{validationCA2=rankCA2Validated(bris.race,bris.race.date||providerCards.BRISNET?.date||activeCard.date);}catch(e){validationCA2={decision:"PASS",reason:"Verified CA-2 input unavailable"};}}preview={compact,brisnet,drf:!!drf.race,drfLoaded:!!providerCards.DRF&&providerCards.DRF.id!==sampleCard.id,ca2,validationCA2,brisRace:bris.race};}
  target.innerHTML=dashboardHtml(dashboard,dashboardPaperSource,preview);
- const coverage=target.querySelector('[data-combined-coverage]');if(coverage)coverage.onchange=()=>{for(const group of target.querySelectorAll('[data-combined-ticket-group]'))group.hidden=group.dataset.combinedTicketGroup!==coverage.value;};
  renderHistoricalPerformance(target,dashboard);const explanations=document.getElementById('raceDayExplanations');explanations.replaceChildren(...target.querySelectorAll('.race-day-explanation'));
  try{picksPreview.refresh();}catch(e){document.getElementById('printPicksStatus').textContent='PDF refresh failed: '+e.message+'. Print Picks again after checking the loaded card.';}
  for(const el of target.querySelectorAll('details'))el.open=openDetails.includes(el.className);
