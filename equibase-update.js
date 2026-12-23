@@ -30,7 +30,9 @@ export function prepareEquibaseCardUpdate(activeCard,providerCards,currentRace,s
  const anchor=cards[selected],applied=[],activated=[];let unmatched=0;
  for(const [number,original] of Object.entries(anchor.races)){
   const events=snapshot.events.filter(e=>e.race===Number(number)).sort((a,b)=>Date.parse(a.postedAt)-Date.parse(b.postedAt));
-  if(!events.length)continue;
+  // Informational notices (e.g. equipment or gelding status) are not field changes.
+  if(!events.some(e=>e.type!=='notice'||drawnInNotice(e.text)))continue;
+  const previousSurfaces=new Map(Object.entries(cards).map(([key,card])=>[key,card.races?.[number]?.surface]));
   if(Date.parse(original.equibase_snapshot?.publishedAt)>Date.parse(snapshot.publishedAt))throw Error('Equibase response is older than the saved update');
   const surface=events.filter(e=>e.type==='surface').at(-1),distance=events.filter(e=>e.type==='distance').at(-1);
   const latestConditionTime=Math.max(...[surface,distance].filter(Boolean).map(e=>Date.parse(e.postedAt)));
@@ -40,7 +42,7 @@ export function prepareEquibaseCardUpdate(activeCard,providerCards,currentRace,s
    cards=correctRaceConditions(cards,selected,number,{surface:surface?.surface||original.surface,furlongs:distance?.furlongs??original.distance_furlongs??decodeTodayDistance(original.conditions?.primaryDistanceLine||original.header||original.dist).furlongs},new Date(now).toISOString());
    for(const card of Object.values(cards))if(matchingCard(anchor,card)&&card.races[number]){card.races[number].manual_conditions.source='EQUIBASE_RSS';card.races[number].manual_conditions.posted_at=new Date(latestConditionTime).toISOString();}
   }
-  for(const card of Object.values(cards)){
+  for(const [key,card] of Object.entries(cards)){
    if(!matchingCard(anchor,card)||!card.races[number])continue;const r=card.races[number];
    for(const e of events){
     if(e.type==='scratch'){
@@ -70,7 +72,7 @@ export function prepareEquibaseCardUpdate(activeCard,providerCards,currentRace,s
    if(!newerManual&&surface?.surface==='Dirt'&&r.surface==='Dirt'&&r.manual_conditions?.original?.surface==='Turf'&&!r.equibase_cancelled){
     for(const h of r.horses)if(mtoEntry(h)&&activateConditional(h,{...evidence(surface),status:'EQUIBASE_MTO_ELIGIBLE'}))activated.push({race:Number(number),name:h.name,provider:cardProvider(card),status:'EQUIBASE_MTO_ELIGIBLE'});
    }
-   r.going=r.track_conditions?.[r.surface]?.condition??null;
+   r.going=r.track_conditions?.[r.surface]?.condition??(previousSurfaces.get(key)===r.surface?r.going??null:null);
    r.equibase_snapshot={sourceUrl:snapshot.sourceUrl,fetchedAt:snapshot.fetchedAt,publishedAt:snapshot.publishedAt,events:structuredClone(events)};
   }
   applied.push(Number(number));
