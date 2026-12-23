@@ -158,7 +158,7 @@ test('fallback cannot substitute a different horse with the same program',()=>{
  assert.match(html, /Late \+50%<\/th><th[^>]+>DRF V4\.4c<br>Blend<\/th>/);
  assert.equal(d.paper_plans.drfBlend,undefined);
  assert.doesNotMatch(html, /<th scope="col">DRF<br>Contender<\/th>/);
- const row=d.shortlist.find(h=>h.n==='1');row.ranks={brisContender:1,brisResearch:2,drfContender:4,morningLine:5};assert.match(dashboardHtml({...d,shortlist:[row]}),/<td class="model-rr">2<\/td><td>1<\/td><td>4<\/td><td>—<\/td><td>5<\/td>/);
+ const row=d.shortlist.find(h=>h.n==='1');row.ranks={brisContender:1,brisResearch:2,drfContender:4,morningLine:5};assert.match(dashboardHtml({...d,shortlist:[row]}),/<td>2<\/td><td>1<\/td><td>4<\/td><td>—<\/td><td>5<\/td>/);
  });
 
 test('production Brisnet dashboard adapters match each unchanged scoring engine',async()=>{
@@ -178,7 +178,7 @@ test('Prime Power is a source-only display column and preserves all orders and m
  for(const k of ['shortlist','remaining','models','paper_plans'])assert.deepEqual(d[k],baseline[k]);
  assert.deepEqual(i,before);
  const html=dashboardHtml(d);
- assert.match(html,/<th scope="col">Prime Power<\/th><th scope="col" class="model-rr">Brisnet-RR/);
+ assert.match(html,/<th scope="col">Prime Power<\/th><th scope="col">Brisnet-RR/);
  assert.match(html,/<td>110\.0 \(3rd\)<\/td>/);
  assert.match(html,/<td>200\.0 \(1st\)<\/td>/);
  i.sources.BRISNET.race.date='2026-10-22';

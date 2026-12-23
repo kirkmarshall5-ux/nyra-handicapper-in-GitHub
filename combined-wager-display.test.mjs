@@ -27,13 +27,17 @@ test('model support describes roles, not standalone historical leader',()=>{
  assert.deepEqual(s.confirms,['Standalone CA-2','Brisnet Contender']);
  assert.equal(combinedSupport({decision:'PASS'},d),null);
 });
-test('compact Race Day keeps PP60 collapsed and hides original CA-2 wagering panel',()=>{
+test('compact Race Day keeps PP60 visible and hides original CA-2 wagering panel',()=>{
  const race={track:'Belmont Park',date:'2026-12-20',race:1,surface:'Dirt',distance_furlongs:6,horses:field.map(n=>({n,name:'Horse '+n,life_starts:4,ml:'3/1',ratings:{prime_power:100+Number(n)}}))};
  const d=buildRaceDashboard({anchor:race,sources:{BRISNET:{race}},morningLineProvider:'BRISNET'},(id,r)=>({decision:'RATEABLE',model_id:'fixture',rankings:r.horses}));
  const html=dashboardHtml(d,'brisResearch',{compact:true,brisnet:true,drf:false,brisRace:race,ca2:{decision:'RATEABLE',model_id:'CA2-v1.0',order:field}});
  assert.match(html,/aria-label="Combined wagering strategy"/);
  assert.match(html,/aria-label="Combined model support"/);
- assert.match(html,/<details class="dashboard-paper secondary-wager"><summary>PP60-D15/);
+ assert.match(html,/<section class="note" aria-label="PP60-D15 wagering strategy"/);
+ assert.doesNotMatch(html,/secondary-wager/);
+ assert.match(html,/<div><b>CA-2<\/b>[\s\S]*?<div class="model-combined-summary"><b>Combined \(Validation Needed\)/);
+ assert.match(html,/<th scope="col">CA-2<\/th><th scope="col" class="model-combined">Combined<br>Validation Needed<\/th><th scope="col">Brisnet-RR<\/th>/);
+ assert.doesNotMatch(html,/model-rr/);
  assert.doesNotMatch(html,/aria-label="CA-2 Key 3 wagering strategy"/);
  assert.doesNotMatch(html,/data-combined-coverage/); // PASS: no ticket selector
  assert.doesNotMatch(dashboardHtml(d,'brisResearch',{compact:true,brisnet:false,drf:true}),/aria-label="Combined wagering strategy"/);
