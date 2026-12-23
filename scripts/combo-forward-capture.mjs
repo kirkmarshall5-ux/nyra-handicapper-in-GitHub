@@ -1,0 +1,27 @@
+// Research-only CLI. It accepts one original pre-race PP and a manually confirmed
+// roster, never a result chart. A local digest is NOT an independent timestamp.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {createHash} from 'node:crypto';
+import {restoredPage} from '../release-card-parser.js';
+import {premiumPrintedIntegers} from '../brisnet-positioned-operators-candidate.mjs';
+import {parsePPCard} from '../pp-format-router.js';
+import {captureForward} from '../combo-forward-validation.mjs';
+const [ppFile,confirmationFile,out,...extra]=process.argv.slice(2);
+if(!ppFile||!confirmationFile||!out||extra.length)throw Error('Usage: node scripts/combo-forward-capture.mjs original-pp.pdf confirmation.json new-seal.json');
+const pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');
+if(pdfjs.version!=='4.10.38')throw Error('Pinned PDF.js 4.10.38 required');
+const confirmation=JSON.parse(await fs.readFile(confirmationFile,'utf8'));
+const bytes=await fs.readFile(ppFile),pdf=await pdfjs.getDocument({data:new Uint8Array(bytes)}).promise,pages=[];
+try{
+ for(let i=1;i<=pdf.numPages;i++){
+  const pg=await pdf.getPage(i),c=await pg.getTextContent({disableNormalization:true}),ops=await pg.getOperatorList();
+  const fonts=Object.fromEntries(Object.keys(c.styles).map(k=>[k,pg.commonObjs.get(k)?.name||'']));
+  pages.push({...restoredPage(c.items,i,fonts),items:c.items,printedIntegers:premiumPrintedIntegers(c.items,ops,pdfjs.OPS)});
+ }
+}finally{await pdf.destroy();}
+const card={...parsePPCard(pages,{sourceName:path.basename(ppFile)}),source_sha256:createHash('sha256').update(bytes).digest('hex')};
+// Capture time is taken after parsing, and never accepted from command-line inputs.
+const seal=captureForward({card,number:confirmation.race,confirmation,pdfjsVersion:pdfjs.version});
+await fs.writeFile(out,JSON.stringify(seal,null,2),{flag:'wx'});
+console.log(JSON.stringify({output:out,digestSha256:seal.digestSha256,notice:'Local candidate only. Independently register exact digest before scheduled post and retain the original receipt. No claims of prospective validation yet.'},null,2));
