@@ -22,33 +22,28 @@ and three $2 rank-1-over-ranks-2/3/4 hypothetical exactas constant.
   allows an existing ledger for duplicate detection. Never create a second
   candidate for the same race; registry-level duplicate detection is a remaining
   integration gate.
-- Retain the original PP, confirmation, and seal privately. Register **only the
-  exact digest** in a dedicated GitHub issue before scheduled post. Do not
-  publish the PP, horse rankings, user identities or private data. The live
-  recorder is not wired to this draft yet.
+- Retain the original PP, confirmation, and sealed local record privately before
+  the race. No GitHub issue, external timestamp service or receipt is required.
+  The local SHA-256 checks content consistency; it does not prove capture time.
+  The live recorder is not wired to this draft yet.
 
 ## Settlement after official results
-The evaluator checks the seal, all three locked model versions, complete ranks,
-field and race conditions, ordinary positive payouts, chart source and chart
-off-time, and receipt creation/update times preceding both scheduled and actual
-post. Later scratches, changed surface/distance, conflicting or nonstandard
-charts and missing off-time prevent settlement. Preserve original capture and
-reason. PASS never inherits another model rank. A field below four cannot
-support the comparison ticket.
+The evaluator checks the local seal, all three locked model versions, complete
+ranks, field and race conditions, ordinary positive payouts and official chart
+identity. If verified actual chart off-time is available, reject a capture at or
+after that time; otherwise explicitly label the result local-time-only. Later
+scratches, changed surface/distance, conflicting or nonstandard charts prevent
+settlement. Preserve the original capture and reason. PASS never inherits
+another model rank. A field below four cannot support the comparison ticket.
 
-**Trust boundary:** receipt object must come from the designated authenticated
-GitHub API and official results must come from a trusted original chart parser.
-Passing these pure-function checks is necessary but not sufficient to establish
-an independent pre-race timestamp. These functions intentionally return
-candidate/conditional labels and do not automatically record certified data.
-A future integration must fetch and verify the receipt independently, deduplicate
-registered races, keep USD/CAD distinct, and preserve append-only evidence. No
-retroactive upgrade of retrospective captures. Never count synthetic tests or
-the historical real-PDF parity test in the forward ledger.
+**Trust boundary:** Only treat pre-race saved selections as local forward
+research, not independently timestamped predictions. Keep the local and
+retrospective cohorts separate. A future integration must deduplicate registered
+races, keep USD/CAD distinct, and preserve append-only evidence. Never count
+synthetic tests or the historical real-PDF parity test in the forward ledger.
 
 ## Tests
 Run `node --test combo-forward-validation.test.mjs`. The checked source model
 identities are Combined v2 shadow, CA-2 v1.0, Brisnet RR current locked version.
 All data in committed tests are synthetic. Separate local real-PDF parity tests
-are retrospective only. Requires future dated PP and actual independently issued
-receipt plus chart to certify the first genuine forward observation.
+are retrospective only. Requires a future dated PP saved locally before the race and a matching official chart to begin the local forward cohort.
