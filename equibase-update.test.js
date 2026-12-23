@@ -104,7 +104,7 @@ test('live TP and PRX informational notices never admit conditional runners or c
   for(const card of Object.values(c)){
    card.track=track;card.date=snapshot.date;card.races={};
    for(const e of snapshot.events){
-    const [,program,name]=e.text.match(/^# (\\d+) (.+?) First Start Since Reported as Gelding$/);
+    const match=e.text.match(/^# ([0-9]+) (.+?) First Start Since Reported as Gelding$/);assert.ok(match,e.text);const [,program,name]=match;
     card.races[e.race]={track,date:snapshot.date,race:e.race,surface:'Synth',distance_furlongs:6,going:'Fast',horses:[{...horse(program,name),entry_status:snapshot.track==='TP'?'AE':'MTO',included_in_frozen_field:false},horse(1,'Existing runner','SCR')]};
    }
   }
