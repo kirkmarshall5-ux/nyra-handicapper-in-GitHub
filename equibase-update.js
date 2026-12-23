@@ -3,7 +3,7 @@ import {cardProvider,matchingCard} from './dual-pp-cards.js';
 import {matchUpdateRunner,runnerName} from './runner-identity.js';
 import {decodeTodayDistance} from './finisher-drf-distance.js';
 import {correctRaceConditions} from './manual-race-conditions.js?v=20261221-mto2';
-import {mtoEntry,conditionalEntry,activateConditional,drawnInNotice} from './conditional-entry-update.js';
+import {mtoEntry,activateConditional} from './conditional-entry-update.js';
 export const EQUiBASE_SERVICE='/api/race-feed';
 export const equibaseSource=r=>equibaseTrack(r?.track);
 export const equibaseSupported=r=>Boolean(equibaseSource(r));
@@ -30,8 +30,9 @@ export function prepareEquibaseCardUpdate(activeCard,providerCards,currentRace,s
  const anchor=cards[selected],applied=[],activated=[];let unmatched=0;
  for(const [number,original] of Object.entries(anchor.races)){
   const events=snapshot.events.filter(e=>e.race===Number(number)).sort((a,b)=>Date.parse(a.postedAt)-Date.parse(b.postedAt));
-  // Informational notices (e.g. equipment or gelding status) are not field changes.
-  if(!events.some(e=>e.type!=='notice'||drawnInNotice(e.text)))continue;
+  // Draw-in notices are informational until their live format is certified.
+  // AE admissions and synthetic MTO admissions require manual starter confirmation.
+  if(!events.some(e=>e.type!=='notice'))continue;
   const previousSurfaces=new Map(Object.entries(cards).map(([key,card])=>[key,card.races?.[number]?.surface]));
   if(Date.parse(original.equibase_snapshot?.publishedAt)>Date.parse(snapshot.publishedAt))throw Error('Equibase response is older than the saved update');
   const surface=events.filter(e=>e.type==='surface').at(-1),distance=events.filter(e=>e.type==='distance').at(-1);
@@ -56,17 +57,8 @@ export function prepareEquibaseCardUpdate(activeCard,providerCards,currentRace,s
     if(e.type==='going'){r.track_conditions??={};r.track_conditions[e.surface]={condition:e.going,postedAt:e.postedAt};if(e.surface===r.surface)r.going=e.going;}
     if(e.type==='cancelled'){r.equibase_cancelled=true;r.conditions={...r.conditions,unsupported:true};}
    }
-   // Apply scratches first, regardless of RSS ordering. A confirmed
-   // scratch is never undone by a course change or a drawn-in notice.
+   // Apply scratches first; verified turf-to-dirt transfer can only make MTOs provisionally eligible.
    const evidence=e=>({sourceUrl:snapshot.sourceUrl,observedAt:snapshot.fetchedAt,postedAt:e.postedAt});
-   for(const e of events){
-    if(e.type!=='notice'||r.equibase_cancelled)continue;
-    const identity=drawnInNotice(e.text);if(!identity)continue;
-    const present=r.horses.some(h=>runnerName(h.name)===runnerName(identity.name)||String(h.n)===identity.program);
-    if(!present){unmatched++;continue;}
-    const h=matchUpdateRunner(r.horses,identity);
-    if(conditionalEntry(h)&&(!mtoEntry(h)||(['Dirt','Synth'].includes(r.surface)&&(!surface||Date.parse(e.postedAt)>=Date.parse(surface.postedAt))))&&activateConditional(h,{...evidence(e),status:'EQUIBASE_DRAWN_IN'}))activated.push({race:Number(number),name:h.name,provider:cardProvider(card),status:'EQUIBASE_DRAWN_IN'});
-   }
    // Only a feed-confirmed transfer to dirt (not wet dirt alone or a
    // synthetic transfer) makes a main-track-only entry eligible.
    if(!newerManual&&surface?.surface==='Dirt'&&r.surface==='Dirt'&&r.manual_conditions?.original?.surface==='Turf'&&!r.equibase_cancelled){
