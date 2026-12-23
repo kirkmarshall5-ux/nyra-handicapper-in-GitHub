@@ -20,7 +20,6 @@ const norm=s=>['Synthetic','Synth','Tapeta'].includes(s)?'Synth':s;
 const hashOk=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 const explicitTime=s=>typeof s==='string'&&/T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(s)&&Number.isFinite(Date.parse(s));
 const key=r=>JSON.stringify([r.date,r.track.toLowerCase().trim(),Number(r.number)]);
-const registry=/^https:\/\/github\.com\/kirkmarshall5-ux\/nyra-handicapper-in-GitHub\/issues\/[1-9]\d*$/;
 function projectModel(model,id,field,race,fts){
  if(!model||model.model_id!==VERSIONS[id])fail('Unexpected locked model version: '+id);
  const eligibility=paperEligibility(model,field,race);
@@ -75,22 +74,15 @@ export function validateSeal(seal){
  }
  return r;
 }
-// Receipt must be retrieved directly from the GitHub API by the caller, not user-supplied JSON.
-// The checker establishes consistency, not authenticity of an arbitrary object.
-export function evaluateReceipt(seal,issue,{now=Date.now()}={}){
+// Local capture is deliberately not independently timestamped. Do not upgrade it
+// to a certified prospective record. An available official off-time is an
+// additional consistency check, not a requirement to obtain a timestamp receipt.
+export function evaluateForwardCandidate(seal,official,{now=Date.now()}={}){
  const r=validateSeal(seal);
- if(!registry.test(issue?.html_url||'')||issue.pull_request||!String(issue.body||'').split(/\s+/).includes(seal.digestSha256))fail('Exact digest in designated GitHub issue required');
- const created=Date.parse(issue.created_at),updated=Date.parse(issue.updated_at);
- const stop=Date.parse(r.confirmation.scheduledPost);
- if(![created,updated,now].every(Number.isFinite)||created<Date.parse(r.capturedAt)||updated<created||updated>now||created>=stop||updated>=stop)fail('Receipt not consistently before scheduled post');
- return {status:'RECEIPT_CONSISTENT_IF_API_VERIFIED',createdAt:issue.created_at,updatedAt:issue.updated_at,url:issue.html_url};
-}
-export function evaluateForwardCandidate(seal,issue,official,{now=Date.now()}={}){
- const r=validateSeal(seal),receipt=evaluateReceipt(seal,issue,{now});
+ if(!Number.isFinite(now)||now<Date.parse(r.confirmation.scheduledPost))fail('Scheduled race has not passed');
  if(official?.cancelled||official?.refund||official?.coupled||official?.chartIssue||official?.nonstandard)fail('Nonstandard or disputed official race');
  const off=official?.actualPostTime;
- // Chart time often has only minute precision: require receipt strictly before the reported minute.
- if(!off?.verified||off.sourceRef!==official.sourceRef||!explicitTime(off.utc)||Date.parse(off.utc)>now||Date.parse(receipt.updatedAt)>=Date.parse(off.utc))fail('Verified actual chart off-time required after receipt');
+ if(off?.verified&&(off.sourceRef!==official.sourceRef||!explicitTime(off.utc)||Date.parse(off.utc)>now||Date.parse(r.capturedAt)>=Date.parse(off.utc)))fail('Local capture is inconsistent with official chart off-time');
  if(norm(official.surface)!==r.race.surface||distanceIdentity(official.distance)!==distanceIdentity(r.race.distance))fail('Late surface/distance change; retain original prediction, no settlement');
  const finish=verifyOfficial(r,{...official,surface:r.race.surface,distance:r.race.distance},{win:true,exacta:true});
  const results=r.models.map(m=>{
@@ -99,5 +91,5 @@ export function evaluateForwardCandidate(seal,issue,official,{now=Date.now()}={}
   const returnedCents=(win?Math.round(official.win2*100):0)+(exacta?Math.round(official.exactaPay*200/official.exactaBase):0);
   return {model:m.id,decision:'SETTLED',stakeCents:800,returnedCents,win,exacta};
  });
- return {status:'CANDIDATE_ONLY_REQUIRE_TRUSTED_API_AND_CHART',raceKey:key(r.race),receipt,common:results.every(m=>m.decision==='SETTLED'),results};
+ return {status:'LOCAL_FORWARD_RESEARCH_NOT_INDEPENDENTLY_TIMESTAMPED',raceKey:key(r.race),timing:off?.verified?'CONSISTENT_WITH_CHART_OFF_TIME':'LOCAL_TIME_ONLY',common:results.every(m=>m.decision==='SETTLED'),results};
 }
