@@ -282,7 +282,9 @@ test('compact display orders Combo, then CA-2, then RR; only the active ordering
  const rr=dashboardHtml(d,'brisResearch',{...view,ca2:{decision:'PASS',order:[]},validationCA2:{decision:'PASS',order:[]}});
  assert.deepEqual(extract(rr).map(x=>x[1]),['1','2','3','4','5','6']);
  assert.match(rr,/data-model-id="brisResearch" class="ranking-source"/);
- assert.match(dashboardHtml(d,'brisResearch',{...view,drfLoaded:true}),/DRF V4\.4c/);
+ assert.doesNotMatch(dashboardHtml(d,'brisResearch',{...view,drf:false,drfLoaded:true}),/DRF V4\.4c/);
+ assert.doesNotMatch(dashboardHtml(d,'brisResearch',{...view,drf:true,drfLoaded:false}),/DRF V4\.4c/);
+ assert.match(dashboardHtml(d,'brisResearch',{...view,drf:true,drfLoaded:true}),/DRF V4\.4c/);
  const empty=dashboardHtml({...d,models:d.models.map(m=>({...m,rankings:[],available:false}))},'brisResearch',{...view,ca2:null,validationCA2:null});
  assert.equal((empty.match(/ranking-source(?=")/g)||[]).length,0);assert.ok(extract(empty).every(x=>x[0]==='—'));
 });

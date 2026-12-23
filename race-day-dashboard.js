@@ -285,7 +285,7 @@ export function dashboardHtml(d,selected='brisResearch',preview=null){
  const adaptiveModel=d.models.find(m=>m.id==='brisAdaptive');
  const adaptive=adaptiveModel?.adaptive;
  const notice=adaptiveNotice(d.models.find(m=>m.id==='brisResearch'),adaptiveModel);
- const liveGridIds=compact?['brisResearch','brisContender',...((preview.drfLoaded??preview.drf)?['drfV44c']:[])]:preview!==null?[...(preview.brisnet?currentGridIds.filter(id=>id.startsWith('bris')):[]),...(preview.drf?['drfV44c']:[])]:d.models.some(m=>m.id==='drfV44c')?[...currentGridIds.filter(id=>id!=='drfContender'),'drfV44c']:currentGridIds;
+ const liveGridIds=compact?['brisResearch','brisContender',...(((preview.drfLoaded??preview.drf)&&preview.drf)?['drfV44c']:[])]:preview!==null?[...(preview.brisnet?currentGridIds.filter(id=>id.startsWith('bris')):[]),...(preview.drf?['drfV44c']:[])]:d.models.some(m=>m.id==='drfV44c')?[...currentGridIds.filter(id=>id!=='drfContender'),'drfV44c']:currentGridIds;
  const visibleModelIds=preview!==null?liveGridIds:d.models.some(m=>m.id==='drfV44c')?liveGridIds:d.drf_blend?[...currentGridIds,'drfBlend']:currentGridIds;
  const showBris=preview!==null?preview.brisnet:d.models.some(m=>m.id==='brisResearch'&&m.available);
  const shownIds=compact?liveGridIds:visibleModelIds.filter(id=>!id.startsWith('bris')||showBris).filter(id=>id!=='drfV44c'&&id!=='drfContender'||d.models.some(m=>m.id===id&&m.available));

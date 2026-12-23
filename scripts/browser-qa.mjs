@@ -182,7 +182,7 @@ for(const profile of profiles){
     assert.match(await target.textContent(),/First-time starter/);
     assert.match(await target.textContent(),/probability conversion has not been validated/);
    }
-   const ftsHeaders=await page.locator('#raceDayDashboard .dashboard-table').first().locator('thead th').allTextContents();assert.ok(!ftsHeaders.some(s=>/FTS/.test(s)));assert.match(await page.locator('#raceDayDashboard .fts-horizontal').innerText(),/QA Brisnet Runner 3/);assert.ok(ftsHeaders.some(s=>/Prime Power/.test(s)));assert.ok(!ftsHeaders.some(s=>/Models/.test(s)));
+   const ftsHeaders=await page.locator('#raceDayDashboard .dashboard-table').first().locator('thead th').allTextContents();assert.ok(!ftsHeaders.some(s=>/FTS/.test(s)));assert.match(await page.locator('#raceDayDashboard .fts-horizontal').innerText(),/QA Brisnet Runner 3/);assert.ok(ftsHeaders.some(s=>/Prime Power/.test(s)));assert.ok(!ftsHeaders.some(s=>/Models/.test(s)));assert.ok(!ftsHeaders.some(s=>/DRF V4\.4c/.test(s)));assert.equal(await page.locator('#raceDayDashboard [data-model-id="drfV44c"]').count(),0);
    assert.match(await page.locator('#brisResearchCandidates').textContent(),/ranked 2\/3 starters/i);
    assert.match(await page.locator('#brisResearchCandidates').textContent(),/PASS/);
    assert.equal(await page.locator('#brisResearchCandidates tbody tr').count(),2);assert.equal(await page.locator('#horseTable .compact-horse[data-program="3"] button[data-field-action="scratch"]').count(),1);
