@@ -1175,6 +1175,7 @@ async function updateEquibase(){
   const snapshot=await fetchEquibaseUpdate(race);
   if(!unchanged())throw Error('Card or race changed during request; update again');
   const plan=prepareEquibaseCardUpdate(activeCard,providerCards,race,snapshot);
+  if(!plan.applied.length){status.textContent='Equibase checked '+new Date(snapshot.fetchedAt).toLocaleTimeString()+'. No verified field or race-condition changes for the loaded card. Saved odds, scratches, conditions and verification retained.';return;}
   await writeProviderCardsSession(plan.cards,state,plan.selected);
   if(!unchanged()){status.textContent='Changes saved for original card; current selection retained. Refresh before using it.';return;}
   providerCards=plan.cards;activeCard=structuredClone(plan.cards[plan.selected]);race=structuredClone(plan.race);

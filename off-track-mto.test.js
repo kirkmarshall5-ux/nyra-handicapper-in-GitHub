@@ -30,9 +30,14 @@ test('wet dirt alone, synthetic transfer, or newer manual surface correction nev
  }
  const c=cards();c.DRF.races[1].manual_conditions={source:'USER_MANUAL_OVERRIDE',observed_at:observedAt};assert.equal(activeRunner(apply(c,base).race.horses[1]),false);
 });
-test('explicit AE draw-in supported; scratch wins; returning to turf deactivates MTO; later scratch does not restore',()=>{
+test('AE draw-in requires manual confirmation across both sources; scratch wins and turf reversal deactivates MTO',()=>{
  const p=apply(cards(),[...base,event('notice',{text:'# 4 AE Runner Drawn In'},5)]);
- assert.equal(activeRunner(p.race.horses[3]),true);assert.equal(activeRunner(p.race.horses[4]),false);
+ assert.equal(activeRunner(p.race.horses[3]),false);assert.equal(activeRunner(p.race.horses[4]),false);
+ const confirmationTime=new Date(now-53000).toISOString();
+ const confirmed=correctRaceField(p.cards,'DRF',1,'4','running',confirmationTime);
+ for(const card of Object.values(confirmed)){const r=card.races[1];for(const gate of [activeRunner,brisnetActive,eligible,paceEligible])assert.equal(gate(r.horses[3]),true);assert.equal(r.horses[3].field_status_evidence.status,'USER_CONFIRMED');assert.equal(activeRunner(r.horses[4]),false);}
+ const later=apply(confirmed,[...base,event('notice',{text:'# 4 AE Runner Drawn In'},5),event('scratch',{program:'4',name:'AE Runner'},15)]);
+ assert.equal(activeRunner(later.race.horses[3]),false);
  const scratched=apply(p.cards,[...base,event('scratch',{program:'2',name:'Dirt Only'},15)]);
  assert.equal(activeRunner(scratched.race.horses[1]),false);
  const turf=apply(p.cards,[...base,event('surface',{surface:'Turf'},20)]);
@@ -73,12 +78,13 @@ test('CA-2 and RR rerank using the transferred race and newly eligible MTO with 
 
 import {correctRaceField} from './race-field-corrections.js';
 import {correctRaceConditions} from './manual-race-conditions.js';
-test('confirmed synthetic admission persists on repeat feed and is revoked on surface reversal; scratches still win',()=>{
+test('synthetic admission requires manual confirmation, persists on repeat feed, and is revoked on surface reversal',()=>{
  const transfer=event('surface',{surface:'Synth'});
  const notice=event('notice',{text:'# 2 Dirt Only Drawn In'},5);
- const p=apply(cards(),[transfer,notice]);
- assert.equal(activeRunner(p.race.horses[1]),true);
- assert.equal(p.race.horses[1].field_status_evidence.status,'EQUIBASE_DRAWN_IN');
+ const pending=apply(cards(),[transfer,notice]);assert.equal(activeRunner(pending.race.horses[1]),false);
+ const confirmed=correctRaceField(pending.cards,'DRF',1,'2','running',new Date(now-53000).toISOString());
+ const p=apply(confirmed,[transfer,notice]);assert.equal(activeRunner(p.race.horses[1]),true);
+ assert.equal(p.race.horses[1].field_status_evidence.status,'USER_CONFIRMED');
  assert.deepEqual(apply(p.cards,[transfer,notice]).race,p.race);
  const reversal=apply(p.cards,[transfer,notice,event('surface',{surface:'Turf'},20)]);
  assert.equal(activeRunner(reversal.race.horses[1]),false);
@@ -101,4 +107,9 @@ test('manual official starter confirmation is permitted on Tapeta, cleared when 
  const provisional=apply(cards(),base);
  const finalized=correctRaceField(provisional.cards,'DRF',1,'2','running',observedAt);
  assert.doesNotMatch(conditionalFieldSummary(finalized.DRF.races[1]),/MTO eligible/);
+});
+
+test('draw-in notices alone are non-actionable and preserve verified cards',()=>{
+ const c=cards(),before=structuredClone(c);const p=apply(c,[event('notice',{text:'# 4 AE Runner Drawn In'},5)]);
+ assert.deepEqual(p.cards,before);assert.deepEqual(p.applied,[]);assert.deepEqual(p.activated,[]);
 });

@@ -8,8 +8,8 @@ export async function feedResponse(query,{fetcher=globalThis.fetch,clock=()=>Dat
  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(date))||Array.isArray(date))return out({error:'Invalid race date'},400);
  const odds=feed==='odds',eq=feed==='equibase',provider=eq?equibaseTrackByCode(track):null;
  if(!(odds||eq)||!(odds?['belmont','aqueduct','saratoga'].includes(track):Boolean(provider))||(odds&&!/^(?:[1-9]|1[0-9]|20)$/.test(String(race)))||Array.isArray(race))return out({error:'Invalid feed or race identity'},400);
+ if(eq&&date!==easternDate(clock()))return out({error:'Equibase live updates require today’s race card. Historical or future card changes are not verified.'},400);
  if(eq&&track!=='BEL'){
-  if(date!==easternDate(clock()))return out({error:'Equibase updates require today’s race card'},400);
   try{
    const response=await fetcher(provider.rssUrl,{headers:{accept:'application/rss+xml, application/xml, text/xml'},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(18000)});
    if(!response.ok)return out({error:'Equibase '+provider.label+' feed unavailable (HTTP '+response.status+')'},502);
