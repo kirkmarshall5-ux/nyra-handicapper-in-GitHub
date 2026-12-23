@@ -51,3 +51,77 @@ test('real BEL Nov 12 R7 full roster agrees with NYRA final Tapeta course, dista
  }
  assert.equal(out.activated.length,0);
 });
+
+// Actual deployed API snapshots retrieved 2026-12-23. Only the notices are evidence;
+// deliberately synthetic PP entry statuses stress-test false automatic admissions.
+const informationalSnapshots=[
+  {
+    "schemaVersion": 1,
+    "track": "TP",
+    "date": "2026-12-23",
+    "sourceUrl": "https://www.equibase.com/static/latechanges/rss/TP-USA.rss",
+    "publishedAt": "2026-12-23T10:09:40.000Z",
+    "events": [
+      {
+        "race": 5,
+        "postedAt": "2026-12-23T10:09:40.000Z",
+        "text": "# 7 Zee R One First Start Since Reported as Gelding",
+        "type": "notice"
+      },
+      {
+        "race": 6,
+        "postedAt": "2026-12-23T10:09:40.000Z",
+        "text": "# 7 Brodeur First Start Since Reported as Gelding",
+        "type": "notice"
+      }
+    ],
+    "notices": [],
+    "fetchedAt": "2026-12-23T13:06:16.318Z",
+    "upstreamAgeSeconds": null
+  },
+  {
+    "schemaVersion": 1,
+    "track": "PRX",
+    "date": "2026-12-23",
+    "sourceUrl": "https://www.equibase.com/static/latechanges/rss/PRX-USA.rss",
+    "publishedAt": "2026-12-23T10:07:35.000Z",
+    "events": [
+      {
+        "race": 2,
+        "postedAt": "2026-12-23T10:07:35.000Z",
+        "text": "# 3 Bull Market Run First Start Since Reported as Gelding",
+        "type": "notice"
+      }
+    ],
+    "notices": [],
+    "fetchedAt": "2026-12-23T13:06:14.907Z",
+    "upstreamAgeSeconds": null
+  }
+];
+test('live TP and PRX informational notices never admit conditional runners or clear saved going',()=>{
+ for(const snapshot of informationalSnapshots){
+  const track=equibaseTrackByCode(snapshot.track).label,clock=Date.parse(snapshot.fetchedAt),c=cards();
+  for(const card of Object.values(c)){
+   card.track=track;card.date=snapshot.date;card.races={};
+   for(const e of snapshot.events){
+    const [,program,name]=e.text.match(/^# (\\d+) (.+?) First Start Since Reported as Gelding$/);
+    card.races[e.race]={track,date:snapshot.date,race:e.race,surface:'Synth',distance_furlongs:6,going:'Fast',horses:[{...horse(program,name),entry_status:snapshot.track==='TP'?'AE':'MTO',included_in_frozen_field:false},horse(1,'Existing runner','SCR')]};
+   }
+  }
+  const race=c.DRF.races[snapshot.events[0].race],before=structuredClone(c),out=prepareEquibaseCardUpdate(c.DRF,c,race,snapshot,clock);
+  assert.deepEqual(out.cards,before);assert.deepEqual(out.applied,[]);assert.deepEqual(out.activated,[]);
+ }
+});
+test('real scratch-only replay preserves saved going and does not reinstate scratched horses',()=>{
+ const c=cards(),snapshot=feed();snapshot.events=snapshot.events.filter(e=>e.race===7&&e.type==='scratch');
+ for(const card of Object.values(c))card.races[7].going='Firm';
+ const p=prepareEquibaseCardUpdate(c.DRF,c,c.DRF.races[7],snapshot,now);
+ for(const card of Object.values(p.cards)){assert.equal(card.races[7].going,'Firm');assert.equal(card.races[7].horses[1].odds,'SCR');assert.equal(card.races[7].horses[3].odds,'SCR');}
+ assert.deepEqual(p.applied,[7]);assert.deepEqual(p.activated,[]);
+});
+test('course transfer without a new going never carries the previous surface condition forward',()=>{
+ const c=cards(),snapshot=feed();snapshot.events=snapshot.events.filter(e=>e.race===7&&e.type==='surface');
+ for(const card of Object.values(c))card.races[7].going='Firm';
+ const p=prepareEquibaseCardUpdate(c.DRF,c,c.DRF.races[7],snapshot,now);
+ assert.equal(p.race.surface,'Synth');assert.equal(p.race.going,null);
+});
