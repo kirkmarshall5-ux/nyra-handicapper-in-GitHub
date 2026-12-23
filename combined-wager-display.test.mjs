@@ -42,3 +42,16 @@ test('compact Race Day keeps PP60 visible and hides original CA-2 wagering panel
  assert.doesNotMatch(html,/data-combined-coverage/); // PASS: no ticket selector
  assert.doesNotMatch(dashboardHtml(d,'brisResearch',{compact:true,brisnet:false,drf:true}),/aria-label="Combined wagering strategy"/);
 });
+test('compact dashboard permanently displays seven retained model boxes and columns for either PP source',()=>{
+ const race={track:'Belmont Park',date:'2026-12-20',race:1,surface:'Dirt',distance_furlongs:6,horses:field.map(n=>({n,name:'Horse '+n,life_starts:4,ml:'3/1',ratings:{prime_power:100+Number(n)}}))};
+ for(const provider of ['DRF','BRISNET']){
+  const d=buildRaceDashboard({anchor:race,sources:{[provider]:{race}},morningLineProvider:provider},(id,r)=>({decision:'RATEABLE',model_id:'fixture',rankings:r.horses}));
+  const html=dashboardHtml(d,'brisResearch',{compact:true,brisnet:provider==='BRISNET',drf:provider==='DRF',brisRace:provider==='BRISNET'?race:null});
+  for(const name of ['CA-2','Combined (Validation Needed)','Brisnet-RR','Brisnet Contender','Prime Power','DRF V4.4c','Morning Line'])assert.ok(html.includes(name),provider+': '+name);
+  const header=html.match(/<thead>(.*?)<\/thead>/s)[1];assert.equal((header.match(/<th /g)||[]).length,8);
+  assert.match(header,/CA-2<\/th><th scope="col" class="model-combined">Combined/);
+  if(provider==='DRF'){assert.match(html,/Matching Brisnet PP required/);assert.match(html,/<td>—<\/td><td>—<\/td><td class="model-combined">—<\/td>/);}
+  else assert.match(html,/Matching DRF PP required/);
+  assert.match(html,/aria-label="PP60-D15 wagering strategy"/);
+ }
+});

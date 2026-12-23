@@ -7,7 +7,7 @@ import {reconcileChartStarters} from './historical-chart-reconcile.js';
 import {parseEquibaseResults,matchEquibaseResults} from './equibase-results-parser.js';
 import {HISTORICAL_SCHEMA,STRATEGIES,historicalSnapshot,importHistoricalSnapshot,immutableHistoricalSnapshot,evaluateHistoricalCard} from './historical-results.js?v=20261207-adaptive';
 import {buildRaceDashboard} from './race-day-dashboard.js?v=20261207-adaptive';
-import {parsePPCard} from './pp-format-router.js?v=20261115-beyer';
+import {parsePPCard} from './pp-format-router.js?v=20261222-no-contest';
 import {restoredPage} from './release-card-parser.js?v=20261115-beyer';
 import {cardProvider,matchingCard,pairedRace} from './dual-pp-cards.js';
 import {correctRaceConditions} from './manual-race-conditions.js';

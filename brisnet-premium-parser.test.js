@@ -78,3 +78,21 @@ test('operator-backed source cells feed CA-2 without unused margins and preserve
  const unresolved=structuredClone(l);unresolved.source.ca2_calls={status:'OPERATOR_CALLS_UNRESOLVED'};assert.equal(parse(unresolved),null);
  const old=parsePPCard(f.map(({printedIntegers,...page})=>page));assert.equal(ca2InputVersion(old.races[1]),CA2_LOCKED_ID);assert.equal(parseLegacyLocked(old.races[1].horses[0].ratings.lines[0]),null);
 });
+test('printed No-contest rows are retained separately, not official starts or pace evidence',()=>{
+ const f=fixture();f[0].items.find(x=>x.str.startsWith('Life:')).str='Life: 0 0 - 0 - 0';
+ f[0].items.push(i('No-contest 7',510,590));
+ const card=parsePPCard(f),h=card.races[1].horses[0];
+ assert.equal(h.life_starts,0);assert.equal(h.ratings.run_style,'NA');assert.deepEqual(h.ratings.lines,[]);
+ assert.equal(h.source_context.non_start_lines.length,1);
+ assert.equal(h.source_context.non_start_lines[0].date,'2026-09-09');
+ assert.match(h.source_context.non_start_lines[0].source.text,/No-contest 7$/);
+ assert.match(card.validation_issues[0],/no-contest event/);
+ f[0].items.find(x=>x.str.startsWith('Life:')).str='Life: 3 1 - 0 - 0';
+ const experienced=parsePPCard(f).races[1].horses[0];
+ assert.equal(experienced.life_starts,3);assert.deepEqual(experienced.ratings.lines,[]);
+ assert.equal(experienced.source_context.non_start_lines.length,1);
+});
+test('ordinary running lines with zero official starts still fail closed with runner details',()=>{
+ const f=fixture();f[0].items.find(x=>x.str.startsWith('Life:')).str='Life: 0 0 - 0 - 0';
+ assert.throws(()=>parsePPCard(f),/FTS\/running-line contradiction: race 1, page 1, #1 Example Runner/);
+});

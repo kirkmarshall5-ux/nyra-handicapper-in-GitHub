@@ -281,7 +281,7 @@ import {readArchive,archivePerformance,distanceBand} from "./historical-archive.
 import {loadSummaryCache,saveSummaryCache} from './historical-summary-cache.js';
 import {migrateLegacyEvidence,readEvidenceRevision,readEvidenceSnapshot,ensureEvidenceRevision} from "./historical-evidence-storage.js";
 import {dashboardModels} from "./historical-results.js?v=20261207-adaptive";
-import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261222-combined-pp60-win-only";
+import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261222-permanent-models";
 import {rankContenders} from "./contender-rankings.js?v=20261115-beyer";
 import {rankBrisnetModels} from "./brisnet-models.js?v=20261113-status";
 import {decodeTodayDistance} from "./finisher-drf-distance.js?v=20261018-5316";
@@ -303,7 +303,7 @@ import {premiumPrintedIntegers} from "./brisnet-positioned-operators-candidate.m
 import {PARSER_ID,restoredPage, parseRestoredCard} from "./release-card-parser.js?v=20261115-beyer";
 
 import {runnerIdentityIssue} from "./finisher-inputs.js?v=20261115-beyer";
-import {parsePPCard,SUPPORTED_PARSERS} from "./pp-format-router.js?v=20261211-distance58";
+import {parsePPCard,SUPPORTED_PARSERS} from "./pp-format-router.js?v=20261222-no-contest";
 import {brisnetPaceDisplay,brisnetRunnerPaceHtml,brisnetEvidenceHtml,brisnetContextHtml} from "./brisnet-pace-display.js?v=20261129-runner-pace";
 import {BRISNET_METHODS} from "./brisnet-models.js?v=20261113-status";
 
@@ -482,7 +482,7 @@ function cachedArchivePerformance(cards,options){
 function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCards,periodOverride=null){
  const host=target.querySelector('.dashboard-readiness');if(!host)return;
  const compact=!qaHistoricalFixture&&target===document.getElementById('raceDayDashboard');
- const retained=new Set([...(providerRace('BRISNET').race?['ca2','brisResearch','brisContender','primePower']:[]),...(providerRace('DRF').race?['drfV44c']:[]),'morningLine']);
+ const retained=new Set(['ca2','brisResearch','brisContender','primePower','drfV44c','morningLine']);
  const models=dashboardModels(d).filter(m=>!compact||retained.has(m.id)),date=d.race.date,track=d.race.track;
  const cutoff=typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)?new Date(Date.parse(date+'T00:00:00Z')-86400000).toISOString().slice(0,10):null;
  const distance=d.race.distance_furlongs??decodeTodayDistance(d.race.conditions?.primaryDistanceLine||d.race.header||d.race.dist||d.race.distance||'').furlongs;
@@ -1318,7 +1318,8 @@ async function loadProviderFile(provider,file){
   candidate.source_sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))).map(x=>x.toString(16).padStart(2,'0')).join('');
   candidate.imported_at=new Date().toISOString();await activateCandidate(candidate);
   let pdfWarning="";try{await storeActivePdf(candidate.source_sha256,file);}catch(e){pdfWarning=" Original PDF could not be retained locally; rankings are saved.";}
-  showUploadStatus(provider+' card saved. '+candidate.track+' · '+candidate.date+' · '+races+' races · '+runners+' runners loaded. '+(Object.values(candidate.races).some(r=>r.horses.some(h=>!h.n))?'Name-only rankings enabled; verify program numbers before wagering or updating odds. ':'')+'The other PP source is retained.'+pdfWarning);
+  const nonStarts=Object.values(candidate.races).reduce((n,r)=>n+r.horses.reduce((sum,h)=>sum+(h.source_context?.non_start_lines?.length||0),0),0);
+  showUploadStatus(provider+' card saved. '+candidate.track+' · '+candidate.date+' · '+races+' races · '+runners+' runners loaded. '+(Object.values(candidate.races).some(r=>r.horses.some(h=>!h.n))?'Name-only rankings enabled; verify program numbers before wagering or updating odds. ':'')+'The other PP source is retained.'+(nonStarts?' '+nonStarts+' printed no-contest lines retained as non-start evidence.':'')+pdfWarning);
  }catch(e){showUploadStatus('Upload failed; both saved sources are preserved: '+(e.message||e));ppProg.style.width='0';}
  finally{ppUploadBusy=false;for(const id of ['uploadBrisnet','uploadDrf'])document.getElementById(id).disabled=false;}
 }

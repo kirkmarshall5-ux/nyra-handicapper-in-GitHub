@@ -1,6 +1,6 @@
 import {trackKey} from './historical-track-identity.js';
 import {historicalCoverageView} from './historical-coverage-view.js';
-import {parsePPCard} from './pp-format-router.js?v=20261115-beyer';
+import {parsePPCard} from './pp-format-router.js?v=20261222-no-contest';
 import {parseEquibaseResults} from './equibase-results-parser.js';
 import {pairHistoricalCards} from './historical-batch-pairing.js';
 import {reconcileBatchPair} from './historical-batch-reconcile.js?v=20261222-validation-v2';
