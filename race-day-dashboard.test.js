@@ -260,3 +260,29 @@ test('DRF blend displays all shared rated runners while preserving legacy top fo
  assert.ok(d.drf_blend.rankings.slice(4).every(h=>h.score===null));
  assert.match(dashboardHtml(d),/<td>8<\/td>/);
 });
+
+test('compact display orders Combo, then CA-2, then RR; only the active ordering box is highlighted',()=>{
+ const anchor=race(Array.from({length:6},(_,i)=>horse(i+1,{life_starts:5,ratings:{provider:'BRISNET',prime_power:100+i}})));
+ const d=buildRaceDashboard({anchor,sources:{BRISNET:{race:anchor}},morningLineProvider:'BRISNET'},(id,r)=>({...ranked(r),decision:'RATEABLE',model_id:'BRISNET-BEST063400-LATE25-EARLY75-20261104'}));
+ const ca={decision:'RATEABLE',order:['4','2','1','3','5','6'],model_id:'CA2-v1.0-input-v4'};
+ const view={compact:true,brisnet:true,drf:false,brisRace:anchor,ca2:ca,validationCA2:ca};
+ const extract=html=>[...html.matchAll(/<td class="shared-order-rank">([^<]+)<\/td><th scope="row">#(\d+)/g)].map(m=>[m[1],m[2]]);
+ const combo=dashboardHtml(d,'brisResearch',view);
+ assert.deepEqual(extract(combo),[['1','1'],['2','6'],['3','5'],['4','4'],['5','3'],['6','2']]);
+ assert.match(combo,/data-model-id="combinedValidation" class="model-combined-summary ranking-source"/);
+ assert.equal((combo.match(/ranking-source(?=")/g)||[]).length,1);
+ assert.doesNotMatch(combo,/DRF V4\.4c|data-combined-coverage|<select/);
+ assert.equal((combo.match(/<span>Exacta /g)||[]).length,3); // all three Combo tickets; this fixture fails the PP60 exacta gate
+ assert.match(combo,/Total if all tickets played<\/b><b>\$8\.00/);
+ assert.ok(combo.indexOf('Combined model support:')>combo.indexOf('</table>'));
+ assert.ok(combo.indexOf('Combined model support:')<combo.indexOf('Combined wagers'));
+ const caFallback=dashboardHtml(d,'brisResearch',{...view,validationCA2:{decision:'PASS',reason:'Missing verified calls'}});
+ assert.deepEqual(extract(caFallback).map(x=>x[1]),ca.order);
+ assert.match(caFallback,/data-model-id="ca2" class="ranking-source"/);
+ const rr=dashboardHtml(d,'brisResearch',{...view,ca2:{decision:'PASS',order:[]},validationCA2:{decision:'PASS',order:[]}});
+ assert.deepEqual(extract(rr).map(x=>x[1]),['1','2','3','4','5','6']);
+ assert.match(rr,/data-model-id="brisResearch" class="ranking-source"/);
+ assert.match(dashboardHtml(d,'brisResearch',{...view,drfLoaded:true}),/DRF V4\.4c/);
+ const empty=dashboardHtml({...d,models:d.models.map(m=>({...m,rankings:[],available:false}))},'brisResearch',{...view,ca2:null,validationCA2:null});
+ assert.equal((empty.match(/ranking-source(?=")/g)||[]).length,0);assert.ok(extract(empty).every(x=>x[0]==='—'));
+});

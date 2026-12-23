@@ -95,10 +95,10 @@ for(const profile of profiles){
   const detail=page.locator('details').filter({has:page.locator('.comparison-row')});assert.equal(await detail.getAttribute('open'),null);await detail.locator(':scope > summary').click();assert.equal(await page.locator('#contenderCandidates').isVisible(),false);
   const boxes=await Promise.all(['brisResearchCandidates','topMl'].map(id=>page.locator('#'+id).locator('..').boundingBox()));
   assert.ok(boxes.every(Boolean));assert.ok(boxes.every(b=>Math.abs(b.y-boxes[0].y)<2),'All individual model boxes share one row');assert.equal(await page.locator('#raceNotes').isVisible(),false);
-  const sharedHeaders=await page.locator('#raceDayDashboard .dashboard-table').first().locator('thead th').allTextContents();assert.deepEqual(sharedHeaders.map(s=>s.replace(/\s+/g,'')),['Horse','PrimePower','CA-2','CombinedValidationNeeded','Brisnet-RR','BrisnetContender','DRFV4.4c','M/Lrank']);
-  assert.equal(await page.locator('#raceDayDashboard .dashboard-readiness > div').count(),7);
+  const sharedHeaders=await page.locator('#raceDayDashboard .dashboard-table').first().locator('thead th').allTextContents();assert.deepEqual(sharedHeaders.map(s=>s.replace(/\s+/g,'')),['Rank','Horse','PrimePower','CA-2','CombinedValidationNeeded','Brisnet-RR','BrisnetContender','M/Lrank']);
+  assert.equal(await page.locator('#raceDayDashboard .dashboard-readiness > div').count(),6);
   assert.match(await page.locator('#raceDayDashboard .model-combined-summary').innerText(),/Matching Brisnet PP required/);
-  const unranked=await page.locator('#raceDayDashboard .dashboard-table tbody tr').evaluateAll(rows=>rows.every(row=>[...row.querySelectorAll('td')].slice(0,5).every(cell=>cell.textContent.trim()==='—')));assert.equal(unranked,true,'Missing Brisnet source must leave all five Brisnet-dependent columns blank');
+  const unranked=await page.locator('#raceDayDashboard .dashboard-table tbody tr').evaluateAll(rows=>rows.every(row=>[...row.querySelectorAll('td')].slice(0,6).every(cell=>cell.textContent.trim()==='—')));assert.equal(unranked,true,'Missing Brisnet source must leave the display rank and five Brisnet-dependent columns blank');
   assert.equal(await page.locator('#raceDayDashboard option[value=drfFinisher]').count(),0);
   for(const note of await page.locator('#raceday .model-evidence-note').all())assert.equal(await note.isVisible(),false,'Coverage and optional-gap boxes must not appear below models');
   assert.ok(boxes.every((b,i)=>i===0||boxes[i-1].x<b.x),'Panels match shared grid order across one scrollable row');
@@ -182,7 +182,7 @@ for(const profile of profiles){
     assert.match(await target.textContent(),/First-time starter/);
     assert.match(await target.textContent(),/probability conversion has not been validated/);
    }
-   const ftsHeaders=await page.locator('#raceDayDashboard .dashboard-table').first().locator('thead th').allTextContents();assert.ok(ftsHeaders.some(s=>/FTS/.test(s)));assert.ok(ftsHeaders.some(s=>/Prime Power/.test(s)));assert.ok(!ftsHeaders.some(s=>/Models/.test(s)));
+   const ftsHeaders=await page.locator('#raceDayDashboard .dashboard-table').first().locator('thead th').allTextContents();assert.ok(!ftsHeaders.some(s=>/FTS/.test(s)));assert.match(await page.locator('#raceDayDashboard .fts-horizontal').innerText(),/QA Brisnet Runner 3/);assert.ok(ftsHeaders.some(s=>/Prime Power/.test(s)));assert.ok(!ftsHeaders.some(s=>/Models/.test(s)));
    assert.match(await page.locator('#brisResearchCandidates').textContent(),/ranked 2\/3 starters/i);
    assert.match(await page.locator('#brisResearchCandidates').textContent(),/PASS/);
    assert.equal(await page.locator('#brisResearchCandidates tbody tr').count(),2);assert.equal(await page.locator('#horseTable .compact-horse[data-program="3"] button[data-field-action="scratch"]').count(),1);
@@ -543,7 +543,7 @@ for(const profile of profiles){
    assert.equal(await page.locator('#contenderCandidates').isVisible(),false);
    const panel=page.locator('#brisContenderCandidates');assert.equal(await panel.isVisible(),false);
    const shared=page.locator('#raceDayDashboard .dashboard-table').first();
-   assert.deepEqual((await shared.locator('thead th').allTextContents()).map(s=>s.replace(/\s+/g,'')),['Horse','PrimePower','CA-2','CombinedValidationNeeded','Brisnet-RR','BrisnetContender','DRFV4.4c','M/Lrank','FTSResearch']);
+   assert.deepEqual((await shared.locator('thead th').allTextContents()).map(s=>s.replace(/\s+/g,'')),['Rank','Horse','PrimePower','CA-2','CombinedValidationNeeded','Brisnet-RR','BrisnetContender','DRFV4.4c','M/Lrank']);
    assert.equal(await shared.locator('tbody tr').count(),3);
    assert.match(await shared.locator('tbody tr').filter({hasText:'#3 QA Paired R1 Runner 3'}).innerText(),/—/);
    const brBox=await page.locator('#brisResearchCandidates').locator('..').boundingBox(),mlBox=await page.locator('#topMl').locator('..').boundingBox();assert.ok(brBox.x<mlBox.x&&Math.abs(mlBox.y-brBox.y)<2,'Single-row visible model layout');assert.equal(await page.locator('#topMl table.candidate-table tbody tr').count(),3);assert.match(await page.locator('#topMl').textContent(),/M.L Odds/);assert.equal(await page.locator('#topMl thead th').count(),3);
@@ -707,7 +707,7 @@ for(const profile of profiles){
    await popup.waitForURL(/^blob:/,{timeout:20000,waitUntil:'commit'});
    const firstUrl=popup.url();
    const pdf=await page.evaluate(async url=>new TextDecoder().decode(await (await fetch(url)).arrayBuffer()),firstUrl);
-   assert.ok(pdf.startsWith('%PDF-1.4'));assert.match(pdf,/Race Day Handicapper/);assert.match(pdf,/Notes:/);assert.doesNotMatch(pdf,/Finish Order|\$4 Win|\$2 Exacta box/);assert.match(pdf,/\/Count 2/);
+   assert.ok(pdf.startsWith('%PDF-1.4'));assert.match(pdf,/Race Day Handicapper/);assert.match(pdf,/Notes:/);assert.doesNotMatch(pdf,/Finish Order|\$4 Win|\$2 Exacta box/);assert.match(pdf,/\/Count [1-9]\d*/);assert.match(pdf,/Combined model support:/);assert.match(pdf,/PP60-D15:/);
    // Use the application's normal field action, then observe the already-open PDF refresh.
    await page.locator('[data-tab="raceday"]').click();
    const action=page.locator('#horseTable button[data-field-action="scratch"]').first();
@@ -715,7 +715,7 @@ for(const profile of profiles){
     await action.click();
     await popup.waitForURL(url=>url.toString().startsWith('blob:')&&url.toString()!==firstUrl,{timeout:20000,waitUntil:'commit'});
     const changed=await page.evaluate(async url=>new TextDecoder().decode(await (await fetch(url)).arrayBuffer()),popup.url());
-    assert.notEqual(changed,pdf);assert.match(changed,/Ranks 1-4 only/);
+    assert.notEqual(changed,pdf);assert.match(changed,/All available rankings/);
    }
    await page.screenshot({path:`${out}/${profile.name}-print-picks.png`,fullPage:true});
   }finally{await popup.close();}
