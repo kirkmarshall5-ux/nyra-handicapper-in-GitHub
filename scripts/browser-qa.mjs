@@ -95,7 +95,10 @@ for(const profile of profiles){
   const detail=page.locator('details').filter({has:page.locator('.comparison-row')});assert.equal(await detail.getAttribute('open'),null);await detail.locator(':scope > summary').click();assert.equal(await page.locator('#contenderCandidates').isVisible(),false);
   const boxes=await Promise.all(['brisResearchCandidates','topMl'].map(id=>page.locator('#'+id).locator('..').boundingBox()));
   assert.ok(boxes.every(Boolean));assert.ok(boxes.every(b=>Math.abs(b.y-boxes[0].y)<2),'All individual model boxes share one row');assert.equal(await page.locator('#raceNotes').isVisible(),false);
-  const sharedHeaders=await page.locator('#raceDayDashboard .dashboard-table').first().locator('thead th').allTextContents();assert.deepEqual(sharedHeaders.map(s=>s.replace(/\s+/g,'')),['Horse','DRFV4.4c','M/Lrank']);
+  const sharedHeaders=await page.locator('#raceDayDashboard .dashboard-table').first().locator('thead th').allTextContents();assert.deepEqual(sharedHeaders.map(s=>s.replace(/\s+/g,'')),['Horse','PrimePower','CA-2','CombinedValidationNeeded','Brisnet-RR','BrisnetContender','DRFV4.4c','M/Lrank']);
+  assert.equal(await page.locator('#raceDayDashboard .dashboard-readiness > div').count(),7);
+  assert.match(await page.locator('#raceDayDashboard .model-combined-summary').innerText(),/Matching Brisnet PP required/);
+  const unranked=await page.locator('#raceDayDashboard .dashboard-table tbody tr').evaluateAll(rows=>rows.every(row=>[...row.querySelectorAll('td')].slice(0,5).every(cell=>cell.textContent.trim()==='—')));assert.equal(unranked,true,'Missing Brisnet source must leave all five Brisnet-dependent columns blank');
   assert.equal(await page.locator('#raceDayDashboard option[value=drfFinisher]').count(),0);
   for(const note of await page.locator('#raceday .model-evidence-note').all())assert.equal(await note.isVisible(),false,'Coverage and optional-gap boxes must not appear below models');
   assert.ok(boxes.every((b,i)=>i===0||boxes[i-1].x<b.x),'Panels match shared grid order across one scrollable row');
@@ -535,7 +538,7 @@ for(const profile of profiles){
    assert.equal(await page.locator('#contenderCandidates').isVisible(),false);
    const panel=page.locator('#brisContenderCandidates');assert.equal(await panel.isVisible(),false);
    const shared=page.locator('#raceDayDashboard .dashboard-table').first();
-   assert.deepEqual((await shared.locator('thead th').allTextContents()).map(s=>s.replace(/\s+/g,'')),['Horse','PrimePower','CA-2','Brisnet-RR','BrisnetContender','DRFV4.4c','M/Lrank','FTSResearch']);
+   assert.deepEqual((await shared.locator('thead th').allTextContents()).map(s=>s.replace(/\s+/g,'')),['Horse','PrimePower','CA-2','CombinedValidationNeeded','Brisnet-RR','BrisnetContender','DRFV4.4c','M/Lrank','FTSResearch']);
    assert.equal(await shared.locator('tbody tr').count(),3);
    assert.match(await shared.locator('tbody tr').filter({hasText:'#3 QA Paired R1 Runner 3'}).innerText(),/—/);
    const brBox=await page.locator('#brisResearchCandidates').locator('..').boundingBox(),mlBox=await page.locator('#topMl').locator('..').boundingBox();assert.ok(brBox.x<mlBox.x&&Math.abs(mlBox.y-brBox.y)<2,'Single-row visible model layout');assert.equal(await page.locator('#topMl table.candidate-table tbody tr').count(),3);assert.match(await page.locator('#topMl').textContent(),/M.L Odds/);assert.equal(await page.locator('#topMl thead th').count(),3);
@@ -557,7 +560,7 @@ for(const profile of profiles){
    const beforeFieldCorrection=await page.evaluate(async()=>{const m=await import('./dual-pp-cards.js');return JSON.stringify(await m.readProviderCards());});
    await page.evaluate(async()=>{const m=await import('./dual-pp-cards.js'),cards=await m.readProviderCards();for(const c of Object.values(cards)){const h=c.races[2].horses.find(h=>String(h.n)==='2');h.entry_status='AE';h.included_in_frozen_field=false;}await m.writeProviderCardsSession(cards,{},'DRF');});
    await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});await page.locator('#racebar button').nth(1).click();
-   await page.locator('#horseTable [data-program="2"][data-field-action="running"]').click();await page.locator('#horseTable .compact-horse[data-program="2"] button[data-field-action="scratch"]').waitFor();await page.locator('#horseTable .compact-horse[data-program="2"] button[data-field-action="running"]').waitFor({state:'detached'});
+   await page.locator('#horseTable [data-program="2"][data-field-action="running"]').click();await page.getByRole('dialog',{name:'Confirm official starter'}).getByRole('button',{name:'Confirm entry',exact:true}).click();await page.locator('#horseTable .compact-horse[data-program="2"] button[data-field-action="scratch"]').waitFor();await page.locator('#horseTable .compact-horse[data-program="2"] button[data-field-action="running"]').waitFor({state:'detached'});
    const researchBefore=await page.locator('#brisResearchCandidates').textContent();assert.match(researchBefore,/QA Paired/);
    await page.locator('#horseTable [data-program="1"][data-field-action="scratch"]').click();await page.locator('#horseTable .compact-horse[data-program="1"].scratched').waitFor();assert.equal(await page.locator('#horseTable .compact-horse[data-program="1"]').count(),1);
    await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});
@@ -683,7 +686,7 @@ for(const profile of profiles){
 
    const row=page.locator('#horseTable .compact-horse').filter({hasText:'QA Inactive MTO'});
    assert.equal(await row.count(),1);
-   assert.equal(await row.locator('button[data-field-action="running"]').count(),(await page.evaluate(async()=>{const c=await window.qaReadActive();return c.races[Object.keys(c.races)[0]].surface==='Dirt';}))?1:0);
+   assert.equal(await row.locator('button[data-field-action="running"]').count(),(await page.evaluate(async()=>{const c=await window.qaReadActive();return ['Dirt','Synth'].includes(c.races[Object.keys(c.races)[0]].surface);}))?1:0);
    await page.screenshot({path:`${out}/${profile.name}-inactive-mto.png`,fullPage:true});
   }finally{await page.evaluate(async saved=>{const m=await import('./dual-pp-cards.js');await m.writeProviderCardsSession(saved.cards,saved.session?.state||{},saved.session?.selectedProvider);},saved);await page.reload({waitUntil:'domcontentloaded'});await page.locator('#releaseStatus').getByText('Rankings:',{exact:false}).waitFor({timeout:20000});}
  });
@@ -731,7 +734,7 @@ for(const profile of profiles){
    await first.getByRole('button',{name:'Restore',exact:true}).click();const restoreDialog=page.getByRole('dialog',{name:'Confirm horse restoration'});await restoreDialog.getByRole('button',{name:'Cancel',exact:true}).click();await first.locator('button[data-restore="true"]:enabled').waitFor();assert.equal(await first.getByRole('button',{name:'Restore',exact:true}).isEnabled(),true);
    await first.getByRole('button',{name:'Restore',exact:true}).click();await restoreDialog.getByRole('button',{name:'Confirm restore',exact:true}).click();await first.getByRole('button',{name:'Scratch',exact:true}).waitFor();
    const timing=JSON.parse((await timingMessage).text().split('[Gate 13 field correction timing] ')[1]);for(const key of ['confirmationMs','prepareMs','storageMs','refreshMs','processingMs'])assert.ok(Number.isFinite(timing[key])&&timing[key]>=0,key);assert.ok(Math.abs(timing.processingMs-timing.prepareMs-timing.storageMs-timing.refreshMs)<5);console.log('FIELD TIMING '+profile.name+' '+JSON.stringify(timing));
-   await second.locator('button[data-field-action="running"]').click();await second.getByRole('button',{name:'Scratch',exact:true}).waitFor();
+   await second.locator('button[data-field-action="running"]').click();const entryDialog=page.getByRole('dialog',{name:'Confirm official starter'});await entryDialog.getByRole('button',{name:'Cancel',exact:true}).click();await second.locator('button[data-field-action="running"]:enabled').waitFor();await second.locator('button[data-field-action="running"]').click();await entryDialog.getByRole('button',{name:'Confirm entry',exact:true}).click();await second.getByRole('button',{name:'Scratch',exact:true}).waitFor();
    const route='**/api/race-feed?feed=odds&*';
    await page.route(route,async request=>{
     const c=await page.evaluate(()=>window.qaReadActive()),r=c.races[1];
@@ -837,30 +840,22 @@ for(const profile of profiles){
   assert.equal(await select.inputValue(),'7');await select.selectOption('all');
   assert.ok(await page.locator('#raceDayDashboard .model-angle').count()>0);
  });
- await check('D-historical-win-leader',async()=>{
+ await check('D-combined-model-support-history',async()=>{
   const result=await page.evaluate(async()=>{
    const m=await import('./historical-archive.js'),source=(await m.readArchive()).filter(c=>c.snapshot.track==='QA Archive');
    const field=source[0].snapshot.races[0].field;
    const models=['brisResearch','brisContender'].map(id=>({id,label:id,model_id:'qa-v1',available:true,decision:'RATEABLE',rankings:field.map((h,k)=>({...h,rank:k+1}))}));
-   const cards=source.slice(0,12).map(c=>({...c,snapshot:{...c.snapshot,races:c.snapshot.races.map(r=>({...r,race:{...r.race,surface:'Synthetic'},models:models.map(x=>({...x,rankings:x.id==='brisResearch'?[...x.rankings].reverse().map((h,k)=>({...h,rank:k+1})):x.rankings}))}))},officials:Object.fromEntries(Object.entries(c.officials).map(([k,v])=>[k,{...v,surface:'Synthetic'}]))}));
+   const cards=source.slice(0,12).map(c=>({...c,snapshot:{...c.snapshot,races:c.snapshot.races.map(r=>({...r,race:{...r.race,surface:'Synthetic'},models}))},officials:Object.fromEntries(Object.entries(c.officials).map(([k,v])=>[k,{...v,surface:'Synthetic'}]))}));
    const d={race:{track:'QA Archive',date:'2025-05-01',surface:'Synth',distance_furlongs:6},models,field,demonstration:false};
-   const render=(data,override={})=>{const target=document.createElement('div');target.innerHTML='<div class="dashboard-readiness">'+models.map(x=>'<div><b>'+x.label+'</b></div>').join('')+'</div><section aria-label="PP60-D15 wagering strategy">Existing wager</section>';window.qaRenderHistoricalPerformance(target,{...d,...override},data,{mode:'all'});const p=target.querySelector('[aria-label="Historical Win Leader"]');return {text:p.textContent,existing:target.querySelector('[aria-label="PP60-D15 wagering strategy"]').textContent};};
-   const tied=cards.map((c,i)=>({...c,snapshot:{...c.snapshot,races:c.snapshot.races.map(r=>({...r,models:models.filter(x=>x.id!=='brisResearch'||i===0).map(x=>({...x}))}))},officials:Object.fromEntries(Object.entries(c.officials).map(([k,v])=>[k,{...v,win2:i===0?10:1}]))}));
-   const negative=cards.map(c=>({...c,officials:Object.fromEntries(Object.entries(c.officials).map(([k,v])=>[k,{...v,win2:1}]))}));
-   return {full:render(cards),small:render(cards.slice(0,2)),empty:render([]),fts:render(cards,{has_fts:true}),incomplete:render(cards,{field:[...field,{n:'3',name:'Gamma'}]}),tie:render(tied),negative:render(negative),scratch:render(cards,{field:[field[0]]}),future:render(cards,{race:{...d.race,date:cards[0].snapshot.date}})};
+   const render=data=>{const target=document.createElement('div');target.innerHTML='<div class="dashboard-readiness">'+models.map(x=>'<div><b>'+x.label+'</b></div>').join('')+'</div><section aria-label="Combined model support"><p data-combined-rr-history>No verified matching RR history available.</p></section><section aria-label="PP60-D15 wagering strategy">Existing wager</section>';window.qaRenderHistoricalPerformance(target,d,data,{mode:'all'});return {text:target.querySelector('[data-combined-rr-history]').textContent,old:!!target.querySelector('[aria-label="Historical Win Leader"]'),existing:target.querySelector('[aria-label="PP60-D15 wagering strategy"]').textContent};};
+   return {full:render(cards),small:render(cards.slice(0,1)),empty:render([])};
   });
-  assert.match(result.full.text,/brisContender — #1/);
-  assert.match(result.full.text,/12 qualifying racing days/);
+  assert.match(result.full.text,/RR historical win performance/);
   assert.doesNotMatch(result.full.text,/small sample/);
-  assert.match(result.small.text,/small sample/);
-  assert.match(result.empty.text,/No qualifying historical results/);
-  assert.match(result.fts.text,/not eligible/);
-  assert.match(result.incomplete.text,/No qualifying historical results/);
+  assert.match(result.small.text,/9\/9 .*small sample/);
+  assert.match(result.empty.text,/No verified matching RR history/);
+  assert.equal(result.full.old,false);
   assert.equal(result.full.existing,'Existing wager');
-  assert.match(result.tie.text,/brisResearch — #1/);
-  assert.match(result.negative.text,/negative historical win ROI/);
-  assert.match(result.scratch.text,/No qualifying historical results/);
-  assert.match(result.future.text,/No qualifying historical results/);
  });
  await check('D30-DRF-Late150-displayed-order',async()=>{
   const saved=await page.evaluate(async()=>{const m=await import('./dual-pp-cards.js');return {cards:await m.readProviderCards(),session:await m.readProviderSession()};});

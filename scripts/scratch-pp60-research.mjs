@@ -5,8 +5,8 @@ const anchor=d=>d?.models?.find(m=>m.id==='brisResearch')?.rankings?.[0];
 // Research only. Original dashboard must precede scratches.
 export function scratchPP60(original,current){
  const plan=pp60D15Plan(current);
- if(plan.total!==8)return plan;
- const hold=reason=>({...plan,tickets:plan.tickets.slice(0,2),total:4,reason});
+ if(plan.total!==6)return plan;
+ const hold=reason=>({...plan,tickets:plan.tickets.slice(0,1),total:2,reason});
  const a=anchor(original),b=anchor(current);
  if(!a||!b||!original?.race||!['track','date','number','surface','distance'].every(k=>original.race[k]!=null&&original.race[k]===current.race?.[k]))return hold('Original race evidence unavailable or mismatched.');
  if(identity(a)===identity(b))return plan;

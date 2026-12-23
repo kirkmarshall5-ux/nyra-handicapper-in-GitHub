@@ -1,3 +1,4 @@
+import {raceValidation,VALIDATION_LABEL} from './combined-validation.mjs';
 import {rankCA2} from './ca2-raceday.js';
 import {ca2PassDiagnostics} from './ca2-pass-diagnostics.js';
 import {rankRRAdaptive,adaptiveNotice} from './rr-adaptive.js';
@@ -70,7 +71,7 @@ function forecast(id,r){
  if(id==='ca2'){
   const result=rankCA2(r,r.date);
   const horses=new Map(field(r).map(h=>[program(h),h]));
-  return {...result,model_id:'CA2-v1.0',validation_status:'PENDING',rankings:(result.order||[]).map(n=>horses.get(String(n))).filter(Boolean)};
+  return {...result,model_id:result.model_id,validation_status:'PENDING',rankings:(result.order||[]).map(n=>horses.get(String(n))).filter(Boolean)};
  }
  if(id==='brisContender')return rankBrisnetModels(r)?.contender||{rankings:[],decision:'HOLD',reason:'Brisnet source unavailable'};
  if(id==='brisAdaptive')return rankRRAdaptive(r)||{rankings:[],decision:'HOLD',reason:'Brisnet source unavailable'};
@@ -174,8 +175,8 @@ export function pp60D15Plan(d){
  if(d.demonstration||d.race?.cancelled||/steeple/i.test(d.race?.surface||'')||['MISMATCH','UNVERIFIED_ROSTER'].includes(d.starter_audit?.status))return stop('Race or field not verified for this calculation.');
  if(!rr?.available||!rr.complete||ranks.length!==f.length||f.length<2||d.has_fts||ids.some(n=>!/^\d+$/.test(n))||new Set(ids).size!==ids.length||new Set(ranks.map(program)).size!==ids.length||ranks.some(h=>!ids.includes(program(h))))return stop('Complete RR field and unambiguous betting interests required.');
  const first=program(ranks[0]),second=program(ranks[1]);
- const tickets=[{label:'Win #'+first,amount:2},{label:'Place #'+first,amount:2}];
- const base=reason=>({tickets,total:4,reason});
+ const tickets=[{label:'Win #'+first,amount:2}];
+ const base=reason=>({tickets,total:2,reason});
  if(!['Dirt','Turf','Synth'].includes(d.race?.surface))return base('Exacta research requires a recognized dirt, turf or synthetic surface.');
  const pp=f.map(h=>({n:program(h),rating:d.prime_power_numeric?.[key(h)]}));
  if(pp.some(h=>!Number.isFinite(h.rating)))return base('Complete numerical Prime Power ratings required for exactas.');
@@ -186,7 +187,7 @@ export function pp60D15Plan(d){
  const extra=pp.find(h=>h.n!==first&&h.n!==second);
  if(!extra)return base('No distinct Prime Power extra.');
  tickets.push({label:'Exacta '+first+' → '+second,amount:2},{label:'Exacta '+first+' → '+extra.n,amount:2});
- return {tickets,total:8,reason:reason+' Exacta qualifies.'};
+ return {tickets,total:6,reason:reason+' Exacta qualifies.'};
 }
 function pp60D15Html(d){
  const p=pp60D15Plan(d);
@@ -203,8 +204,46 @@ export function key3Plan(result, activePrograms){
  if(a.length!==o.length||new Set(a).size!==a.length||new Set(o).size!==o.length||!a.every(valid)||!o.every(n=>a.includes(n)))return pass('Incomplete or inconsistent active field');
  return {decision:'RATEABLE',tickets:o.slice(1,4).map(second=>({first:o[0],second,amount:2})),total:6};
 }
-function key3Html(plan){return `<section class="note" aria-label="CA-2 Key 3 wagering strategy"><h3 class="sectiontitle">CA-2 Key 3 · validation only</h3>${plan.decision==='RATEABLE'?`<div class="dashboard-tickets">${plan.tickets.map(t=>`<div><span>Exacta ${esc(t.first)} → ${esc(t.second)}</span><b>$2.00</b></div>`).join('')}<div><b>Total wager</b><b>$6.00</b></div></div>`:`<p>PASS — ${esc(plan.reason)}</p>`}<p class="tiny muted">Research preview · no automatic wagering.</p></section>`;}
+// Separate display-only tickets. No ranking, PASS, archive or formula changes.
+export function combinedWagerPlan(result,activePrograms,coverage=1){
+ const pass=reason=>({decision:'PASS',reason,tickets:[],total:0});
+ if(result?.decision!=='VALIDATION_NEEDED')return pass(result?.reason||'Combined model unavailable');
+ if(![1,2,3].includes(coverage))return pass('Invalid exacta coverage');
+ const a=activePrograms.map(String),o=result.order??[];
+ if(a.length<4||a.length!==o.length||new Set(a).size!==a.length||new Set(o).size!==o.length||a.some(n=>!/^\d+$/.test(n))||o.some(n=>!a.includes(n)))return pass('Complete field with unique uncoupled betting interests required');
+ return {decision:'VALIDATION_NEEDED',tickets:[{label:'Win #'+o[0],amount:2},...o.slice(1,1+coverage).map(n=>({label:'Exacta '+o[0]+' → '+n,amount:2}))],total:2+2*coverage};
+}
+const winnerLabel={RR:'Brisnet RR',calendar90:'Chronological CA-2 (90-day)',calendar45:'Chronological CA-2 (45-day)',weighted5:'Chronological CA-2 (weighted five races)'};
+const companionLabel={PP:'Prime Power','RR within four':'Brisnet RR (within CA-2 top four)','RR full field':'Brisnet RR (full field)'};
+export function combinedSupport(result,d,ca){
+ if(result?.decision!=='VALIDATION_NEEDED')return null;
+ const first=result.order[0],all=d.field.map(program);
+ const confirms=[];
+ const complete=order=>Array.isArray(order)&&order.length===all.length&&new Set(order).size===all.length&&order.every(n=>all.includes(n));
+ if(ca?.decision==='RATEABLE'&&complete(ca.order)&&ca.order[0]===first)confirms.push('Standalone CA-2');
+ for(const [id,label] of [['brisResearch','Brisnet RR'],['brisContender','Brisnet Contender']]){
+  const m=d.models.find(x=>x.id===id);
+  if(id==='brisResearch'&&result.rule.winner==='RR')continue;
+  const order=m?.rankings?.map(program);
+  if(m?.available&&m.decision==='RATEABLE'&&complete(order)&&order[0]===first)confirms.push(label);
+ }
+ const pp=d.field.map(h=>({n:program(h),value:d.prime_power_numeric?.[key(h)]}));
+ if(pp.every(h=>Number.isFinite(h.value))&&pp.length>1){pp.sort((a,b)=>b.value-a.value);if(pp[0].value>pp[1].value&&pp[0].n===first)confirms.push('Prime Power');}
+ return {winner:winnerLabel[result.rule.winner],companion:companionLabel[result.rule.companions],first,second:result.order[1],confirms,rrWinner:result.rule.winner==='RR'};
+}
+function combinedWagersHtml(result,d,ca){
+ const plan=combinedWagerPlan(result,d.field.map(program));
+ const s=combinedSupport(result,d,ca);
+ const rows=p=>'<div class="dashboard-tickets">'+p.tickets.map(t=>'<div><span>'+esc(t.label)+'</span><b>$'+t.amount.toFixed(2)+'</b></div>').join('')+'<div><b>Total if both wager types played</b><b>$'+p.total.toFixed(2)+'</b></div></div>';
+ const tickets=plan.decision==='VALIDATION_NEEDED'?'<label>Exacta coverage <select data-combined-coverage aria-label="Combined exacta coverage"><option value="1">1 → 2 ($2)</option><option value="2">1 → 2,3 ($4)</option><option value="3">1 → 2,3,4 ($6)</option></select></label>'+[1,2,3].map(n=>'<div data-combined-ticket-group="'+n+'"'+(n===1?'':' hidden')+'>'+rows(combinedWagerPlan(result,d.field.map(program),n))+'</div>').join('')+'<p class="tiny muted">Select one exacta structure, not all three. Rank numbers are model positions. Paper validation only; no automatic wagering.</p>':'<p>PASS — '+esc(plan.reason)+'</p>';
+ const support=s?'<p class="combined-support-role"><b>'+esc(s.winner)+'</b> · winner selection #'+esc(s.first)+'</p><p><b>'+esc(s.companion)+'</b> · runner-up selection #'+esc(s.second)+'</p>'+(s.confirms.length?'<p class="tiny muted">Also ranks #'+esc(s.first)+' first: '+esc(s.confirms.join(', '))+'</p>':'<p class="tiny muted">No additional complete model ranks the winner selection first.</p>')+(s.rrWinner?'<p class="tiny muted" data-combined-rr-history>No verified matching RR history available.</p>':'<p class="tiny muted">Chronological variant results are tracked under Combined, not standalone CA-2.</p>'):'<p>PASS — '+esc(result?.reason||'Combined unavailable')+'</p>';
+ return '<div class="combined-wager-grid"><section class="note combined-primary-wager" aria-label="Combined wagering strategy"><h3 class="sectiontitle">Combined wagers · Validation Needed</h3>'+tickets+'</section><section class="note" aria-label="Combined model support"><h3 class="sectiontitle">Combined model support</h3>'+(s?'<p class="tiny muted">'+esc(result.segment)+'</p>':'')+support+'</section></div>';
+}
 
+// Shared calculation for the Race Day preview and reconciled historical capture.
+export function combinedValidationForDashboard(d,brisRace,ca2){
+ return raceValidation({race:brisRace,ca2,rr:d.models.find(m=>m.id==='brisResearch'),starterAudit:d.starter_audit,demonstration:d.demonstration,cancelled:d.race?.cancelled,sourceMatched:!!d.models.find(m=>m.id==='brisResearch')?.available,todayDistance:distance(brisRace)});
+}
 export function dashboardHtml(d,selected='brisResearch',preview=null){
  const compact=preview!==null&&preview.compact!==false, ca=preview?.ca2, caRanks=new Map((ca?.order??[]).flatMap((n,i)=>{const h=preview?.brisRace?.horses?.find(h=>program(h)===String(n).trim().toUpperCase());return h?[[key(h),i+1]]:[];}));
  const caPass=ca2PassDiagnostics(preview?.brisRace,ca,d.models.find(m=>m.id==='brisResearch'));
@@ -223,17 +262,21 @@ export function dashboardHtml(d,selected='brisResearch',preview=null){
  const adaptiveModel=d.models.find(m=>m.id==='brisAdaptive');
  const adaptive=adaptiveModel?.adaptive;
  const notice=adaptiveNotice(d.models.find(m=>m.id==='brisResearch'),adaptiveModel);
- const liveGridIds=preview!==null?[...(preview.brisnet?(compact?['brisResearch','brisContender']:currentGridIds.filter(id=>id.startsWith('bris'))):[]),...(preview.drf?['drfV44c']:[])]:d.models.some(m=>m.id==='drfV44c')?[...currentGridIds.filter(id=>id!=='drfContender'),'drfV44c']:currentGridIds;
+ const liveGridIds=compact?['brisResearch','brisContender','drfV44c']:preview!==null?[...(preview.brisnet?currentGridIds.filter(id=>id.startsWith('bris')):[]),...(preview.drf?['drfV44c']:[])]:d.models.some(m=>m.id==='drfV44c')?[...currentGridIds.filter(id=>id!=='drfContender'),'drfV44c']:currentGridIds;
  const visibleModelIds=preview!==null?liveGridIds:d.models.some(m=>m.id==='drfV44c')?liveGridIds:d.drf_blend?[...currentGridIds,'drfBlend']:currentGridIds;
  const showBris=preview!==null?preview.brisnet:d.models.some(m=>m.id==='brisResearch'&&m.available);
- const shownIds=visibleModelIds.filter(id=>!id.startsWith('bris')||showBris).filter(id=>id!=='drfV44c'&&id!=='drfContender'||d.models.some(m=>m.id===id&&m.available));
+ const shownIds=compact?liveGridIds:visibleModelIds.filter(id=>!id.startsWith('bris')||showBris).filter(id=>id!=='drfV44c'&&id!=='drfContender'||d.models.some(m=>m.id===id&&m.available));
  const headers={ca2:'CA-2',brisResearch:'Brisnet-RR',brisAdaptive:'RR Adaptive',brisTapeta:'RR-Tapeta<br>Research',brisTapetaNative:'Tapeta-Native',brisContender:'Brisnet<br>Contender',drfV44c:'DRF V4.4c',drfContender:'DRF Contender<br>Late +50%',drfBlend:'DRF V4.4c<br>Blend'};
+ const combined=preview!==null&&showBris?combinedValidationForDashboard(d,preview.brisRace,preview.validationCA2??ca):compact?{decision:'PASS',reason:'Matching Brisnet PP required',order:[]}:null;
+ const showBrisColumns=compact||showBris,showCA2=compact||(preview!==null&&showBris);
+ const cardModels=liveGridIds.map(id=>d.models.find(m=>m.id===id)??(compact?{id,label:labels[id],available:false,reason:id==='drfV44c'?'Matching DRF PP required':'Matching Brisnet PP required',placeholder:true}:null)).filter(Boolean);
+ const combinedRanks=new Map((combined?.order??[]).map((n,i)=>[n,i+1]));
  const blendRanks=new Map((d.drf_blend?.rankings??[]).map(h=>[key(h),h.rank]));
- const row=h=>`<tr><th scope="row">${h.n?'#'+esc(h.n)+' ':''}${esc(h.name)}</th>${showBris?`<td>${esc(d.prime_power?.[key(h)]||'—')}</td>`:''}${[...(preview!==null&&showBris?['ca2']:[]),...shownIds,'morningLine'].map(id=>`<td${id==='brisResearch'?' class="model-rr"':''}>${(id==='ca2'?caRanks.get(key(h)):id==='drfBlend'?blendRanks.get(key(h)):h.ranks[id])??'—'}</td>`).join('')}${d.has_fts?`<td>${ftsCell(h)}</td>`:''}</tr>`;
- const table=rows=>`<div class="dashboard-scroll" tabindex="0" role="region" aria-label="Model ranking comparison"><table class="dashboard-table"><thead><tr><th scope="col">Horse</th>${showBris?'<th scope="col">Prime Power</th>':''}${[...(preview!==null&&showBris?['ca2']:[]),...shownIds].map(id=>`<th scope="col"${id==='brisResearch'?' class="model-rr"':''}>${headers[id]||esc(id)}</th>`).join('')}<th scope="col">M/L<br>rank</th>${d.has_fts?'<th scope="col">FTS<br>Research</th>':''}</tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`;
+ const row=h=>`<tr><th scope="row">${h.n?'#'+esc(h.n)+' ':''}${esc(h.name)}</th>${showBrisColumns?`<td>${esc(d.prime_power?.[key(h)]||'—')}</td>`:''}${[...(showCA2?['ca2']:[]),...(combined?['combinedValidation']:[]),...shownIds,'morningLine'].map(id=>`<td${id==='combinedValidation'?' class="model-combined"':''}>${(id==='ca2'?caRanks.get(key(h)):id==='drfBlend'?blendRanks.get(key(h)):id==='combinedValidation'?combinedRanks.get(program(h)):h.ranks[id])??'—'}</td>`).join('')}${d.has_fts?`<td>${ftsCell(h)}</td>`:''}</tr>`;
+ const table=rows=>`<div class="dashboard-scroll" tabindex="0" role="region" aria-label="Model ranking comparison"><table class="dashboard-table"><thead><tr><th scope="col">Horse</th>${showBrisColumns?'<th scope="col">Prime Power</th>':''}${[...(showCA2?['ca2']:[]),...(combined?['combinedValidation']:[]),...shownIds].map(id=>`<th scope="col"${id==='combinedValidation'?' class="model-combined"':''}>${id==='combinedValidation'?'Combined<br>Validation Needed':headers[id]||esc(id)}</th>`).join('')}<th scope="col">M/L<br>rank</th>${d.has_fts?'<th scope="col">FTS<br>Research</th>':''}</tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`;
  return `<div class="dashboard-heading"><div><div class="kicker">Race day dashboard</div><h3 class="sectiontitle">Shared selections &amp; order</h3></div><span class="badge">${d.field.length} eligible runners</span></div>
  ${d.demonstration?'<p class="small muted">Demonstration card · upload current PPs before use.</p>':''}
- <div class="dashboard-readiness">${preview!==null&&showBris?`<div class="model-rr-summary"><b>CA-2</b><span>${ca?.decision==='RATEABLE'?ca.order.slice(0,4).map((n,i)=>`${i+1}. #${esc(n)}`).join(' · '):'PASS — '+esc(ca?.reason||'Unavailable')}</span>${caPassHtml}<small>Validation only · independent history pending</small></div>`:''}${liveGridIds.map(id=>d.models.find(m=>m.id===id)).filter(Boolean).map(m=>`<div${m.id==='brisResearch'?' class="model-rr-summary"':''}><b>${esc(m.label)}</b><span>${m.available?`${m.ranked}/${m.eligible} ranked · ${m.complete?'full field':'incomplete field'} · ${esc(m.decision)}`:esc(m.reason)}</span>${m.recovery_status==='RECOVERED'?`<small>RATEABLE — Recovered: ${m.recovery_reasons.map(h=>esc('#'+h.n+' '+h.name+': '+h.reasons.join('; '))).join(' · ')}</small>`:''}${m.unrated?.length?`<details class="tiny muted"><summary>PASS/HOLD: ${m.unrated.length} unranked starter${m.unrated.length===1?'':'s'}</summary><ul>${m.unrated.map(h=>`<li>#${esc(h.n)} ${esc(h.name)}: ${h.reasons.map(esc).join('; ')}</li>`).join('')}</ul></details>`:''}</div>`).join('')}</div>
+ <div class="dashboard-readiness">${showCA2?`<div><b>CA-2${!d.models.some(m=>m.id==='ca2')&&!showBris?'<small class="model-angle">Stretch Position &amp; Finishing Ability</small>':''}</b><span>${ca?.decision==='RATEABLE'?ca.order.slice(0,4).map((n,i)=>`${i+1}. #${esc(n)}`).join(' · '):'PASS — '+esc(ca?.reason||'Matching Brisnet PP required')}</span>${caPassHtml}<small>Validation only · independent history pending</small></div>`:''}${combined?`<div class="model-combined-summary"><b>${esc(VALIDATION_LABEL)}<small class="model-angle">Surface &amp; Distance Model Selection</small></b><span class="combined-model-order">${combined.decision==='VALIDATION_NEEDED'?combined.order.slice(0,4).map((n,i)=>`${i+1}. #${esc(n)}`).join(' · '):'PASS — '+esc(combined.reason)}</span><small>${combined.rule?esc(combined.segment+' · '+({calendar90:'90-day CA-2',calendar45:'45-day CA-2',weighted5:'Weighted CA-2',RR:'Brisnet RR'}[combined.rule.winner])+' winner · '+({PP:'Prime Power','RR within four':'RR within top four','RR full field':'RR full field'}[combined.rule.companions])+' companions'):'Research only · no wagering or freeze'}</small></div>`:''}${cardModels.map(m=>`<div><b>${esc(m.label)}${m.placeholder&&m.id==='drfV44c'?'<small class="model-angle">Recent Beyers &amp; Current Form</small>':''}</b><span>${m.available?`${m.ranked}/${m.eligible} ranked · ${m.complete?'full field':'incomplete field'} · ${esc(m.decision)}`:esc(m.reason)}</span>${m.recovery_status==='RECOVERED'?`<small>RATEABLE — Recovered: ${m.recovery_reasons.map(h=>esc('#'+h.n+' '+h.name+': '+h.reasons.join('; '))).join(' · ')}</small>`:''}${m.unrated?.length?`<details class="tiny muted"><summary>PASS/HOLD: ${m.unrated.length} unranked starter${m.unrated.length===1?'':'s'}</summary><ul>${m.unrated.map(h=>`<li>#${esc(h.n)} ${esc(h.name)}: ${h.reasons.map(esc).join('; ')}</li>`).join('')}</ul></details>`:''}</div>`).join('')}${compact?`<div><b>Prime Power</b><span>${showBris?'Printed Brisnet ratings':'Matching Brisnet PP required'}</span></div><div><b>Morning Line</b><span>${d.morning_line.ranked}/${d.morning_line.eligible} priced · Reference</span></div>`:''}</div>
  ${!compact&&notice?`<p class="small" role="status">${notice.kind==='winner'?'⚠ Alternative winner':'ℹ Exacta companion'}: RR #${esc(notice.original)} → Adaptive #${esc(notice.alternative)} · ${esc(notice.message)}</p>`:''}
  ${!compact&&adaptive?`<p class="tiny muted race-day-explanation" role="status">RR Adaptive · ${esc(adaptive.configuration)} · ${esc(adaptive.reason)}</p>`:''}
  ${visibleModelIds.includes('drfBlend')&&d.drf_blend?.decision==='PASS'?`<p class="tiny muted">DRF Blend PASS · ${esc(d.drf_blend.reason)}</p>`:''}
@@ -242,7 +285,7 @@ export function dashboardHtml(d,selected='brisResearch',preview=null){
  <p class="tiny muted race-day-explanation">${showBris?'Horse rows are ordered by Brisnet RR rank; RR-unranked runners follow in program-number order.':'Horse rows are shown in program-number order.'} Other model rankings remain independent.</p>
  <p class="tiny muted race-day-explanation">Prime Power shows the number and rank printed in the Brisnet PP; printed ranks stay unchanged after scratches. RATEABLE means the field has ranking evidence; model validation and pre-race freeze verification are separate. Other numbers are each system’s rank. “—” means unranked or unavailable. ${d.has_fts?'FTS Research shows pedigree, trainer debut stats and recent workout percentile; it does not change model ranks. ?/* flag small pedigree samples.':''}</p>
  ${[...d.shortlist,...(d.remaining||[]),...(d.unranked||[])].length?table([...d.shortlist,...(d.remaining||[]),...(d.unranked||[])].sort((a,b)=>(a.ranks.brisResearch??Infinity)-(b.ranks.brisResearch??Infinity)||compare(a,b))):'<p class="small muted">Load verified PPs to compare selections.</p>'}
- ${preview!==null&&showBris?key3Html(key3Plan(ca,field(preview.brisRace).map(h=>String(h.n)))):''}
- ${!compact||showBris?pp60D15Html(d):''}
+ ${preview!==null&&showBris?combinedWagersHtml(combined,d,ca):''}
+ ${pp60D15Html(d)}
  <p class="tiny muted dashboard-footer">Morning line: ${esc(d.morning_line.provider)} · ${d.morning_line.ranked}/${d.morning_line.eligible} priced.</p><div class="dashboard-plan-controls"><button type="button" class="secondary" id="dashboardFreeze">Freeze full card</button><span id="dashboardSnapshotStatus" class="tiny muted" role="status"></span></div>`;
 }

@@ -6,7 +6,9 @@ import {reconstructPage,fingerprintPages} from './card-loader.js';
 import {brisnetDistance} from './brisnet-card-parser.js?v=20261211-distance58';
 import {premiumHistoryConditions} from './brisnet-premium-conditions.js';
 import {parseBrisnetWorkouts} from './brisnet-workouts.js';
+import {extractOperatorCalls} from './brisnet-positioned-operators-candidate.mjs';
 export const PREMIUM_PARSER_ID='BRISNET-PREMIUM-PLUS-positioned-v3';
+export const PREMIUM_CALLS_PARSER_ID='BRISNET-PREMIUM-PLUS-positioned-v4-calls';
 const clean=x=>String(x??'').replace(/\s+/g,' ').trim();
 const months={January:1,February:2,March:3,April:4,May:5,June:6,July:7,August:8,September:9,October:10,November:11,December:12};
 const short={Jan:1,Feb:2,Mar:3,Apr:4,May:5,Jun:6,Jul:7,Jly:7,Aug:8,Sep:9,Oct:10,Nov:11,Dec:12};
@@ -22,7 +24,7 @@ function connection(text,kind){
  if(annual&&annual.wins>annual.starts)throw Error('Premium Plus annual counts conflict');
  return {name:clean(m[1]),starts,wins,seconds,thirds,win:starts?100*wins/starts:null,scope:'PP local record',status:'SOURCE_COUNTS_VERIFIED',annual};
 }
-function parsePace(row,heading,today){
+function parsePace(row,heading,today,printedIntegers){
  const d=pastDate(row.text,today);if(!d)return null;
  if(internationalPrefix(row.text)){const cells={},values={};for(const key of ['e1','e2','late','shape1','shape2','speed']){values[key]=null;cells[key]={text:'',x:null,status:'INTERNATIONAL_LAYOUT_UNVERIFIED'};}return {...d,...values,...premiumHistoryConditions(row.text.replace(internationalPrefix(row.text)[0],internationalPrefix(row.text)[1]+'Intl ')),turn_time:null,race_rating:null,class_rating:null,past_post:null,status:'PARTIAL_RATINGS_SOURCE_VERIFIED',rating_gaps:Object.keys(cells).map(field=>({field,reason:cells[field].status,source_text:''})),source:{provider:'BRISNET',page:row.pageNumber,y:row.y,text:row.text,cells}};}
  const labels=Object.fromEntries(heading.items.map(i=>[clean(i.str),i.x]));
@@ -69,7 +71,8 @@ function parsePace(row,heading,today){
  const rating_gaps=Object.entries(cells).filter(([k])=>values[k]===null).map(([field,c])=>({field,reason:c.status,source_text:c.text}));
  const ratingStatus=Object.values(cells).some(c=>c.status==='MISSING_OR_AMBIGUOUS')?'RATING_COLUMNS_UNRESOLVED':rating_gaps.length?'PARTIAL_RATINGS_SOURCE_VERIFIED':'PACE_AND_SPEED_SOURCE_VERIFIED';
  const pp=row.items.find(i=>i.x>ends[5]&&i.x<ends[5]+gap&&/^\d+$/.test(i.str));
- return {...d,...values,...conditions,turn_time:values.e1!==null&&values.e2!==null?values.e2-values.e1:null,race_rating:null,class_rating:null,past_post:pp?+pp.str:null,status:ratingStatus,rating_gaps,source:{provider:'BRISNET',page:row.pageNumber,y:row.y,text:row.text,cells}};
+ const ca2_calls=Array.isArray(printedIntegers)?(extractOperatorCalls(printedIntegers,row,heading)??{status:'OPERATOR_CALLS_UNRESOLVED'}):undefined;
+ return {...d,...values,...conditions,turn_time:values.e1!==null&&values.e2!==null?values.e2-values.e1:null,race_rating:null,class_rating:null,past_post:pp?+pp.str:null,status:ratingStatus,rating_gaps,source:{provider:'BRISNET',page:row.pageNumber,y:row.y,text:row.text,cells,...(ca2_calls?{ca2_calls}:{})}};
 }
 // Short-race headings omit the standard pace columns. Keep these starts in
 // history; never shift Wind/Winner/Horse values into handicapping ratings.
@@ -82,7 +85,8 @@ function parseShortRace(row,heading,today){
  return {...d,...values,...premiumHistoryConditions(row.text),turn_time:null,race_rating:null,class_rating:null,past_post:null,status:'PARTIAL_RATINGS_SOURCE_VERIFIED',rating_gaps:Object.keys(cells).map(field=>({field,reason:cells[field].status,source_text:''})),source:{provider:'BRISNET',page:row.pageNumber,y:row.y,text:row.text,heading_text:heading.text,cells}};
 }
 export function parsePremiumCard(input,{sourceName='Brisnet Premium Plus PDF'}={}){
- const pages=input.map(p=>{const r=reconstructPage(p.items,p.pageNumber,.65);const widths=new Map(p.items.map(q=>[clean(q.str)+'|'+q.transform[4].toFixed(2)+'|'+q.transform[5].toFixed(2),q.width]));for(const row of r.lines)for(const i of row.items)i.width=widths.get(i.str+'|'+i.x.toFixed(2)+'|'+i.y.toFixed(2))||0;return r;});
+ const pages=input.map(p=>{const r=reconstructPage(p.items,p.pageNumber,.65);const widths=new Map(p.items.map(q=>[clean(q.str)+'|'+q.transform[4].toFixed(2)+'|'+q.transform[5].toFixed(2),q.width]));for(const row of r.lines)for(const i of row.items)i.width=widths.get(i.str+'|'+i.x.toFixed(2)+'|'+i.y.toFixed(2))||0;r.printedIntegers=p.printedIntegers;return r;});
+ const parserId=pages.some(p=>Array.isArray(p.printedIntegers))?PREMIUM_CALLS_PARSER_ID:PREMIUM_PARSER_ID;
  const races={},excluded=[],issues=[];let track=null,date=null;
  for(const page of pages){
   const text=page.lines.map(l=>l.text).join('\n');
@@ -100,7 +104,7 @@ export function parsePremiumCard(input,{sourceName='Brisnet Premium Plus PDF'}={
   if(track&&(name!==track||day!==date))throw Error('Mixed Premium Plus track/date');track=name;date=day;
   const distance=brisnetDistance(head.text);if(!distance)throw Error('Premium Plus primary distance unverified: race '+rn+', PDF page '+page.pageNumber+', heading '+JSON.stringify(clean(head.text).slice(0,240)));
   const surface=brisnetRaceSurface(track,head.text);
-  const r=races[rn]??={race:rn,track,date,header:head.text,dist:distance.display,distance_furlongs:distance.furlongs,surface,cls:head.items.slice(ti+2).map(i=>i.str).join(' '),conditions:{surface,primaryDistanceLine:distance.display,unsupported:mandatoryPass({header:head.text})},post:'Unverified',oddsMode:'Morning line (pre-race)',horses:[],parser_blockers:['BRISNET_SOURCE_MODEL_VALIDATION_PENDING'],source_format:'BRISNET_PREMIUM_PLUS',ratings_provider:'BRISNET',source_pages:[],brisnet_pars:null};
+  const r=races[rn]??={race:rn,track,date,header:head.text,dist:distance.display,distance_furlongs:distance.furlongs,surface,cls:head.items.slice(ti+2).map(i=>i.str).join(' '),conditions:{surface,primaryDistanceLine:distance.display,unsupported:mandatoryPass({header:head.text})},post:'Unverified',oddsMode:'Morning line (pre-race)',horses:[],parser_blockers:['BRISNET_SOURCE_MODEL_VALIDATION_PENDING'],source_format:'BRISNET_PREMIUM_PLUS',...(parserId===PREMIUM_CALLS_PARSER_ID?{ca2_input_revision:'OPERATOR_CALLS_V1'}:{}),ratings_provider:'BRISNET',source_pages:[],brisnet_pars:null};
   if(r.distance_furlongs!==distance.furlongs||r.surface!==surface)throw Error('Conflicting Premium Plus race conditions');r.source_pages.push(page.pageNumber);
   const post=page.lines.find(l=>/Post Time:/.test(l.text));if(post)r.post=post.text.replace(/^.*Post Time:\s*/,'')+' (printed zones; verify local time)';
   const par=page.lines.find(l=>/PARS:/.test(l.text));
@@ -119,14 +123,21 @@ export function parsePremiumCard(input,{sourceName='Brisnet Premium Plus PDF'}={
    const life=block.match(/Life:\s*(\d+)\s+(\d+)\s*-\s*(\d+)\s*-\s*(\d+)/);if(!life||+life[2]+ +life[3]+ +life[4]>+life[1])throw Error('Premium Plus career record unverified');
    const ml=items.filter(i=>i.x<start.transform[4]-15&&i.y<y-9&&i.y>y-18&&/^\d+(?:\/\d+|\.\d+)?$/.test(i.str));if(ml.length!==1)throw Error('Premium Plus morning line unverified: race '+rn+', PDF page '+page.pageNumber+', program '+program+', horse '+JSON.stringify(nm[1])+', positioned candidates '+ml.length+'. Original card preserved.');
    const headings=lines.filter(l=>/DATE TRK/.test(l.text)&&/\bSPD\b/.test(l.text)&&(/E1\s+E2\/\s+LP/.test(l.text)||/Wind\s+Winner\s+Horse/.test(l.text)));
-   const historical=lines.filter(l=>/^\d{2}[A-Za-z]{3}\d{2}[A-Za-z]+/.test(l.text)||internationalPrefix(l.text));if(historical.length&&headings.length!==1)throw Error('Premium Plus running-line column heading unverified');
+   const printedHistory=lines.filter(l=>/^\d{2}[A-Za-z]{3}\d{2}[A-Za-z]+/.test(l.text)||internationalPrefix(l.text));
+   // Brisnet prints abandoned/no-contest events as dated lines, but excludes
+   // them from the official Life record. Keep them as non-start source evidence.
+   const nonStartRows=printedHistory.filter(l=>/\bNo[- ]contest\s+\d+\s*$/i.test(l.text));
+   const nonStartSet=new Set(nonStartRows),historical=printedHistory.filter(l=>!nonStartSet.has(l));
+   const nonStartLines=nonStartRows.map(l=>({...pastDate(l.text,date),status:'NO_CONTEST_NON_START',source:{page:l.pageNumber,y:l.y,text:l.text}}));
+   if(nonStartRows.length)issues.push('Race '+rn+' #'+program+' '+nm[1]+': '+nonStartRows.length+' printed no-contest event(s) retained as non-start evidence');
+   if(printedHistory.length&&headings.length!==1)throw Error('Premium Plus running-line column heading unverified');
    const shortLayout=/Wind\s+Winner\s+Horse/.test(headings[0]?.text||'');
    const standardHeading=shortLayout?page.lines.find(l=>/DATE TRK/.test(l.text)&&/E1\s+E2\/\s+LP/.test(l.text)&&/\bSPD\b/.test(l.text)):headings[0];
    const history=historical.map(l=>{
-    if(!shortLayout)return parsePace(l,headings[0],date);
+    if(!shortLayout)return parsePace(l,headings[0],date,page.printedIntegers);
     // A mixed block still prints ordinary furlong races at the page's standard
     // anchors. parsePace verifies every numeric token against those positions.
-    if(premiumHistoryConditions(l.text).condition_evidence.status==='SOURCE_TOKEN_VERIFIED'&&standardHeading)return parsePace(l,standardHeading,date);
+    if(premiumHistoryConditions(l.text).condition_evidence.status==='SOURCE_TOKEN_VERIFIED'&&standardHeading)return parsePace(l,standardHeading,date,page.printedIntegers);
     return parseShortRace(l,headings[0],date);
    });
    if(history.some(h=>!h))throw Error('Premium Plus recognized historical line produced null record for '+nm[1]);
@@ -135,7 +146,7 @@ export function parsePremiumCard(input,{sourceName='Brisnet Premium Plus PDF'}={
    const printedDates=historical.map(l=>pastDate(l.text,date)?.date);
    if(printedDates.some(d=>!d)||history.some((h,i)=>h?.date!==printedDates[i]))throw Error('Premium Plus historical date/source parity failed for '+nm[1]);
    if(+life[1]>0&&history.length===0)issues.push('#'+program+' '+nm[1]+': SOURCE_HISTORY_UNVERIFIED_NOT_FTS');
-   if(+life[1]===0&&history.length)throw Error('Premium Plus FTS/running-line contradiction');
+   if(+life[1]===0&&history.length)throw Error('Premium Plus FTS/running-line contradiction: race '+rn+', page '+page.pageNumber+', #'+program+' '+nm[1]+'. Official start record requires review.');
 
    const unresolved=history.filter(l=>l.status==='RATING_COLUMNS_UNRESOLVED');if(unresolved.length)issues.push('#'+program+' '+nm[1]+': '+unresolved.length+' rows have missing pace; Unknown retained');
    const unknownConditions=history.filter(l=>l.condition_evidence.status==='UNRESOLVED');if(unknownConditions.length)issues.push('#'+program+' '+nm[1]+': '+unknownConditions.length+' historical conditions unresolved; excluded from matching');
@@ -144,10 +155,10 @@ export function parsePremiumCard(input,{sourceName='Brisnet Premium Plus PDF'}={
    const headerRegion=lines.filter(l=>l.y>y-40).map(l=>l.text).join(' '),conditional=headerRegion.match(/\b(?:Also[- ]Eligible|AE|Main Track Only|MTO)\b/i),entry=conditional?/MTO|Main Track Only/i.test(conditional[0])?'MTO':'AE':'REGULAR';
    const workRows=lines.filter(l=>/^(?:×)?\d{2}[A-Za-z]{3}(?:['’]\d{2})?\s/.test(l.text)),works=workRows.map(l=>l.text).join('\n'),workoutEvidence=parseBrisnetWorkouts(workRows,date);
    if(workoutEvidence.unresolved.length)issues.push('#'+program+' '+nm[1]+': '+workoutEvidence.unresolved.length+' workout records unresolved; retained for review');
-   r.horses.push({n:program,name:nm[1],ml:ml[0].str,odds:'—',entry_status:entry,included_in_frozen_field:entry==='REGULAR',life_starts:+life[1],lifeStarts:+life[1],j:jockey?.name||'',t:trainer?.name||'',style:'UNKNOWN',beyer_figures:[],figs:[],last:null,best:null,timeform_early:null,timeform_late:null,tfEarly:null,tfLate:null,jockey_win:jockey?.win??null,trainer_win:trainer?.win??null,trainer_context_score:null,parser_blockers:['BRISNET_SPEED_NOT_BEYER'],angles:[],source_context:{version:1,fts_research:+life[1]===0?parseFtsEvidence(n===starts.length-1?page.lines.filter(l=>l.y<=y+4&&l.y>10).map(l=>l.text).join('\n'):block,page.pageNumber):null,jockey,trainer,sire:sire?.[1]||'',dam:dam?.[1]||'',pedigree_text:[sire?.[1],dam?.[1]].filter(Boolean).join(' / '),workout_text:'',unverified_workout_page_text:works,workout_status:workoutEvidence.workout_status,workouts:workoutEvidence.workouts,workout_unresolved:workoutEvidence.unresolved,workout_scoring_enabled:false,source_page:page.pageNumber},ratings:{provider:'BRISNET',run_style:+life[1]===0?'NA':nm[2],quirin_points:+life[1]===0?null:+nm[3],prime_power:power?+power[1]:null,prime_power_rank:power?.[2]||null,prime_power_display:power?power[1]+(power[2]?' ('+power[2]+')':''):null,lines:history},source_evidence:{page:page.pageNumber,header_text:clean(start.str),life_text:life[0],program_x:programs[0].x,name_y:y}});
+   r.horses.push({n:program,name:nm[1],ml:ml[0].str,odds:'—',entry_status:entry,included_in_frozen_field:entry==='REGULAR',life_starts:+life[1],lifeStarts:+life[1],j:jockey?.name||'',t:trainer?.name||'',style:'UNKNOWN',beyer_figures:[],figs:[],last:null,best:null,timeform_early:null,timeform_late:null,tfEarly:null,tfLate:null,jockey_win:jockey?.win??null,trainer_win:trainer?.win??null,trainer_context_score:null,parser_blockers:['BRISNET_SPEED_NOT_BEYER'],angles:[],source_context:{version:1,...(nonStartLines.length?{non_start_lines:nonStartLines}:{}),fts_research:+life[1]===0?parseFtsEvidence(n===starts.length-1?page.lines.filter(l=>l.y<=y+4&&l.y>10).map(l=>l.text).join('\n'):block,page.pageNumber):null,jockey,trainer,sire:sire?.[1]||'',dam:dam?.[1]||'',pedigree_text:[sire?.[1],dam?.[1]].filter(Boolean).join(' / '),workout_text:'',unverified_workout_page_text:works,workout_status:workoutEvidence.workout_status,workouts:workoutEvidence.workouts,workout_unresolved:workoutEvidence.unresolved,workout_scoring_enabled:false,source_page:page.pageNumber},ratings:{provider:'BRISNET',run_style:+life[1]===0?'NA':nm[2],quirin_points:+life[1]===0?null:+nm[3],prime_power:power?+power[1]:null,prime_power_rank:power?.[2]||null,prime_power_display:power?power[1]+(power[2]?' ('+power[2]+')':''):null,lines:history},source_evidence:{page:page.pageNumber,header_text:clean(start.str),life_text:life[0],program_x:programs[0].x,name_y:y}});
   }
  }
  if(!Object.keys(races).length)throw Error('No Premium Plus races found');
  for(const r of Object.values(races))r.horses.sort((a,b)=>parseInt(a.n)-parseInt(b.n)||a.n.localeCompare(b.n));
- return {id:PREMIUM_PARSER_ID+':'+track+':'+date+':'+fingerprintPages(pages),schemaVersion:2,track,date,races,sourceName,parser_version:PREMIUM_PARSER_ID,source_format:'BRISNET_PREMIUM_PLUS',odds_source:'MORNING_LINE_ONLY',excluded_appendix_pages:excluded,validation_issues:issues,warnings:['Brisnet Premium Plus figures are source evidence; not Beyers or Timeform. Original models remain PASS until provider-specific scoring is validated.','Verify today\'s scratches separately; historical Scratch Watch never scratches a runner.','Workouts are structured source evidence with explicit unresolved records and inferred-year labels; workouts and trainer angles remain unscored.',...(issues.length?[issues.length+' missing-evidence notes; review pace coverage.']:[])]};
+ return {id:parserId+':'+track+':'+date+':'+fingerprintPages(pages),schemaVersion:2,track,date,races,sourceName,parser_version:parserId,source_format:'BRISNET_PREMIUM_PLUS',odds_source:'MORNING_LINE_ONLY',excluded_appendix_pages:excluded,validation_issues:issues,warnings:['Brisnet Premium Plus figures are source evidence; not Beyers or Timeform. Original models remain PASS until provider-specific scoring is validated.','Verify today\'s scratches separately; historical Scratch Watch never scratches a runner.','Workouts are structured source evidence with explicit unresolved records and inferred-year labels; workouts and trainer angles remain unscored.',...(issues.length?[issues.length+' missing-evidence notes; review pace coverage.']:[])]};
 }

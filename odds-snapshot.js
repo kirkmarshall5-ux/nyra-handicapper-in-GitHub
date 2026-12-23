@@ -1,5 +1,6 @@
 import {oddsSourceForTrack} from './multitrack-odds.js';
 import {matchUpdateRunner,runnerName,runnerProgram} from './runner-identity.js';
+import {conditionalPending} from './conditional-entry-update.js';
 export function applyOddsSnapshot(race,snapshot,now=Date.now(),{preserveScratches=false}={}){
  const source=oddsSourceForTrack(race.track);
  if(source.mode!=='automatic')throw Error('No NYRA odds adapter for '+race.track);
@@ -27,7 +28,7 @@ export function applyOddsSnapshot(race,snapshot,now=Date.now(),{preserveScratche
  }
  // Missing active runners still reject the whole update. Once a scratch is
  // verified, the source may omit that runner without restoring it.
- const missing=out.horses.filter(h=>!matched.has(h)&&!(preserveScratches&&h.odds==='SCR'));
+ const missing=out.horses.filter(h=>!matched.has(h)&&!(preserveScratches&&(h.odds==='SCR'||conditionalPending(h)||h.field_status_evidence?.status==='EQUIBASE_MTO_ELIGIBLE')));
  if(missing.length)throw Error('Incomplete field; missing '+missing.map(h=>(h.n?'#'+h.n+' ':'')+h.name).join(', ')+'; previous prices retained');
  if(!matched.size)throw Error('No loaded runners matched; previous prices retained');
  out.odds_snapshot={fetchedAt:snapshot.fetchedAt,upstreamAgeSeconds:snapshot.upstreamAgeSeconds,sourceUrl:snapshot.sourceUrl};
