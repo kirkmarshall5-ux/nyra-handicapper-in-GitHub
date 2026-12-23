@@ -12,6 +12,11 @@ export function pairedRace(cards,provider,anchor){
  if(!matchingCard({...card,...r},anchor)||Number(r.race)!==Number(anchor.race))return {race:null,reason:'Race identity requires verification.'};
  return {race:structuredClone(r),reason:null};
 }
+// Only a genuine DRF PP for this exact race enables its shared/printed column.
+export function hasMatchingDrfRace(cards,anchor){
+ const card=cards?.DRF;
+ return !!card?.id&&!/(^|:)sample(:|$)/i.test(card.id)&&!!anchor&&!!pairedRace(cards,'DRF',anchor).race;
+}
 export function putProviderCard(cards,card,expected=cardProvider(card)){
  if(!PROVIDERS.includes(expected)||cardProvider(card)!==expected)throw Error(`This PDF is ${cardProvider(card)}, not ${expected}. Use its matching upload button.`);
  return {...cards,[expected]:structuredClone(card)};

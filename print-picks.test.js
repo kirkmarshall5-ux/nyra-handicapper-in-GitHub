@@ -21,8 +21,20 @@ test('unconfirmed AEs and mismatched dates do not become printed selections',()=
  const c=card();c.races[1].horses[3].entry_status='AE';c.races[1].horses[3].included_in_frozen_field=false;
  const drf={...structuredClone(c),source_format:'DRF',date:'2026-10-25'};
  const s=buildPicksSheet({cards:{BRISNET:c,DRF:drf},card:c},(id,r)=>({...ranked(id,r),rankings:r.horses.filter(h=>h.entry_status==='REGULAR')}));
- assert.deepEqual(s.races[0].conditional,['4']);assert.equal(s.races[0].columns.find(c=>c.id==='drfV44c').available??false,false);
+ assert.deepEqual(s.races[0].conditional,['4']);assert.equal(s.races[0].columns.some(c=>c.id==='drfV44c'),false);
  assert.deepEqual(s.races[0].columns.find(c=>c.id==='brisResearch').picks,['1','2','3']);
+});
+test('DRF print visibility requires a genuine matching PP per race; stale or sample cards never appear',()=>{
+ const c=card();c.races[2]={...race(),race:2};
+ const real={...card(),id:'uploaded-drf',source_format:'DRF'};
+ const shows=s=>s.races.map(r=>r.columns.some(x=>x.id==='drfV44c'));
+ const sheet=drf=>buildPicksSheet({cards:{BRISNET:c,DRF:drf},card:c},ranked);
+ assert.deepEqual(shows(sheet(real)),[true,false]);
+ for(const stale of [{...real,date:'2026-10-27'},{...real,track:'Aqueduct'},{...real,id:'v4.4c:sample:belmont-park:2026-10-03'}, {...real,source_format:'BRISNET_PREMIUM_PLUS'}, {...real,races:{1:{...race(),race:2}}}]){
+  const s=sheet(stale);assert.deepEqual(shows(s),[false,false]);
+  assert.doesNotMatch(new TextDecoder().decode(picksPdf(s)),/\(DRF\) Tj/);
+ }
+ assert.match(new TextDecoder().decode(picksPdf(sheet(real))),/\(DRF\) Tj/);
 });
 test('partial field paper combinations remain unavailable rather than padded',()=>{
  assert.equal(paperWagers(['2']).exacta,'Unavailable');assert.equal(paperWagers(['2','3']).trifecta,'Unavailable');
