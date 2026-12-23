@@ -1,5 +1,5 @@
 // Research-only CLI. It accepts one original pre-race PP and a manually confirmed
-// roster, never a result chart. A local digest is NOT an independent timestamp.
+// roster, never a result chart. The local digest checks saved record integrity; there is no independent timestamp.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
@@ -24,4 +24,4 @@ const card={...parsePPCard(pages,{sourceName:path.basename(ppFile)}),source_sha2
 // Capture time is taken after parsing, and never accepted from command-line inputs.
 const seal=captureForward({card,number:confirmation.race,confirmation,pdfjsVersion:pdfjs.version});
 await fs.writeFile(out,JSON.stringify(seal,null,2),{flag:'wx'});
-console.log(JSON.stringify({output:out,digestSha256:seal.digestSha256,notice:'Local candidate only. Independently register exact digest before scheduled post and retain the original receipt. No claims of prospective validation yet.'},null,2));
+console.log(JSON.stringify({output:out,digestSha256:seal.digestSha256,notice:'Local pre-race research capture. Save this record before the race; no external receipt or registration required. Not independently timestamped.'},null,2));
