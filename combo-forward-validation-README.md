@@ -19,10 +19,12 @@ and three $2 rank-1-over-ranks-2/3/4 hypothetical exactas constant.
   sourceUrl: official HTTPS reference, verifiedByUser:true, observedAt: full ISO timestamp}).
 - Run `node scripts/combo-forward-capture.mjs original-pp.pdf confirmation.json`.
   Capture refuses expired times and atomically publishes one sealed record per
-  normalized PP track heading, date and race number in the current user's
+  existing historical track identity, date and race number in the current user's
   home directory under `.nyra-combo-forward/captures`. Keep this directory
   private and backed up; do not rename, delete, or edit captures. Duplicate
-  protection is local to this registry, not across devices or track-name aliases.
+  protection is local to this registry, not across devices. Known track aliases
+  follow the existing historical matching helper; unknown aliases are not inferred.
+  Prior draft registry keys cannot bypass duplicate rejection.
   Retain any earlier manual captures separately for review; do not count them twice.
 - Retain the original PP, confirmation, and sealed local record privately before
   the race. No GitHub issue, external timestamp service or receipt is required.
@@ -50,3 +52,13 @@ Run `node --test combo-forward-validation.test.mjs`. The checked source model
 identities are Combined v2 shadow, CA-2 v1.0, Brisnet RR current locked version.
 All data in committed tests are synthetic. Separate local real-PDF parity tests
 are retrospective only. Requires a future dated PP saved locally before the race and a matching official chart to begin the local forward cohort.
+
+## December 24 retrospective integration test (not forward evidence)
+Original Oaklawn 2026-12-20 Brisnet PP and Equibase chart: 10 PP races,
+9 parseable chart races, 1 excluded coupled-entry race. With a controlled
+historical fixture clock and chart-derived roster in a temporary registry,
+9 seals registered and reopened, 9 duplicates rejected, 8 common settled
+races / 24 settled model results / 3 PASS decisions. The unmodified live-clock
+CLI refused the completed PP and created no capture. Neither fixture nor
+chart-derived selections enter the prospective research ledger. 15 targeted
+unit tests pass; the genuine pre-race capture and device workflow remain open.
