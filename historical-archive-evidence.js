@@ -1,5 +1,6 @@
 // Research-only archive evidence layer; not wired into live storage.
 import {cardProvider} from './dual-pp-cards.js';
+import {reconcileChartStarters} from './historical-chart-reconcile.js';
 import {importHistoricalSnapshot,evaluateHistoricalRace,verifyOfficial} from './historical-results.js?v=20261207-adaptive';
 const canonical=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const key=(...v)=>JSON.stringify(v);
@@ -22,6 +23,27 @@ function sourceIdentity(card){
  if(!sources.length||sources.some(s=>!s.provider||!s.sha256||!s.parserVersion))return null;
  return key(card.snapshot.track,card.snapshot.date,sources.map(s=>key(s.provider,s.sha256,s.parserVersion)).sort());
 }
+// A newly admitted starter may legitimately have no printed Prime Power.
+// Permit only this unavailable reference after verified roster reconciliation;
+// the original pending snapshot and its rankings are retained in storage.
+function unavailablePrimePowerFromNewStarter(card,oldRace,corrected,model){
+ if(model.id!=='primePower'||model.model_id!=='BRISNET-PRIME-POWER-source'||!card.pendingInputs?.length)return false;
+ const ref=corrected.models.find(m=>m.id===model.id&&m.model_id===model.model_id);
+ if(!ref||ref.available!==false||ref.decision!=='REFERENCE'||ref.reason!=='Prime Power missing for active starter(s)')return false;
+ const source=card.pendingInputs.find(p=>cardProvider(p.card)==='BRISNET')?.card?.races?.[oldRace.race.number];
+ if(!source||!reconcileChartStarters(source.horses,corrected.field).ok)return false;
+ const byProgram=new Map(source.horses.map(h=>[String(h.n),h]));
+ const oldPrograms=new Set(oldRace.field.map(h=>String(h.n)));
+ const missing=corrected.field.filter(h=>{
+  const rating=byProgram.get(String(h.n))?.ratings;
+  const printed=rating?.prime_power_display||(Number.isFinite(rating?.prime_power)?rating.prime_power.toFixed(1):null);
+  return !/^\s*\d+(?:\.\d+)?(?:\s|$|\()/.test(String(printed??''));
+ }).map(h=>String(h.n));
+ if(!missing.length||missing.some(n=>oldPrograms.has(n)))return false;
+ const programs=arr=>arr.map(h=>String(h.n)).sort();
+ const rated=corrected.field.filter(h=>!missing.includes(String(h.n)));
+ return canonical(programs(ref.unrated??[]))===canonical(missing.sort())&&canonical(programs(ref.rankings??[]))===canonical(programs(rated));
+}
 export function recoveryProjection(records){
  const verified=new Map();
  for(const card of records){
@@ -39,7 +61,7 @@ export function recoveryProjection(records){
   const races=card.snapshot.races.filter(r=>{
    if(card.officials[r.race.number])return true;
    const candidates=verified.get(key(source,Number(r.race.number)))||[];
-   return !candidates.some(v=>(card.pendingInputs?.length||v.race.surface===r.race.surface)&&!!v.cancelled===!!r.cancelled&&r.models.every(m=>!m.available||!m.rankings.length||v.models.some(n=>n.id===m.id&&n.model_id===m.model_id&&n.available&&n.rankings.length)));
+   return !candidates.some(v=>(card.pendingInputs?.length||v.race.surface===r.race.surface)&&!!v.cancelled===!!r.cancelled&&r.models.every(m=>!m.available||!m.rankings.length||v.models.some(n=>n.id===m.id&&n.model_id===m.model_id&&n.available&&n.rankings.length)||unavailablePrimePowerFromNewStarter(card,r,v,m)));
   });
   return {...card,snapshot:{...card.snapshot,races}};
  });
