@@ -67,12 +67,25 @@ export function recoveryProjection(records){
  });
 }
 
-export function mergeEvidence(existing,incoming){
+// Reuse only transaction-owned or freshly parsed input; public callers retain copy isolation.
+export function mergeEvidence(existing,incoming,{reuseOwnedRecords=false}={}){
  const records=[],seen=new Set(),models=new Map(),officials=new Map(),fields=new Map(),times=new Map(),conflicts=[];
  const inputPool=new Map(),inputMemo=new WeakMap();
- const internInput=p=>{if(inputMemo.has(p))return inputMemo.get(p);const sig=canonical(p);if(!inputPool.has(sig))inputPool.set(sig,{id:inputPool.size,input:structuredClone(p)});const entry=inputPool.get(sig);inputMemo.set(p,entry);return entry;};
+ let nextInputId=0;
+ // Source identity is only a bucket, never proof of equality. Compare full
+ // canonical contents when distinct objects share that identity; discard
+ // large strings rather than retaining a second copy of the whole PP archive.
+ const internInput=p=>{
+  if(inputMemo.has(p))return inputMemo.get(p);
+  const c=p.card,bucketKey=key(cardProvider(c),c.source_sha256,c.parser_version,c.track,c.date);
+  let bucket=inputPool.get(bucketKey);if(!bucket){bucket=[];inputPool.set(bucketKey,bucket);}
+  let entry;
+  if(bucket.length){const sig=canonical(p);entry=bucket.find(e=>canonical(e.input)===sig);}
+  if(!entry){entry={id:nextInputId++,input:reuseOwnedRecords?p:structuredClone(p)};bucket.push(entry);}
+  inputMemo.set(p,entry);return entry;
+ };
  for(const raw of [...existing,...incoming]){
-  const card={snapshot:importHistoricalSnapshot(raw.snapshot),officials:structuredClone(raw.officials||{})};
+  const card={snapshot:importHistoricalSnapshot(raw.snapshot,{reuseOwnedSnapshot:reuseOwnedRecords}),officials:reuseOwnedRecords?(raw.officials||{}):structuredClone(raw.officials||{})};
   let inputIds=null;
   if(raw.pendingInputs!==undefined){
    if(!Array.isArray(raw.pendingInputs)||!raw.pendingInputs.length||raw.pendingInputs.some(p=>!p.card||p.card.track!==card.snapshot.track||p.card.date!==card.snapshot.date))throw Error('Invalid pending PP source evidence');

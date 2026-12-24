@@ -194,3 +194,25 @@ test('no exception when Prime Power exists, roster is unverified, or another mod
   (a,b)=>{b.snapshot.sources[0].sha256='different';},
  ]){const [a,b]=offTurfFixture();mutate(a,b);assert.ok(mergeEvidence([a],[b]).conflicts.some(x=>x.type==='FIELD_OR_CONDITIONS'));}
 });
+
+test('transaction-owned merge matches copy-isolated merge; same source fingerprint is not proof of equal PP evidence',()=>{
+ const a=card();
+ const source={provider:'BRISNET',sha256:'a'.repeat(64),parserVersion:'fixture'};
+ a.snapshot.sources=[source];
+ a.pendingInputs=[{card:{track:a.snapshot.track,date:a.snapshot.date,source_format:'BRISNET',source_sha256:source.sha256,parser_version:source.parserVersion,races:{1:{horses:[{n:'1',name:'Alpha',ratings:{prime_power:100}}]}}}}];
+ const duplicate=structuredClone(a);
+ duplicate.pendingInputs[0].card={...Object.fromEntries(Object.entries(duplicate.pendingInputs[0].card).reverse())};
+ const different=structuredClone(a);different.pendingInputs[0].card.races[1].horses[0].ratings.prime_power=101;
+ const originals=[a,duplicate,different],before=JSON.stringify(originals);
+ const isolated=mergeEvidence([],originals),owned=mergeEvidence([],originals,{reuseOwnedRecords:true});
+ assert.deepEqual(owned,isolated);
+ assert.equal(owned.records.length,2);
+ assert.notEqual(owned.records[0].pendingInputs[0],owned.records[1].pendingInputs[0]);
+ assert.equal(owned.records[0].snapshot,a.snapshot);
+ assert.notEqual(isolated.records[0].snapshot,a.snapshot);
+ assert.equal(JSON.stringify(originals),before);
+ assert.deepEqual(mergeEvidence(owned.records,[duplicate],{reuseOwnedRecords:true}),owned);
+ const bad=structuredClone(a);bad.pendingInputs[0].card.parser_version='bad';
+ assert.throws(()=>mergeEvidence(owned.records,[bad],{reuseOwnedRecords:true}),/Invalid pending PP source evidence/);
+ assert.equal(JSON.stringify(originals),before);
+});

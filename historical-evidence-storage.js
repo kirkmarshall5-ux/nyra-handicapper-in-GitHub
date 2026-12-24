@@ -4,13 +4,16 @@ import {mergePendingCharts} from './historical-pending-charts.js';
 import {readArchive} from './historical-archive.js';
 import {mergeEvidence,exportEvidence,restoreEvidence} from './historical-archive-evidence.js';
 const DB='nyra-historical-evidence-v1';
-const analyzed=(records,plan)=>plan?mergeEvidence(projectCertifiedRecovery(records,plan),[]):mergeEvidence(records,[]);
+// The records originate from IndexedDB or an owned import, never external mutable caller state.
+const analyzed=(records,plan)=>mergeEvidence(plan?projectCertifiedRecovery(records,plan):records,[],{reuseOwnedRecords:true});
 function recordsEqual(a,b){
  if(a.length!==b.length)return false;
- const memo=new WeakMap(),pool=new Map();
- const id=p=>{if(memo.has(p))return memo.get(p);const sig=JSON.stringify(p);if(!pool.has(sig))pool.set(sig,pool.size);const n=pool.get(sig);memo.set(p,n);return n;};
- const signature=r=>JSON.stringify([r.snapshot,r.officials||{},r.pendingInputs?.map(id)??null]);
- return a.every((r,i)=>signature(r)===signature(b[i]));
+ const same=(x,y)=>x===y||JSON.stringify(x)===JSON.stringify(y);
+ return a.every((r,i)=>{
+  const other=b[i],x=r.pendingInputs??null,y=other.pendingInputs??null;
+  return same(r.snapshot,other.snapshot)&&same(r.officials||{},other.officials||{})&&
+   (x===y||x!==null&&y!==null&&x.length===y.length&&x.every((input,j)=>same(input,y[j])));
+ });
 }
 function projectedResult(result,plan){if(!plan)return result;const projected=analyzed(result.records,plan);return {...result,conflicts:projected.conflicts,uniqueRaces:projected.uniqueRaces,uniqueModelVersions:projected.uniqueModelVersions};}
 // Compare complete verified evidence, not merely race counts.
@@ -180,7 +183,7 @@ export async function importEvidenceData(backup,{replace=false}={}){
   storedPlan.onsuccess=()=>{try{
    const existing=evidence.result||[],plan=mergeCertifiedRecoveryPlan(storedPlan.result,incomingPlan);
    if(replace&&storedPlan.result&&!incomingPlan)throw Error('Replacement backup lacks certified recovery plan; use merge instead');
-   result=projectedResult(replace?validated:mergeEvidence(existing,validated.records),plan);
+   result=projectedResult(replace?validated:mergeEvidence(existing,validated.records,{reuseOwnedRecords:true}),plan);
    if(replace&&(!result.records.length||result.conflicts.length))throw Error('Replacement requires a nonempty conflict-free backup');
    if(incomingPlan&&result.conflicts.length)throw Error('Certified recovery would introduce unresolved conflicts; database preserved');
    assertVerifiedPreserved(existing,result.records);
@@ -189,7 +192,7 @@ export async function importEvidenceData(backup,{replace=false}={}){
    if(replace){s.put({...exportEvidence(existing),pendingCharts:pending.result||[],...(storedPlan.result?{recoveryPlan:storedPlan.result}:{})},'preReplacementBackup');s.put(true,'completeRestoreApplied');}
    if(plan){for(const d of plan.nonRun)if(!mergedCharts.some(c=>c.sha256===d.sourceSha256))throw Error('Certified non-run chart evidence missing');s.put(plan,'recoveryPlan');}
    changed=!recordsEqual(existing,result.records)||!!incomingPlan&&!storedPlan.result;
-   if(changed){s.put(internPendingInputs(result.records),'records');s.put(crypto.randomUUID(),'recordsRevision');}s.put(summarizeHistoricalConflicts(result.conflicts),'conflictSummary');
+   if(changed){s.put(result.records,'records');s.put(crypto.randomUUID(),'recordsRevision');}s.put(summarizeHistoricalConflicts(result.conflicts),'conflictSummary');
    s.put(mergedCharts,'pendingCharts');
   }catch(e){error=e;t.abort();}};
   t.oncomplete=()=>{resolve(result);if((changed||replace)&&typeof window!=='undefined')window.dispatchEvent(new Event('historical-evidence-changed'));};
@@ -229,3 +232,4 @@ export async function readConflictSummary(){
 export async function readConfirmedNonRunKeys(){
  const d=await open();try{return await new Promise((resolve,reject)=>{const t=d.transaction('evidence'),s=t.objectStore('evidence'),r=s.get('records'),p=s.get('pendingCharts'),plan=s.get('recoveryPlan');t.oncomplete=()=>{try{resolve(confirmedNonRunKeys(r.result||[],p.result||[],plan.result));}catch(e){reject(e);}};t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||Error('Non-run inventory read aborted'));});}finally{d.close();}
 }
+

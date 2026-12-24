@@ -44,14 +44,14 @@ export function historicalSnapshot({dashboards,sources=[],capturedAt=new Date().
  });
  return {schema:HISTORICAL_SCHEMA,kind:'RETROSPECTIVE',capturedAt,track:first.track,date:first.date,sources:copy(sources),races,notice:'Historical replay using the recorded model versions. Not verified pre-race profitability.'};
 }
-export function importHistoricalSnapshot(value){
+export function importHistoricalSnapshot(value,{reuseOwnedSnapshot=false}={}){
  if(value?.schema==='nyra-local-research-freeze-v1'){
   const out=historicalSnapshot({dashboards:(value.races||[]).map(r=>r.dashboard),capturedAt:value.captured_at_utc,sources:[{name:value.card_id||'Imported full-card freeze',capturedAt:value.captured_at_utc,originalSchema:value.schema}]});
   out.notice='Imported saved selections; capture time retained. Pre-race timing is not certified. Treated as retrospective.';
   return out;
  }
  if(value?.schema!==HISTORICAL_SCHEMA||value.kind!=='RETROSPECTIVE'||!Array.isArray(value.races)||!value.races.length)fail('Use a Historical Results backup or a Freeze All Models JSON.');
- const out=copy(value),seen=new Set();
+ const out=reuseOwnedSnapshot?value:copy(value),seen=new Set();
  if(!out.track||!/^\d{4}-\d{2}-\d{2}$/.test(out.date||'')||!Number.isFinite(Date.parse(out.capturedAt)))fail('Invalid snapshot identity or capture time.');
  for(const r of out.races){
   validateField(r.field);
@@ -144,3 +144,4 @@ export function summarizeCommonRaces(rows,modelIds){
  for(const [,g] of matched){if(new Set(modelIds.map(id=>g.get(id).stake)).size!==1)fail('Common-race comparison requires equal stake.');}
  return {modelIds:[...modelIds],races:matched.length,raceKeys:matched.map(([key])=>JSON.parse(key)),summary:summarizeHistorical(matched.flatMap(([,g])=>modelIds.map(id=>g.get(id))))};
 }
+
