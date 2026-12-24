@@ -2,13 +2,15 @@
 // roster, never a result chart. The local digest checks saved record integrity; there is no independent timestamp.
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import {homedir} from 'node:os';
 import {createHash} from 'node:crypto';
 import {restoredPage} from '../release-card-parser.js';
 import {premiumPrintedIntegers} from '../brisnet-positioned-operators-candidate.mjs';
 import {parsePPCard} from '../pp-format-router.js';
 import {captureForward} from '../combo-forward-validation.mjs';
-const [ppFile,confirmationFile,out,...extra]=process.argv.slice(2);
-if(!ppFile||!confirmationFile||!out||extra.length)throw Error('Usage: node scripts/combo-forward-capture.mjs original-pp.pdf confirmation.json new-seal.json');
+import {registerCapture} from '../combo-forward-registry.mjs';
+const [ppFile,confirmationFile,...extra]=process.argv.slice(2);
+if(!ppFile||!confirmationFile||extra.length)throw Error('Usage: node scripts/combo-forward-capture.mjs original-pp.pdf confirmation.json');
 const pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');
 if(pdfjs.version!=='4.10.38')throw Error('Pinned PDF.js 4.10.38 required');
 const confirmation=JSON.parse(await fs.readFile(confirmationFile,'utf8'));
@@ -23,5 +25,6 @@ try{
 const card={...parsePPCard(pages,{sourceName:path.basename(ppFile)}),source_sha256:createHash('sha256').update(bytes).digest('hex')};
 // Capture time is taken after parsing, and never accepted from command-line inputs.
 const seal=captureForward({card,number:confirmation.race,confirmation,pdfjsVersion:pdfjs.version});
-await fs.writeFile(out,JSON.stringify(seal,null,2),{flag:'wx'});
+const {path:out}=await registerCapture(path.join(homedir(),'.nyra-combo-forward','captures'),seal);
 console.log(JSON.stringify({output:out,digestSha256:seal.digestSha256,notice:'Local pre-race research capture. Save this record before the race; no external receipt or registration required. Not independently timestamped.'},null,2));
+
