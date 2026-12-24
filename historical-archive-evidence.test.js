@@ -165,3 +165,32 @@ test('conflicting inferred times downgrade chronology without losing wagers; ver
 });
 
 test('unverified payout cannot override verified settlement in either order',()=>{const a=verified(),b=structuredClone(a);b.officials[1].verified=false;b.officials[1].win2=99;for(const [x,y] of [[a,b],[b,a]]){const z=settleEvidence([x],[y]);assert.deepEqual(z.conflicts,[]);assert.deepEqual(z.rows,settleEvidence([a]).rows);}});
+
+function offTurfFixture(){
+ const prior=verified();prior.officials={};
+ const s=prior.snapshot,r=s.races[0],source={provider:'BRISNET',sha256:'test-pp',parserVersion:'test-parser'};
+ s.sources=[source];r.race.surface='Turf';
+ const pp={id:'primePower',model_id:'BRISNET-PRIME-POWER-source',decision:'REFERENCE',available:true,rankings:r.field.map((h,i)=>({...h,rank:i+1,score:100-i}))};
+ r.models.push(pp);
+ const entrant={n:'3',name:'First Timer'};
+ prior.pendingInputs=[{card:{track:s.track,date:s.date,source_format:'BRISNET',source_sha256:source.sha256,parser_version:source.parserVersion,races:{1:{horses:[...r.field.map((h,i)=>({...h,ratings:{prime_power:100-i}})),{...entrant,ratings:{prime_power:null},entry_status:'MTO'}]}}}}];
+ const revised=structuredClone(prior);delete revised.pendingInputs;const q=revised.snapshot.races[0];q.race.surface='Dirt';q.field=[...q.field,entrant];q.models[0].decision='PASS';q.models[1]={...pp,available:false,reason:'Prime Power missing for active starter(s)',unrated:[entrant]};
+ revised.officials[1]={track:s.track,date:s.date,race:1,field:structuredClone(q.field),surface:'Dirt',distance:'6F',finish:['3','1','2'],win2:8,exactaPay:12,exactaBase:1,verified:true,sourceRef:'fixture.pdf'};
+ return [prior,revised];
+}
+test('confirmed admission without printed Prime Power preserves original and supersedes pending field',()=>{
+ const [a,b]=offTurfFixture(),result=settleEvidence([a],[b]);
+ assert.equal(result.conflicts.length,0);assert.equal(result.records.length,2);assert.deepEqual(result.records[0],a);
+ assert.equal(result.uniqueRaces,1);assert.equal(result.rows.some(r=>r.model==='primePower'),false);
+ assert.equal(result.rows.some(r=>r.included),false);
+ assert.equal(mergeEvidence(result.records,[b]).records.length,2);
+});
+test('no exception when Prime Power exists, roster is unverified, or another model is lost',()=>{
+ for(const mutate of [
+  (a,b)=>{a.pendingInputs[0].card.races[1].horses[2].ratings.prime_power=88;},
+  (a,b)=>{b.officials[1].verified=false;},
+  (a,b)=>{b.snapshot.races[0].models[0].available=false;},
+  (a,b)=>{b.snapshot.races[0].models[1].unrated=[];},
+  (a,b)=>{b.snapshot.sources[0].sha256='different';},
+ ]){const [a,b]=offTurfFixture();mutate(a,b);assert.ok(mergeEvidence([a],[b]).conflicts.some(x=>x.type==='FIELD_OR_CONDITIONS'));}
+});
