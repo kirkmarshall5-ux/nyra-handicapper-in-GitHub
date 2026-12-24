@@ -35,3 +35,43 @@ test('database export and compact round-trip retain the stored recovery plan and
   }
  }finally{if(previous===undefined)delete globalThis.indexedDB;else globalThis.indexedDB=previous;}
 });
+
+test('official NYRA cancellation dates classify precisely the 24 stored races without changing backups',()=>{
+ const card=(track,date,numbers,officials={})=>({snapshot:{track,date,races:numbers.map(number=>({race:{number}}))},officials});
+ const all=Array.from({length:10},(_,i)=>i+1);
+ const records=[card('Aqueduct','2025-11-30',all),card('Aqueduct','2025-12-14',all),card('Aqueduct','2026-02-22',all),card('Belmont Park','2025-11-30',all),card('Aqueduct','2025-11-29',all)];
+ const expected=new Set([['2025-11-30',2,9],['2025-12-14',1,8],['2026-02-22',1,8]].flatMap(([date,start,end])=>Array.from({length:end-start+1},(_,i)=>JSON.stringify(['Aqueduct',date,i+start]))));
+ const original=JSON.stringify(records);
+ for(const recovery of [null,plan]){
+  assert.deepEqual(confirmedNonRunKeys(records,[],recovery),expected);
+  assert.equal(JSON.stringify(records),original);
+ }
+ assert.equal(confirmedNonRunKeys([],[],null).size,0);
+ assert.equal(confirmedNonRunKeys([card('Aqueduct','2025-11-30',[1,10])],[],null).size,0);
+ assert.equal(confirmedNonRunKeys([card('Aqueduct','2025-11-30',[2])],[],null).size,1);
+ assert.equal(confirmedNonRunKeys([card('Aqueduct','2025-11-30',[2]),card('Aqueduct','2025-11-30',[2])],[],null).size,1);
+});
+test('new cancellation classification never overrides later verified result or chart',()=>{
+ const record={snapshot:{track:'Aqueduct',date:'2025-11-30',races:[{race:{number:2}},{race:{number:3}},{race:{number:4}}]},officials:{}};
+ const next={...record,officials:{2:{verified:true}}};
+ const chart={parsed:{races:[{track:'AQUED / UCT',date:'2025-11-30',race:3,verified:true},{track:'AQUEDUCT',date:'2025-11-30',race:4,verified:false}]}};
+ assert.deepEqual(confirmedNonRunKeys([record,next],[chart],null),new Set([JSON.stringify(['Aqueduct','2025-11-30',4])]));
+ assert.equal(confirmedNonRunKeys([record],[{parsed:{races:[{track:'Belmont Park',date:'2025-11-30',race:3,verified:true}]}}],null).size,3);
+});
+test('existing IndexedDB inventory reader automatically uses the new cancellation classification',async()=>{
+ const {readConfirmedNonRunKeys}=await import('./historical-evidence-storage.js');
+ const previous=globalThis.indexedDB;
+ const records=[{snapshot:{track:'Aqueduct',date:'2026-02-22',races:[{race:{number:1}}]},officials:{}}];
+ const values={records,pendingCharts:[],recoveryPlan:null};
+ try{
+  globalThis.indexedDB={open(){
+   const q={};
+   queueMicrotask(()=>{q.result={close(){},transaction(){
+    const t={objectStore(){return {get(key){return {result:values[key]};}};}};
+    queueMicrotask(()=>t.oncomplete());return t;
+   }};q.onsuccess();});
+   return q;
+  }};
+  assert.deepEqual(await readConfirmedNonRunKeys(),new Set([JSON.stringify(['Aqueduct','2026-02-22',1])]));
+ }finally{if(previous===undefined)delete globalThis.indexedDB;else globalThis.indexedDB=previous;}
+});
