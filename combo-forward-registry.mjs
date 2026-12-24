@@ -1,0 +1,34 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {createHash, randomUUID} from 'node:crypto';
+import {validateSeal} from './combo-forward-validation.mjs';
+
+// One immutable capture per normalized race identity. No production integration.
+export function registryKey(race) {
+  const track = String(race?.track ?? '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
+  const date = race?.date, number = Number(race?.number);
+  if (!track || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isSafeInteger(number) || number < 1) throw Error('Invalid race identity');
+  return createHash('sha256').update(JSON.stringify([track,date,number])).digest('hex');
+}
+export async function registerCapture(directory, seal) {
+  const record = validateSeal(seal);
+  const key = registryKey(record.race);
+  await fs.mkdir(directory,{recursive:true,mode:0o700});
+  const target = path.join(directory,key+'.json');
+  const temporary = path.join(directory,'.'+randomUUID()+'.tmp');
+  try {
+    const handle = await fs.open(temporary,'wx',0o600);
+    try { await handle.writeFile(JSON.stringify(seal,null,2)); await handle.sync(); }
+    finally { await handle.close(); }
+    // Atomic exclusive publication: concurrent writers cannot replace a capture.
+    try { await fs.link(temporary,target); }
+    catch (error) { if(error.code==='EEXIST') throw Error('Race already registered; no replacement or duplicate'); throw error; }
+    return {key,path:target};
+  } finally { await fs.rm(temporary,{force:true}); }
+}
+export async function readCapture(directory,race) {
+  const key=registryKey(race);
+  const seal=JSON.parse(await fs.readFile(path.join(directory,key+'.json'),'utf8'));
+  if(registryKey(validateSeal(seal).race)!==key) throw Error('Registry identity mismatch');
+  return seal;
+}
