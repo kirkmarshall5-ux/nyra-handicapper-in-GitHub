@@ -75,3 +75,17 @@ test('existing IndexedDB inventory reader automatically uses the new cancellatio
   assert.deepEqual(await readConfirmedNonRunKeys(),new Set([JSON.stringify(['Aqueduct','2026-02-22',1])]));
  }finally{if(previous===undefined)delete globalThis.indexedDB;else globalThis.indexedDB=previous;}
 });
+
+test('Kentucky Downs September 3 shortened card classifies only stored races 8–11; verified evidence wins',()=>{
+ const card=(track,date,numbers,officials={})=>({snapshot:{track,date,races:numbers.map(number=>({race:{number}}))},officials});
+ const numbers=Array.from({length:12},(_,i)=>i+1),date='2026-09-03';
+ const records=[card('Kentucky Downs',date,numbers),card('Kentucky Downs','2026-09-04',numbers),card('Churchill Downs',date,numbers)];
+ const key=n=>JSON.stringify(['Kentucky Downs',date,n]);
+ const original=JSON.stringify(records);
+ assert.deepEqual(confirmedNonRunKeys(records,[],null),new Set([8,9,10,11].map(key)));
+ assert.equal(JSON.stringify(records),original);
+ assert.equal(confirmedNonRunKeys([],[],null).size,0);
+ const official=card('KENTUCKY DOWNS',date,[8],{8:{verified:true}});
+ const chart={parsed:{races:[{track:'KENTUCKY / DOWNS',date,race:9,verified:true},{track:'Kentucky Downs',date,race:10,verified:false}]}};
+ assert.deepEqual(confirmedNonRunKeys([...records,official],[chart],null),new Set([10,11].map(key)));
+});
