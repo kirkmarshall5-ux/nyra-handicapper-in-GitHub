@@ -117,3 +117,23 @@ test('registry rejects malformed race identity and misplaced intact records',asy
  await fs.writeFile(path.join(dir,registryKey(other)+'.json'),JSON.stringify(s));
  await assert.rejects(readCapture(dir,other),/identity mismatch/);
 });
+
+test('canonical historical track identity catches the established Los Alamitos alias, but keeps separate venues distinct',async t=>{
+ const dir=await registryFixture(t),s=rated();
+ s.record.race.track='Los Alamitos TB';
+ const first=digest(s.record);
+ await registerCapture(dir,first);
+ assert.deepEqual(await readCapture(dir,{...s.record.race,track:'Los Alamitos Race Course'}),first);
+ const other=structuredClone(s.record);other.race.track='Los Alamitos Race Course';
+ await assert.rejects(registerCapture(dir,digest(other)),/already registered/);
+ assert.notEqual(registryKey({...other.race,track:'Belmont Park'}),registryKey({...other.race,track:'Belmont at the Big A'}));
+});
+
+test('legacy registry filename cannot bypass the canonical identity check',async t=>{
+ const dir=await registryFixture(t),s=rated();
+ const {track,date,number}=s.record.race;
+ const oldKey=createHash('sha256').update(JSON.stringify([track.toLowerCase(),date,number])).digest('hex');
+ await fs.writeFile(path.join(dir,oldKey+'.json'),JSON.stringify(s));
+ await assert.rejects(registerCapture(dir,s),/legacy key/);
+ assert.deepEqual(await fs.readdir(dir),[oldKey+'.json']);
+});
