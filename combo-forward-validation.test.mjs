@@ -58,3 +58,62 @@ test('PASS is zero stake and not common; never fill with fallback',()=>{
  const s=rated();s.record.models[0]={...s.record.models[0],decision:'PASS',reason:'Fixture missing evidence',rankings:[]};const resealed=digest(s.record);
  const v=evaluateForwardCandidate(resealed,official,after);assert.equal(v.common,false);assert.equal(v.results[0].stakeCents,0);
 });
+
+
+// Registry tests use isolated temporary directories and synthetic seals only.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {tmpdir} from 'node:os';
+import {registerCapture,readCapture,registryKey} from './combo-forward-registry.mjs';
+async function registryFixture(t) {
+ const directory=await fs.mkdtemp(path.join(tmpdir(),'combo-registry-'));
+ t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+ return directory;
+}
+test('registry survives reopening and rejects a changed duplicate without overwriting',async t=>{
+ const dir=await registryFixture(t),first=rated();
+ const saved=await registerCapture(dir,first);
+ const bytes=await fs.readFile(saved.path,'utf8');
+ const other=structuredClone(first.record);
+ other.race.track='  TURFWAY  PARK ';
+ other.source.name='different.pdf';
+ await assert.rejects(registerCapture(dir,digest(other)),/already registered/);
+ assert.equal(await fs.readFile(saved.path,'utf8'),bytes);
+ assert.deepEqual(await readCapture(dir,other.race),first);
+ assert.deepEqual(await fs.readdir(dir),[saved.key+'.json']);
+});
+test('concurrent registrations publish exactly one intact capture',async t=>{
+ const dir=await registryFixture(t);
+ const candidates=Array.from({length:12},(_,i)=>{const s=rated();s.record.source.name='fixture-'+i+'.pdf';return digest(s.record)});
+ const attempts=await Promise.allSettled(candidates.map(s=>registerCapture(dir,s)));
+ assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);
+ const index=attempts.findIndex(x=>x.status==='fulfilled');
+ for(const x of attempts.filter(x=>x.status==='rejected'))assert.match(x.reason.message,/already registered/);
+ assert.deepEqual(await readCapture(dir,candidates[0].record.race),candidates[index]);
+ assert.equal((await fs.readdir(dir)).length,1);
+});
+test('distinct dates, races and tracks remain distinct',async t=>{
+ const dir=await registryFixture(t);
+ const keys=[];
+ for(const patch of [{},{number:2},{date:'2026-12-19'},{track:'Woodbine'}]){
+  const s=rated();Object.assign(s.record.race,patch);
+  keys.push((await registerCapture(dir,digest(s.record))).key);
+ }
+ assert.equal(new Set(keys).size,4);
+});
+test('registry rejects tampered input and flags corrupt saved content',async t=>{
+ const dir=await registryFixture(t),s=rated();
+ const bad=structuredClone(s);bad.record.field[0].name='Changed';
+ await assert.rejects(registerCapture(dir,bad),/digest/);
+ assert.deepEqual(await fs.readdir(dir),[]);
+ const saved=await registerCapture(dir,s);
+ await fs.writeFile(saved.path,JSON.stringify(bad));
+ await assert.rejects(readCapture(dir,s.record.race),/digest/);
+ await assert.rejects(registerCapture(dir,s),/already registered/);
+});
+test('registry rejects malformed race identity and misplaced intact records',async t=>{
+ const dir=await registryFixture(t),s=rated(),other={...s.record.race,number:2};
+ assert.throws(()=>registryKey({...other,number:0}),/Invalid race identity/);
+ await fs.writeFile(path.join(dir,registryKey(other)+'.json'),JSON.stringify(s));
+ await assert.rejects(readCapture(dir,other),/identity mismatch/);
+});
