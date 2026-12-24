@@ -17,11 +17,13 @@ and three $2 rank-1-over-ranks-2/3/4 hypothetical exactas constant.
   postTimeEvidence ({scheduledPost: full ISO timestamp with timezone,
   sourceType: TRACK_OFFICIAL or NYRA_OFFICIAL or MANUAL_OFFICIAL_REFERENCE,
   sourceUrl: official HTTPS reference, verifiedByUser:true, observedAt: full ISO timestamp}).
-- Run `node scripts/combo-forward-capture.mjs original-pp.pdf confirmation.json new-seal.json`.
-  Capture refuses expired times and an existing output path. The underlying API
-  allows an existing ledger for duplicate detection. Never create a second
-  candidate for the same race; registry-level duplicate detection is a remaining
-  integration gate.
+- Run `node scripts/combo-forward-capture.mjs original-pp.pdf confirmation.json`.
+  Capture refuses expired times and atomically publishes one sealed record per
+  normalized PP track heading, date and race number in the current user's
+  home directory under `.nyra-combo-forward/captures`. Keep this directory
+  private and backed up; do not rename, delete, or edit captures. Duplicate
+  protection is local to this registry, not across devices or track-name aliases.
+  Retain any earlier manual captures separately for review; do not count them twice.
 - Retain the original PP, confirmation, and sealed local record privately before
   the race. No GitHub issue, external timestamp service or receipt is required.
   The local SHA-256 checks content consistency; it does not prove capture time.
@@ -38,8 +40,9 @@ another model rank. A field below four cannot support the comparison ticket.
 
 **Trust boundary:** Only treat pre-race saved selections as local forward
 research, not independently timestamped predictions. Keep the local and
-retrospective cohorts separate. A future integration must deduplicate registered
-races, keep USD/CAD distinct, and preserve append-only evidence. Never count
+retrospective cohorts separate. The local capture registry rejects duplicate normalized PP headings. Settlement
+aggregation still needs to deduplicate registered races, keep USD/CAD distinct,
+and preserve append-only evidence. Never count
 synthetic tests or the historical real-PDF parity test in the forward ledger.
 
 ## Tests
