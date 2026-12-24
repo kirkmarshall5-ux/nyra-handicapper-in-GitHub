@@ -12,6 +12,8 @@ const aqueductNonRuns=Object.freeze({
  '2025-12-14':Object.freeze([1,2,3,4,5,6,7,8]),
  '2026-02-22':Object.freeze([1,2,3,4,5,6,7,8])
 });
+// https://themintkentuckydowns.com/blog/news/thursday-first-post-moved-to-11-am-ct-with-a-seven-race-card-750000-marsh-mclennan-bowling-green-gold-cup-inv-to-be-run-wednesday-sept-9/
+const kentuckyDownsNonRuns=Object.freeze({'2026-09-03':Object.freeze([8,9,10,11])});
 const approved='2772cc1ca3862fd6e5ada851f6971d09ebd3d209d8062f8415ec704375335dbe';
 const stringify=JSON.stringify;
 const identity=s=>stringify([s.track,s.date,s.capturedAt,s.sources]);
@@ -60,7 +62,7 @@ export function confirmedNonRunKeys(records,charts,plan){
   const chart=charts.find(c=>c.sha256===d.sourceSha256&&c.parsed.pending?.some(p=>Number(p.race)===d.race&&p.date===d.date&&p.reason===d.parserPending.reason));
   if(chart)keys.add(key);
  }
- // The official NYRA announcements certify only the listed race identities.
+ // The official track announcements certify only the listed race identities.
  // Count only existing PP races, and fail closed if verified chart or official
  // evidence contradicts the announcement. Keep the exact stored track key.
  const normalized=(t,d,n)=>raceKey(trackKey(t),d,n);
@@ -68,7 +70,9 @@ export function confirmedNonRunKeys(records,charts,plan){
  for(const chart of charts)for(const o of chart.parsed?.races||[])if(o.verified===true)verifiedResults.add(normalized(o.track,o.date,o.race));
  for(const r of records){
   const {track,date}=r.snapshot;
-  const numbers=Object.hasOwn(aqueductNonRuns,date)&&trackKey(track)==='aqueduct'?aqueductNonRuns[date]:null;
+  const t=trackKey(track);
+  const schedule=t==='aqueduct'?aqueductNonRuns:t==='kentuckydowns'?kentuckyDownsNonRuns:null;
+  const numbers=schedule&&Object.hasOwn(schedule,date)?schedule[date]:null;
   if(!numbers)continue;
   for(const q of r.snapshot.races||[]){
    const n=Number(q.race.number);
