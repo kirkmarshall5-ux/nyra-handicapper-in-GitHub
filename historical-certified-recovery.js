@@ -1,5 +1,17 @@
 // Immutable source archives stay in storage. This narrowly pinned, local
 // recovery plan may only affect an analytical projection of exact evidence.
+import {trackKey} from './historical-track-identity.js';
+
+// Exact, publicly documented race cancellations. Independent of the backup's
+// pinned plan; no source records or rankings are rewritten.
+// https://www.nyra.com/aqueduct/news/live-racing-canceled-at-aqueduct-racetrack-on-sunday-november-30/
+// https://www.nyra.com/aqueduct/news/nyra-cancels-live-racing-sunday-at-aqueduct/
+// https://www.nyra.com/aqueduct/news/live-racing-at-aqueduct-canceled-on-sunday-feb-22-due-to-winter-storm/
+const aqueductNonRuns=Object.freeze({
+ '2025-11-30':Object.freeze([2,3,4,5,6,7,8,9]),
+ '2025-12-14':Object.freeze([1,2,3,4,5,6,7,8]),
+ '2026-02-22':Object.freeze([1,2,3,4,5,6,7,8])
+});
 const approved='2772cc1ca3862fd6e5ada851f6971d09ebd3d209d8062f8415ec704375335dbe';
 const stringify=JSON.stringify;
 const identity=s=>stringify([s.track,s.date,s.capturedAt,s.sources]);
@@ -40,13 +52,28 @@ export function projectCertifiedRecovery(records,plan){
  }).filter(r=>r.snapshot.races.length);
 }
 export function confirmedNonRunKeys(records,charts,plan){
- const keys=new Set();if(!plan)return keys;
+ const keys=new Set();
  const verified=new Set(records.flatMap(r=>Object.entries(r.officials||{}).filter(([,o])=>o?.verified).map(([n])=>raceKey(r.snapshot.track,r.snapshot.date,n))));
- for(const d of plan.nonRun){
+ for(const d of plan?.nonRun||[]){
   const key=raceKey(d.track,d.date,d.race);
   if(verified.has(key))continue; // A newly verified result must never be hidden.
   const chart=charts.find(c=>c.sha256===d.sourceSha256&&c.parsed.pending?.some(p=>Number(p.race)===d.race&&p.date===d.date&&p.reason===d.parserPending.reason));
   if(chart)keys.add(key);
+ }
+ // The official NYRA announcements certify only the listed race identities.
+ // Count only existing PP races, and fail closed if verified chart or official
+ // evidence contradicts the announcement. Keep the exact stored track key.
+ const normalized=(t,d,n)=>raceKey(trackKey(t),d,n);
+ const verifiedResults=new Set(records.flatMap(r=>Object.entries(r.officials||{}).filter(([,o])=>o?.verified===true).map(([n])=>normalized(r.snapshot.track,r.snapshot.date,n))));
+ for(const chart of charts)for(const o of chart.parsed?.races||[])if(o.verified===true)verifiedResults.add(normalized(o.track,o.date,o.race));
+ for(const r of records){
+  const {track,date}=r.snapshot;
+  const numbers=Object.hasOwn(aqueductNonRuns,date)&&trackKey(track)==='aqueduct'?aqueductNonRuns[date]:null;
+  if(!numbers)continue;
+  for(const q of r.snapshot.races||[]){
+   const n=Number(q.race.number);
+   if(numbers.includes(n)&&!verifiedResults.has(normalized(track,date,n)))keys.add(raceKey(track,date,n));
+  }
  }
  return keys;
 }
