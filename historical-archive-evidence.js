@@ -151,6 +151,9 @@ export function settleEvidence(existing,incoming=[],strategy='WIN_EXACTA',custom
   if(!entry.official){issues.push({race:k,reason:'Verified official result unavailable'});continue;}
   for(const {model:m,race} of entry.models.values()){
    try{const official=distanceIdentity(entry.official.distance)===distanceIdentity(race.race.distance)?{...entry.official,distance:race.race.distance}:entry.official;
+   // A custom adapter must never bypass the shared official-result gate.
+   // In particular, unsupported exceptional evidence is not a losing wager.
+   if(customSettlement)verifyOfficial(race,official);
    const settled=customSettlement?[{track:race.race.track,date:race.race.date,race:Number(race.race.number),model:m.id,modelVersion:m.model_id,...customSettlement(race,official,m)}]:evaluateHistoricalRace({...race,models:[m]},official,strategy);
    rows.push(...settled.map(row=>({...row,actualPostTime:timingRank(entry.official.actualPostTime)===1&&entry.inferredTimes.size>1?{verified:false,inferred:false,reason:'Conflicting inferred times'}:entry.official.actualPostTime??null})));}
    catch(e){issues.push({race:k,model:m.id,version:m.model_id,reason:e.message});}
@@ -167,3 +170,4 @@ export function restoreEvidence(existing,backup){
  if(backup?.schema!=='nyra-historical-archive-evidence-v1'||!Array.isArray(backup.records))throw Error('Invalid historical archive backup');
  return mergeEvidence(existing,backup.records);
 }
+
