@@ -41,22 +41,23 @@ export function initHistoricalBatch(root,pdfPages){
    }
   }
   const unique=view.storedDays;
-  add('p',unique.length+' race days · '+view.uniqueRaces+' unique races · '+view.verifiedRaces+' with verified official records · '+view.pendingRaces+' pending · '+view.evidenceRecords+' evidence records');
+  add('p',unique.length+' race days · '+view.uniqueRaces+' unique races · '+view.verifiedRaces+' with verified official records · '+view.reviewedHoldCount+' reviewed settlement holds · '+view.unreviewedRaces+' awaiting review · '+view.evidenceRecords+' evidence records');
   add('p',unique.length?'Coverage: '+unique[0].date+' through '+unique.at(-1).date:'No stored cards for this selection.');
   const details=add('details','');add('summary','Stored race dates ('+unique.length+' race days)',details);
-  for(const d of unique)add('div',d.date+' · '+d.track+' · '+d.races.size+' races · '+d.pending.length+' pending',details);
+  for(const d of unique)add('div',d.date+' · '+d.track+' · '+d.races.size+' races · '+d.reviewedHolds+' reviewed holds · '+d.unreviewed.length+' awaiting review',details);
   const checklist=[['Track','Date','Race','Action','Retained chart files','Recorded chart filenames','Recorded PP files']];
-  const section=(title,days,chartOnly=false)=>{
+  const section=(title,days,chartOnly=false,includeChecklist=true)=>{
    const parent=add('details','');add('summary',title+' ('+days.length+' race days)',parent);
    for(const d of days){
     const line=add('div',d.date+' · '+d.track+(chartOnly?' · Equibase retained':''),parent);
     for(const e of d.entries){
      add('div','Race '+e.number+' · '+e.action,line);
-     checklist.push([d.track,d.date,e.number,e.action,e.files.join('; '),(e.recordedChartFiles??[]).join('; '),[...(d.ppFiles??[])].join('; ')]);
+     if(includeChecklist)checklist.push([d.track,d.date,e.number,e.action,e.files.join('; '),(e.recordedChartFiles??[]).join('; '),[...(d.ppFiles??[])].join('; ')]);
     }
    }
   };
   section('Results needing attention',view.resultsNeedingAttention);
+  section('Reviewed settlement holds — not wagered',view.reviewedExceptionHolds,false,false);
   section('Awaiting PPs',view.awaitingPP,true);
   section('Partial cards needing review',view.partialCards);
   add('p',view.nonRunCount+' confirmed cancelled / no-contest races; excluded from missing-files checklist and ROI.');
@@ -225,5 +226,6 @@ export function initHistoricalBatch(root,pdfPages){
  el('save').onclick=()=>{if(!result||busy)return;const url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='Historical_Batch_'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};
  el('open').onchange=async()=>{const file=el('open').files[0];if(!file||busy)return;lock(true);try{const v=JSON.parse(await file.text());if(v.schema!=='nyra-historical-batch-v1')throw Error('Invalid batch backup');evaluateHistoricalBatch(v.cards,v.strategyId);recoveryPreview=true;cards=v.cards;issues=Array.isArray(v.importIssues)?v.importIssues:[];render();status('Batch reopened and recalculated.');}catch(e){cards=[];issues=[];result=null;recoveryPreview=false;el('report').replaceChildren();status('Batch could not be reopened: '+e.message);}finally{el('open').value='';lock(false);}};
 }
+
 
 
