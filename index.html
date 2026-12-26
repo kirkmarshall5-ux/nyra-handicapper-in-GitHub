@@ -85,6 +85,7 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 .dashboard-table tbody tr:last-child td.ranking-source-column{border-bottom:1px solid rgba(240,194,83,.45)}
 .dashboard-readiness>.ranking-source{border:2px solid var(--gold);background:rgba(240,194,83,.07);padding:7px 9px}
 .dashboard-readiness>.ranking-source>b,.dashboard-readiness>.ranking-source>.combined-model-order{color:var(--gold);font-weight:750}
+.shared-rank-status{display:grid;gap:4px;margin:12px 0 8px;font-size:12px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}.shared-rank-status b{font-size:13px;color:var(--gold)}
 .dashboard-table:has(.fts-research-cell) th:first-child{width:23%}.dashboard-table:has(.fts-research-cell) thead th:last-child{width:24%}.fts-research-cell{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere;white-space:normal;text-align:left;font-size:11px;line-height:1.25}.fts-research-cell b{font-size:12px}
 .historical-performance{border-top:1px solid var(--line);margin-top:4px;padding-top:4px;display:grid;gap:3px}.historical-performance small{font-size:11px;line-height:1.3;overflow-wrap:anywhere}.history-group{display:grid;gap:0;line-height:1.2}.history-group-title{font-weight:700}.history-group small{margin:0}.history-group.history-period .history-group-title{color:inherit}.history-period{color:#b8d8fa}.history-race{color:#f3e6c9}.history-race .history-group-title{color:#f5cb72;font-weight:800}.dashboard-readiness .history-group small>span{display:inline;color:inherit;margin:0;line-height:inherit}.history-leader{font-weight:800;text-decoration:underline;text-underline-offset:2px}
 .model-angle{display:inline!important;font-size:10px;font-weight:400;font-style:italic;margin-left:6px;color:var(--muted);white-space:normal}
@@ -258,7 +259,7 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 <script type="module">
 import {rankCA2,rankCA2Validated} from "./ca2-raceday.js";
 import {initHistoricalResults} from "./historical-results-ui.js?v=20261222-validation-v2";
-import {buildPicksSheet,createPicksPreview} from "./print-picks.js?v=20261223-matched-drf";
+import {buildPicksSheet,createPicksPreview} from "./print-picks.js?v=20261226-shared-order";
 import {activeRunner} from './active-field.js';
 import {correctRaceField} from "./race-field-corrections.js?v=20261221-mto2";
 import {prepareRaceDayResearchFreeze} from "./pre-race-raceday-integration.js?v=20261113-status";
@@ -282,7 +283,7 @@ import {readArchive,archivePerformance,distanceBand} from "./historical-archive.
 import {loadSummaryCache,saveSummaryCache} from './historical-summary-cache.js';
 import {migrateLegacyEvidence,readEvidenceRevision,readEvidenceSnapshot,ensureEvidenceRevision} from "./historical-evidence-storage.js";
 import {dashboardModels} from "./historical-results.js?v=20261207-adaptive";
-import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261223-matched-drf";
+import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261226-shared-order";
 import {rankContenders} from "./contender-rankings.js?v=20261115-beyer";
 import {rankBrisnetModels} from "./brisnet-models.js?v=20261113-status";
 import {decodeTodayDistance} from "./finisher-drf-distance.js?v=20261018-5316";

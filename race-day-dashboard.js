@@ -1,5 +1,5 @@
 import {raceValidation,VALIDATION_LABEL} from './combined-validation.mjs';
-import {rankCA2} from './ca2-raceday.js';
+import {rankCA2,ca2InputVersion,CA2_CALLS_ID} from './ca2-raceday.js';
 import {ca2PassDiagnostics} from './ca2-pass-diagnostics.js';
 import {rankRRAdaptive,adaptiveNotice} from './rr-adaptive.js';
 import {activeRunner} from './active-field.js';
@@ -256,7 +256,17 @@ export function sharedRaceOrder(d,combined,ca){
  const source=candidates.find(x=>x.keys.length)||{id:null,label:'Program number',keys:[]};
  const ranks=new Map(source.keys.map((k,i)=>[k,i+1]));
  const rows=[...d.shortlist,...(d.remaining||[]),...(d.unranked||[])].sort((a,b)=>(ranks.get(key(a))??Infinity)-(ranks.get(key(b))??Infinity)||compare(a,b));
- return {id:source.id,label:source.label,ranks,rows};
+ const unable=(label,result,decision)=>label+': '+(result?.decision===decision?'Incomplete or inconsistent active-field ranking':(result?.decision==='PASS'?'PASS — ':'')+(result?.reason||'Ranking unavailable'));
+ const skipped=[];
+ if(source.id!=='combinedValidation')skipped.push(unable('Combined',combined,'VALIDATION_NEEDED'));
+ if(source.id!=='combinedValidation'&&source.id!=='ca2')skipped.push(unable('CA-2',ca,'RATEABLE'));
+ if(!source.id)skipped.push('Brisnet RR: '+(rr?.reason||'Ranking unavailable'));
+ return {id:source.id,label:source.label,ranks,rows,fallbackReason:skipped.join(' · ')};
+}
+export function sharedOrderReuploadHint(brisRace,combined){
+ // Existing locally saved older PPs lack operator proof. Never manufacture that
+ // evidence or turn a valid PASS into a ranking merely to fill the grid.
+ return brisRace&&combined?.decision==='PASS'&&combined.reason!=='Matching Brisnet PP required'&&ca2InputVersion(brisRace)!==CA2_CALLS_ID?'This saved Brisnet PP predates verified call capture. Re-upload the original Brisnet PDF and confirm scratches again to check Combined eligibility; PASS rules still apply.':'';
 }
 export function ftsResearchLine(f){
  const p=f.pedigree,t=f.trainer,w=f.workouts||{};
@@ -308,6 +318,7 @@ export function dashboardHtml(d,selected='brisResearch',preview=null){
  ${d.starter_audit?.status==='MISMATCH'?`<p class="small bad" role="status">Official starter roster mismatch: missing ${esc(d.starter_audit.missing.join(', ')||'none')}; unexpected ${esc(d.starter_audit.unexpected.join(', ')||'none')}; identity mismatch ${esc(d.starter_audit.identityMismatch.join(', ')||'none')}. Structured freeze validation rejects this supplied-roster mismatch; the separate local Freeze All Models action is not certified.</p>`:d.starter_audit?.status==='MATCHES_SUPPLIED_ROSTER'?'<p class="tiny muted">Active field matches supplied starter roster; source and timing remain independently unverified.</p>':d.starter_audit?.status==='UNVERIFIED_ROSTER'?'<p class="small bad">Supplied starter roster is invalid or lacks an HTTPS source reference.</p>':''}
  <p class="tiny muted race-day-explanation">${order.id?'Horse rows are ordered by '+esc(order.label)+' rank; unranked runners follow in program-number order.':'Horse rows are shown in program-number order.'} Other model rankings remain independent.</p>
  <p class="tiny muted race-day-explanation">Prime Power shows the number and rank printed in the Brisnet PP; printed ranks stay unchanged after scratches. RATEABLE means the field has ranking evidence; model validation and pre-race freeze verification are separate. Other numbers are each system’s rank. “—” means unranked or unavailable. ${d.has_fts?'FTS Research shows pedigree, trainer debut stats and recent workout percentile; it does not change model ranks. ?/* flag small pedigree samples.':''}</p>
+ ${compact?`<div class="shared-rank-status" role="status" aria-label="Shared selections ranking source"><b>Ranking order: ${esc(order.label)}${order.id&&order.id!=='combinedValidation'?' (fallback)':''}</b>${order.fallbackReason?`<span>${esc(order.fallbackReason)}</span>`:''}${sharedOrderReuploadHint(preview?.brisRace,combined)?`<span>${esc(sharedOrderReuploadHint(preview.brisRace,combined))}</span>`:''}</div>`:''}
  ${[...d.shortlist,...(d.remaining||[]),...(d.unranked||[])].length?table(order.rows):'<p class="small muted">Load verified PPs to compare selections.</p>'}
  ${compact&&d.has_fts?`<section class="fts-horizontal" aria-label="First-time starter research"><b>First-time starters</b>${order.rows.filter(h=>d.fts_research?.[key(h)]).map(h=>`<p><b>#${esc(h.n)} ${esc(h.name)}</b> · ${esc(ftsResearchLine(d.fts_research[key(h)]))}</p>`).join('')}</section>`:''}
  ${preview!==null&&showBris?combinedWagersHtml(combined,d,ca):''}
