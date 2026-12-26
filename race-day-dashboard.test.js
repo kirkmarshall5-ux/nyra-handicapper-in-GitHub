@@ -270,6 +270,8 @@ test('compact display orders Combo, then CA-2, then RR; only the active ordering
  const combo=dashboardHtml(d,'brisResearch',view);
  assert.deepEqual(extract(combo),[['1','1'],['2','6'],['3','5'],['4','4'],['5','3'],['6','2']]);
  assert.match(combo,/data-model-id="combinedValidation" class="model-combined-summary ranking-source"/);
+ assert.match(combo,/aria-label="Shared selections ranking source"><b>Ranking order: Combined<\/b><\/div>/);
+ assert.doesNotMatch(combo,/Re-upload the original Brisnet PDF/);
  assert.equal((combo.match(/ranking-source(?=")/g)||[]).length,1);
  assert.doesNotMatch(combo,/DRF V4\.4c|data-combined-coverage|<select/);
  assert.equal((combo.match(/<span>Exacta /g)||[]).length,3); // all three Combo tickets; this fixture fails the PP60 exacta gate
@@ -279,9 +281,15 @@ test('compact display orders Combo, then CA-2, then RR; only the active ordering
  const caFallback=dashboardHtml(d,'brisResearch',{...view,validationCA2:{decision:'PASS',reason:'Missing verified calls'}});
  assert.deepEqual(extract(caFallback).map(x=>x[1]),ca.order);
  assert.match(caFallback,/data-model-id="ca2" class="ranking-source"/);
- const rr=dashboardHtml(d,'brisResearch',{...view,ca2:{decision:'PASS',order:[]},validationCA2:{decision:'PASS',order:[]}});
+ assert.match(caFallback,/Ranking order: CA-2 \(fallback\)<\/b><span>Combined: PASS — Missing verified calls<\/span>/);
+ assert.match(caFallback,/Re-upload the original Brisnet PDF/);
+ const rr=dashboardHtml(d,'brisResearch',{...view,ca2:{decision:'PASS',reason:'Missing active horse profile',order:[]},validationCA2:{decision:'PASS',reason:'Missing verified calls',order:[]}});
  assert.deepEqual(extract(rr).map(x=>x[1]),['1','2','3','4','5','6']);
  assert.match(rr,/data-model-id="brisResearch" class="ranking-source"/);
+ assert.match(rr,/Ranking order: Brisnet RR \(fallback\)<\/b><span>Combined: PASS — Missing verified calls · CA-2: PASS — Missing active horse profile<\/span>/);
+ assert.ok(rr.indexOf('Shared selections ranking source')<rr.indexOf('<table'));
+ assert.doesNotMatch(dashboardHtml(d,'brisResearch',{...view,brisRace:{...anchor,ca2_input_revision:'OPERATOR_CALLS_V1'},validationCA2:{decision:'PASS',reason:'Missing verified calls'}}),/Re-upload the original Brisnet PDF/);
+ assert.doesNotMatch(dashboardHtml(d,'brisResearch',{...view,brisnet:false,brisRace:null}),/Re-upload the original Brisnet PDF/);
  assert.doesNotMatch(dashboardHtml(d,'brisResearch',{...view,drf:false,drfLoaded:true}),/DRF V4\.4c/);
  assert.doesNotMatch(dashboardHtml(d,'brisResearch',{...view,drf:true,drfLoaded:false}),/DRF V4\.4c/);
  assert.match(dashboardHtml(d,'brisResearch',{...view,drf:true,drfLoaded:true}),/DRF V4\.4c/);
