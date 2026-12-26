@@ -137,3 +137,22 @@ test('legacy registry filename cannot bypass the canonical identity check',async
  await assert.rejects(registerCapture(dir,s),/legacy key/);
  assert.deepEqual(await fs.readdir(dir),[oldKey+'.json']);
 });
+
+import {summarizeForwardCohort} from './combo-forward-cohort.mjs';
+test('cohort counts an identical duplicate once, excludes PASS and separates currency',()=>{
+ const base=rated(),ca=structuredClone(base.record);ca.race.track='Woodbine';const canada=digest(ca);
+ const pass=structuredClone(base.record);pass.race.number=2;pass.models[0]={...pass.models[0],decision:'PASS',reason:'Missing',rankings:[]};
+ const x=summarizeForwardCohort([{seal:base,official},{seal:base,official},{seal:canada,official:{...official,track:'Woodbine'}},{seal:digest(pass),official:{...official,race:2}},{seal:digest({...base.record,race:{...base.record.race,number:3}})}],after);
+ assert.equal(x.commonSettled,2);assert.equal(x.remaining,98);assert.equal(x.byCurrency.USD.common,1);assert.equal(x.byCurrency.CAD.common,1);assert.equal(x.noncommon,1);assert.equal(x.pending.length,1);assert.equal(x.byCurrency.USD.models.ca2.roi,3);
+});
+test('conflicting captures or charts cannot count, invalid inputs remain visible',()=>{
+ const base=rated(),other=structuredClone(base.record);other.source.name='other.pdf';
+ let x=summarizeForwardCohort([{seal:base,official},{seal:digest(other),official},{seal:{record:{}}}],after);
+ assert.equal(x.commonSettled,0);assert.equal(x.blocked.length,1);assert.equal(x.invalid.length,1);
+ x=summarizeForwardCohort([{seal:base,official},{seal:base,official:{...official,win2:10}}],after);
+ assert.equal(x.commonSettled,0);assert.equal(x.blocked.length,1);
+});
+test('100 distinct genuine-shaped synthetic test entries reach gate without joining currency ROI',()=>{
+ const entries=Array.from({length:100},(_,i)=>{const s=rated();s.record.race.number=i+1;return {seal:digest(s.record),official:{...official,race:i+1}}});
+ const x=summarizeForwardCohort(entries,after);assert.equal(x.commonSettled,100);assert.equal(x.checkpointReached,true);assert.equal(x.remaining,0);
+});
