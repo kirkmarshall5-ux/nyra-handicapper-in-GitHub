@@ -78,11 +78,14 @@ test('print matches Combo and fallback row order, keeps every rank and renders i
  const d=buildRaceDashboard({anchor:a,sources:{BRISNET:{race:a}},morningLineProvider:'BRISNET'},(id,r)=>({...ranked(id,r),decision:'RATEABLE'}));
  const ca2={decision:'RATEABLE',order:['6','5','4','3','2','1']},combo={decision:'VALIDATION_NEEDED',segment:'Dirt sprint',rule:{winner:'RR',companions:'PP'},order:['1','4','3','2','6','5']};
  const before=structuredClone(d),r=printableRace(d,a,'',{ca2,combined:combo,drfLoaded:false});
- assert.deepEqual(r.rows.map(h=>h.n),combo.order);assert.equal(r.rows[5].displayRank,6);assert.equal(r.rows[5].ranks.combinedValidation,6);assert.equal(r.comboPlan.total,8);assert.equal(r.pp60Plan.total,6);
+ assert.deepEqual(r.rows.map(h=>h.n),combo.order);assert.equal(r.orderFallbackReason,'');assert.equal(r.rows[5].displayRank,6);assert.equal(r.rows[5].ranks.combinedValidation,6);assert.equal(r.comboPlan.total,8);assert.equal(r.pp60Plan.total,6);
  const pdf=new TextDecoder().decode(picksPdf({track:a.track,date:a.date,generatedAt:'2026-12-23T14:00:00Z',races:[r]}));assert.ok(pdf.includes('Exacta #1 ) Tj /F3 8 Tf (\\256) Tj /F1 8 Tf ( #4'));assert.ok(pdf.includes('Exacta #1 ) Tj /F3 8 Tf (\\256) Tj /F1 8 Tf ( #2'));assert.match(pdf,/\/BaseFont \/Symbol/);assert.doesNotMatch(pdf,/Exacta 1 > 4/);
  assert.ok(pdf.includes('Combined model support: Dirt sprint'));assert.ok(pdf.includes('PP60-D15: Win #1'));assert.ok(!pdf.includes('DRF V4.4c'));assert.deepEqual(d,before);
  const pass={decision:'PASS',order:[],reason:'Unverified calls'};
  assert.deepEqual(printableRace(d,a,'',{ca2,combined:pass}).rows.map(h=>h.n),ca2.order);
  assert.equal(printableRace(d,a,'',{ca2,combined:pass}).comboPlan.total,0);
- assert.deepEqual(printableRace(d,a,'',{ca2:pass,combined:pass}).rows.map(h=>h.n),['1','2','3','4','5','6']);
+ const fallback=printableRace(d,a,'',{ca2:pass,combined:pass});
+ assert.deepEqual(fallback.rows.map(h=>h.n),['1','2','3','4','5','6']);
+ assert.equal(fallback.orderFallbackReason,'Combined: PASS — Unverified calls · CA-2: PASS — Unverified calls');
+ assert.match(new TextDecoder().decode(picksPdf({track:a.track,date:a.date,generatedAt:'2026-12-23T14:00:00Z',races:[fallback]})),/Order fallback: Combined: PASS - Unverified calls/);
 });
