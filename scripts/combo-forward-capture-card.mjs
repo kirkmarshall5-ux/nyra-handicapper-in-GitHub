@@ -1,0 +1,11 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {homedir} from 'node:os';
+import {parseForwardPP,captureConfirmedCard} from '../combo-forward-card.mjs';
+const [ppFile,confirmedFile,...extra]=process.argv.slice(2);
+if(!ppFile||!confirmedFile||extra.length)throw Error('Usage: node scripts/combo-forward-capture-card.mjs original-pp.pdf confirmed-card.json');
+const pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs'),card=await parseForwardPP(ppFile,pdfjs);
+const bundle=JSON.parse(await fs.readFile(confirmedFile,'utf8'));
+const report=await captureConfirmedCard({card,bundle,pdfjsVersion:pdfjs.version,directory:path.join(homedir(),'.nyra-combo-forward','captures')});
+console.log(JSON.stringify(report,null,2));
+if(report.captures.some(c=>c.status!=='CAPTURED'))process.exitCode=1;
