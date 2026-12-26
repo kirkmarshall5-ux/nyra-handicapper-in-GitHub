@@ -156,3 +156,22 @@ test('100 distinct genuine-shaped synthetic test entries reach gate without join
  const entries=Array.from({length:100},(_,i)=>{const s=rated();s.record.race.number=i+1;return {seal:digest(s.record),official:{...official,race:i+1}}});
  const x=summarizeForwardCohort(entries,after);assert.equal(x.commonSettled,100);assert.equal(x.checkpointReached,true);assert.equal(x.remaining,0);
 });
+
+import {readForwardRegistry,settleFromArchive} from './combo-forward-settlement.mjs';
+test('archive settlement reads canonical sealed captures, refuses research batches and leaves missing charts pending',async t=>{
+ const directory=await registryFixture(t),seal=rated();
+ await registerCapture(directory,seal);
+ await fs.writeFile(path.join(directory,'a'.repeat(64)+'.json'),'{}');
+ const read=await readForwardRegistry(directory);
+ assert.equal(read.seals.length,1);assert.equal(read.invalid.length,1);
+ await assert.rejects(settleFromArchive(read.seals,{schema:'nyra-historical-batch-v1'},after),/full Handicapper database/);
+ const empty={schema:'nyra-historical-archive-evidence-v1',records:[],pendingCharts:[]};
+ const report=await settleFromArchive(read.seals,empty,after);
+ assert.equal(report.commonSettled,0);assert.equal(report.pending.length,1);
+});
+test('archive settlement uses official chart only and counts one unique capture',async()=>{
+ const seal=rated(),snapshot={schema:'nyra-historical-results-v1',kind:'RETROSPECTIVE',track,date,capturedAt:date+'T23:45:00Z',sources:[],races:[{race:{track,date,number,surface:'Synth',distance:'6F'},field,models:[]}]};
+ const archive={schema:'nyra-historical-archive-evidence-v1',records:[{snapshot,officials:{1:official}}],pendingCharts:[]};
+ const report=await settleFromArchive([seal],archive,after);
+ assert.equal(report.commonSettled,1);assert.equal(report.remaining,99);assert.equal(report.byCurrency.USD.models.ca2.roi,3);
+});
