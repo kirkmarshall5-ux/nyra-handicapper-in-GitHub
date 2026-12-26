@@ -25,6 +25,7 @@ try{
 const card={...parsePPCard(pages,{sourceName:path.basename(ppFile)}),source_sha256:createHash('sha256').update(bytes).digest('hex')};
 // Capture time is taken after parsing, and never accepted from command-line inputs.
 const seal=captureForward({card,number:confirmation.race,confirmation,pdfjsVersion:pdfjs.version});
-const {path:out}=await registerCapture(path.join(homedir(),'.nyra-combo-forward','captures'),seal);
+const {path:out}=await registerCapture(path.join(homedir(),'.nyra-combo-forward','captures'),seal,{beforePublish:()=>{if(Date.now()>=Date.parse(confirmation.postTimeEvidence.scheduledPost))throw Error('Scheduled post passed before publication');}});
 console.log(JSON.stringify({output:out,digestSha256:seal.digestSha256,notice:'Local pre-race research capture. Save this record before the race; no external receipt or registration required. Not independently timestamped.'},null,2));
+
 
