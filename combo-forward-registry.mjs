@@ -11,7 +11,7 @@ export function registryKey(race) {
   if (!track || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isSafeInteger(number) || number < 1) throw Error('Invalid race identity');
   return createHash('sha256').update(JSON.stringify([track,date,number])).digest('hex');
 }
-export async function registerCapture(directory, seal) {
+export async function registerCapture(directory, seal, {beforePublish=()=>{}}={}) {
   const record = validateSeal(seal);
   const key = registryKey(record.race);
   await fs.mkdir(directory,{recursive:true,mode:0o700});
@@ -29,7 +29,7 @@ export async function registerCapture(directory, seal) {
     try { await handle.writeFile(JSON.stringify(seal,null,2)); await handle.sync(); }
     finally { await handle.close(); }
     // Atomic exclusive publication: concurrent writers cannot replace a capture.
-    try { await fs.link(temporary,target); }
+    try { beforePublish(); await fs.link(temporary,target); }
     catch (error) { if(error.code==='EEXIST') throw Error('Race already registered; no replacement or duplicate'); throw error; }
     return {key,path:target};
   } finally { await fs.rm(temporary,{force:true}); }
