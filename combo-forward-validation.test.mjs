@@ -175,3 +175,36 @@ test('archive settlement uses official chart only and counts one unique capture'
  const report=await settleFromArchive([seal],archive,after);
  assert.equal(report.commonSettled,1);assert.equal(report.remaining,99);assert.equal(report.byCurrency.USD.models.ca2.roi,3);
 });
+
+import {draftCardConfirmation,captureConfirmedCard} from './combo-forward-card.mjs';
+test('card draft is unconfirmed, source-bound and never assigns a post time',()=>{
+ const d=draftCardConfirmation(card,'4.10.38');
+ assert.equal(d.sourceSha256,card.source_sha256);assert.equal(d.confirmations.length,1);
+ assert.equal(d.confirmations[0].verifiedByUser,false);
+ assert.equal(d.confirmations[0].postTimeEvidence.scheduledPost,'');
+ assert.equal(d.confirmations[0].postTimeEvidence.verifiedByUser,false);
+});
+test('card bundle refuses bad source and duplicate race IDs before writing',async t=>{
+ const directory=await registryFixture(t),d=draftCardConfirmation(card,'4.10.38');
+ await assert.rejects(captureConfirmedCard({card,bundle:{...d,sourceSha256:'b'.repeat(64)},pdfjsVersion:'4.10.38',directory,clock:()=>now}),/original PP hash/);
+ await assert.rejects(captureConfirmedCard({card,bundle:{...d,confirmations:[confirmation,confirmation]},pdfjsVersion:'4.10.38',directory,clock:()=>now}),/duplicate/);
+ assert.deepEqual(await fs.readdir(directory),[]);
+});
+test('card capture rejects draft and expired post, accepts only expressly confirmed future race and refuses recapture',async t=>{
+ const directory=await registryFixture(t),d=draftCardConfirmation(card,'4.10.38'),cfg={card,pdfjsVersion:'4.10.38',directory,clock:()=>now};
+ const draft=await captureConfirmedCard({...cfg,bundle:d});
+ assert.equal(draft.captures[0].status,'NOT_CAPTURED');assert.deepEqual(await fs.readdir(directory),[]);
+ const bundle={...d,confirmations:[confirmation]};
+ const late=await captureConfirmedCard({...cfg,bundle,clock:()=>Date.parse(scheduledPost)});
+ assert.equal(late.captures[0].status,'NOT_CAPTURED');
+ const captured=await captureConfirmedCard({...cfg,bundle});
+ assert.equal(captured.captures[0].status,'CAPTURED');
+ const duplicate=await captureConfirmedCard({...cfg,bundle});
+ assert.equal(duplicate.captures[0].status,'NOT_CAPTURED');assert.equal((await fs.readdir(directory)).length,1);
+});
+test('clock advancing through post prevents immutable publication',async t=>{
+ const directory=await registryFixture(t),bundle={...draftCardConfirmation(card,'4.10.38'),confirmations:[confirmation]};
+ const ticks=[now,now,Date.parse(scheduledPost)];
+ const r=await captureConfirmedCard({card,bundle,pdfjsVersion:'4.10.38',directory,clock:()=>ticks.shift()??Date.parse(scheduledPost)});
+ assert.equal(r.captures[0].status,'NOT_CAPTURED');assert.match(r.captures[0].reason,/before publication/);assert.deepEqual(await fs.readdir(directory),[]);
+});
