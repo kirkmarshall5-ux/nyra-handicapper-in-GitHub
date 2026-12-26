@@ -1,5 +1,5 @@
 // Read-only print view of existing forecasts. No scoring changes.
-import {buildRaceDashboard,selectMorningLineProvider,combinedValidationForDashboard,sharedRaceOrder,combinedSupportNote,combinedWagerPlan,pp60D15Plan,ftsResearchLine} from './race-day-dashboard.js?v=20261223-matched-drf';
+import {buildRaceDashboard,selectMorningLineProvider,combinedValidationForDashboard,sharedRaceOrder,combinedSupportNote,combinedWagerPlan,pp60D15Plan,ftsResearchLine} from './race-day-dashboard.js?v=20261226-shared-order';
 import {rankCA2,rankCA2Validated} from './ca2-raceday.js';
 import {pairedRace,cardProvider,hasMatchingDrfRace} from './dual-pp-cards.js?v=20261223-matched-drf';
 import {decodeTodayDistance} from './finisher-drf-distance.js';
@@ -16,7 +16,7 @@ export function printableRace(d,anchor,notes='',preview={}){
  const rows=order.rows.map(h=>({...h,displayRank:order.ranks.get(key(h))??null,primePower:d.prime_power?.[key(h)]||null,ranks:Object.fromEntries(columns.slice(1).map(c=>[c.id,c.rankings.find(x=>key(x)===key(h))?.rank??null]))}));
  const fts=d.field.filter(h=>d.fts_research?.[key(h)]).map(h=>({...h,evidence:d.fts_research[key(h)]}));
  const dist=Number.isFinite(anchor.distance_furlongs)?anchor.distance_furlongs:decodeTodayDistance(anchor.conditions?.primaryDistanceLine||anchor.header||anchor.dist).furlongs;
- return {race:anchor.race,surface:anchor.surface,distance:Number.isFinite(dist)?dist+' furlongs':anchor.dist||'Distance unverified',going:anchor.going||null,post:anchor.post||null,columns,rows,fts,orderSource:order.id,orderLabel:order.label,support:combinedSupportNote(combo,d,ca)+(combo.rule?.winner==='RR'&&preview.history?' | '+preview.history:''),comboPlan:combinedWagerPlan(combo,d.field.map(h=>String(h.n)),3),pp60Plan:pp60D15Plan(d),notes:String(notes),scratches:[...new Set([...(anchor.horses||[]).filter(h=>h.odds==='SCR').map(h=>String(h.n||h.name)),...(anchor.predeclared_scratches||[]).map(h=>String(h.program||h.name))])],conditional:(anchor.horses||[]).filter(h=>h.odds!=='SCR'&&['AE','ALSO_ELIGIBLE','MTO'].includes(h.entry_status)&&h.included_in_frozen_field!==true).map(h=>String(h.n||h.name))};
+ return {race:anchor.race,surface:anchor.surface,distance:Number.isFinite(dist)?dist+' furlongs':anchor.dist||'Distance unverified',going:anchor.going||null,post:anchor.post||null,columns,rows,fts,orderSource:order.id,orderLabel:order.label,orderFallbackReason:order.fallbackReason,support:combinedSupportNote(combo,d,ca)+(combo.rule?.winner==='RR'&&preview.history?' | '+preview.history:''),comboPlan:combinedWagerPlan(combo,d.field.map(h=>String(h.n)),3),pp60Plan:pp60D15Plan(d),notes:String(notes),scratches:[...new Set([...(anchor.horses||[]).filter(h=>h.odds==='SCR').map(h=>String(h.n||h.name)),...(anchor.predeclared_scratches||[]).map(h=>String(h.program||h.name))])],conditional:(anchor.horses||[]).filter(h=>h.odds!=='SCR'&&['AE','ALSO_ELIGIBLE','MTO'].includes(h.entry_status)&&h.included_in_frozen_field!==true).map(h=>String(h.n||h.name))};
 }
 export function buildPicksSheet({cards,card,currentRace=null,currentDashboard=null,supportHistory=null,notes={},now=new Date().toISOString()},ranker){
  if(!card?.id||!card?.date||!card?.track||!Object.keys(card.races||{}).length)throw Error('Load a dated PP card before printing.');
@@ -42,6 +42,7 @@ function raceLayout(r){
  const rows=(r.rows||[]).map(h=>({h,lines:wrap((h.n?'#'+h.n+' ':'')+h.name,145,bodySize)}));
  const tableHeight=headerHeight+rows.reduce((s,x)=>s+Math.max(rowHeight,x.lines.length*lineHeight+2),0);
  const notes=[];
+ if(r.orderFallbackReason)notes.push({label:'Order fallback: ',value:r.orderFallbackReason});
  for(const f of r.fts||[])notes.push({label:'FTS '+(f.n?'#'+f.n+' ':'')+f.name+': ',value:ftsResearchLine(f.evidence)});
  notes.push({label:'Combined model support: ',value:r.support||'Unavailable'},{label:'',value:planLine('Combo (validation)',r.comboPlan)},{label:'',value:planLine('PP60-D15',r.pp60Plan)},{label:'Notes: ',value:r.notes||''});
  const noteRows=notes.map(n=>wrap(n.label+n.value,548,8));
