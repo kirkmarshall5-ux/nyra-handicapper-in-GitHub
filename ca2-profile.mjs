@@ -48,3 +48,24 @@ const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
 const median=a=>{a=[...a].sort((x,y)=>x-y);return (a[Math.floor((a.length-1)/2)]+a[Math.floor(a.length/2)])/2;};
 export function profile(lines,date,parser=parse){const ls=lines.filter(l=>typeof l.date==='string'&&l.date<date).sort((a,b)=>b.date.localeCompare(a.date));const a=ls.map(l=>[l,parser(l)]).filter(x=>x[1]).slice(0,3),b=ls.filter(l=>['speed','e1','e2','late'].every(k=>Number.isFinite(l[k]))).slice(0,3);if(Math.min(a.length,b.length)<2)return null;const norm=(v,i)=>(v[0][i]-1)/(v[1]-1),m=k=>median(b.map(l=>l[k]));return [mean(a.map(([l,v])=>norm(v,2))),mean(a.map(([l,v])=>norm(v,2)-norm(v,3))),mean(a.map(([l,v])=>norm(v,0))),...['late','speed','e1','e2'].map(k=>median(a.map(([l])=>l[k]))),m('speed')+.25*(m('late')+m('e2')-m('e1'))];}
 export function evaluateRaw(entries,rr,date,parser=parse){const profiles=Object.create(null);for(const e of entries.filter(e=>e.status==='ACTIVE')){const p=profile(e.lines??[],date,parser);if(p)profiles[e.id]=p;}return evaluate(entries,rr,profiles);}
+
+// Preview-only, verified input fallback. Do not change the frozen profile or scoring formula.
+export const CA2_FALLBACK_INPUT='VERIFIED_CALL_FALLBACK_V1';
+export const parseVerifiedCalls=l=>l.source?.ca2_calls?.status==='OPERATOR_CALLS_VERIFIED'?parse(l):null;
+const completePace=l=>['speed','e1','e2','late'].every(k=>Number.isFinite(l[k]));
+const verifiedPaceRow=l=>['speed','e1','e2','late'].every(k=>{
+ const c=l.source?.cells?.[k];
+ return Number.isInteger(l[k])&&c?.status==='POSITIONED_NUMBER_VERIFIED'&&Number.isFinite(c.x)&&/^[+-]?\d+\/?$/.test(c.text??'')&&Number(String(c.text).replace(/\/$/,''))===l[k];
+});
+export function ca2VerifiedFallbackProfile(lines,date){
+ // The frozen median uses the latest three complete pace rows independently of calls.
+ // Reject if any of those rows lacks exact numeric source proof; never skip a corrupt row.
+ const pace=lines.filter(l=>typeof l.date==='string'&&l.date<date&&completePace(l)).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3);
+ if(pace.length<2||!pace.every(verifiedPaceRow))return null;
+ return profile(lines,date,parseVerifiedCalls);
+}
+export function fallbackProfileEvidence(lines,date){
+ const prior=lines.filter(l=>typeof l.date==='string'&&l.date<date);
+ const pace=prior.filter(completePace).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3);
+ return {verifiedCallLines:prior.filter(parseVerifiedCalls).length,completePaceLines:prior.filter(completePace).length,medianPaceVerified:pace.length>=2&&pace.every(verifiedPaceRow)};
+}

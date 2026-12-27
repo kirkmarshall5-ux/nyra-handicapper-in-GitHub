@@ -1,7 +1,7 @@
 // Display only: reuse the locked CA-2 parser; never alter model inputs or eligibility.
 import {activeRunner} from './active-field.js';
 import {ca2InputVersion,CA2_CALLS_ID} from './ca2-raceday.js';
-import {parse,profile,parseLegacyLocked} from './ca2-profile.mjs';
+import {parse,profile,parseLegacyLocked,CA2_FALLBACK_INPUT,fallbackProfileEvidence} from './ca2-profile.mjs';
 const paceFields=[['e1','E1'],['e2','E2'],['late','Late'],['speed','Speed']];
 const positionFields=[...paceFields];
 const count=(ls,p)=>ls.filter(p).length;
@@ -16,6 +16,15 @@ export function ca2PassDiagnostics(race,result,rr){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(race.date??''))return [];
   return active.flatMap(h=>{
    const lines=h.ratings?.lines??[];
+   if(result.fallback_input?.input_revision===CA2_FALLBACK_INPUT){
+    if(!result.fallback_input.unresolved.includes(key(h)))return [];
+    const detail=fallbackProfileEvidence(lines,race.date),reasons=[];
+    if(Number(starts(h))===1)return [item(h,['Only 1 career start; CA-2 requires at least 2 usable prior starts'])];
+    if(detail.verifiedCallLines<2)reasons.push(detail.verifiedCallLines+'/2 verified running-position lines');
+    if(detail.completePaceLines<2)reasons.push(detail.completePaceLines+'/2 complete pace/speed lines (E1, E2, Late, Speed required)');
+    else if(!detail.medianPaceVerified)reasons.push('Complete pace figures lack verified source evidence');
+    return [item(h,reasons.length?reasons:['Remaining CA-2 profile evidence unverified'])];
+   }
    if(profile(lines,race.date,parser))return [];
    const ls=lines.filter(l=>typeof l.date==='string'&&l.date<race.date);
    const positions=count(ls,l=>!!parser(l)),pace=count(ls,l=>paceFields.every(([k])=>Number.isFinite(l[k])));
