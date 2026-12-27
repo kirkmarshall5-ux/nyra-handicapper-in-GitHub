@@ -37,6 +37,11 @@ function connection(h,kind,reliable=false){
 }
 function weighted(rows,weights){const valid=rows.map((l,i)=>({l,w:weights[i]})).filter(x=>finite(x.l.speed));if(!valid.length)return null;return valid.reduce((s,x)=>s+x.l.speed*x.w,0)/valid.reduce((s,x)=>s+x.w,0);}
 function decayed(rows){if(!rows.length)return null;const ws=rows.map(l=>2**(-l.age/90));return rows.reduce((s,l,i)=>s+l.speed*ws[i],0)/ws.reduce((a,b)=>a+b,0);}
+// Negative Brisnet Speed is a valid observation only with exact positioned source proof.
+function verifiedNegativeSpeed(l){
+ const c=l.source?.cells?.speed;
+ return Number.isInteger(l.speed)&&l.speed<0&&c?.status==='POSITIONED_NUMBER_VERIFIED'&&Number.isFinite(c.x)&&/^\s*-\d+\s*$/.test(c.text??'')&&Number(c.text)===l.speed;
+}
 function features(h,r){
  if((h.parser_blockers||[]).some(b=>(typeof b==='string'?b:b.reason)!=='BRISNET_SPEED_NOT_BEYER'))return {reason:'Runner source verification pending'};
  if(h.ratings?.provider!=='BRISNET')return {reason:'Brisnet source identity unavailable'};
@@ -50,7 +55,7 @@ function features(h,r){
   if(!validDate(l.date)||l.date>=r.date)return {reason:tag+': date invalid or not before card date'};
   if(i>0&&l.date>=source[i-1].date)return {reason:tag+': running lines not in descending date order'};
   if(l.source?.provider!=='BRISNET'||!l.source?.text)return {reason:tag+': Brisnet provenance missing'};
-  for(const k of ['speed','e1','e2','late'])if(l[k]!=null&&(!finite(l[k])||l[k]<0))return {reason:tag+': invalid '+k+' rating ('+String(l[k])+'); inspect PDF column mapping'};
+  for(const k of ['speed','e1','e2','late'])if(l[k]!=null&&(!finite(l[k])||(l[k]<0&&!(k==='speed'&&verifiedNegativeSpeed(l)))))return {reason:tag+': invalid '+k+' rating ('+String(l[k])+'); inspect PDF column mapping'};
  }
  const rows=source.slice(0,5).map(l=>({...l,age:(Date.parse(r.date)-Date.parse(l.date))/86400000}));
  // Keep actual-start positions: missing Speed never shifts the recent/older windows.
