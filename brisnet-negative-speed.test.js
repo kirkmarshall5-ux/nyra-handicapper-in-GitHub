@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {rankBrisnetModels} from './brisnet-models.js';
+const line=(date,speed)=>({date,speed,furlongs:8,surface:'Dirt',e1:85,e2:90,late:80,source:{provider:'BRISNET',page:1,text:'fixture running line',cells:{speed:{text:String(speed),x:283.46,status:'POSITIONED_NUMBER_VERIFIED'}}}});
+const fixture=()=>({date:'2026-12-27',race:3,track:'Gulfstream Park',surface:'Dirt',distance_furlongs:8,ratings_provider:'BRISNET',horses:[1,2,3].map(n=>({n:String(n),name:'Runner '+n,life_starts:6,entry_status:'REGULAR',odds:'3/1',ratings:{provider:'BRISNET',lines:[line('2026-12-05',70+n),line('2026-10-24',69),line('2026-07-27',60),line('2026-07-05',63),line('2026-05-23',63),line('2025-11-15',-3)]}}))});
+const neg=r=>r.horses[0].ratings.lines[5];
+const model=r=>rankBrisnetModels(r).contender;
+test('verified old negative Speed cannot force PASS or alter five-start scoring',()=>{const r=fixture(),before=structuredClone(r),result=model(r);assert.equal(result.decision,'RATEABLE');assert.equal(result.rated_count,3);assert.deepEqual(r,before);const control=structuredClone(r);for(const h of control.horses)h.ratings.lines[5]=line('2025-11-15',3);assert.deepEqual(model(control),result);});
+test('verified negative Speed within scoring window retains exact signed figure',()=>{const r=fixture();r.horses[0].ratings.lines[0]=line('2026-12-05',-4);const result=model(r);assert.equal(result.decision,'RATEABLE');assert.equal(result.rankings.find(h=>h.n==='1').evidence.speed_history[0],-4);});
+test('missing, mismatched, noninteger or unverified negative Speed proof remains PASS',()=>{for(const change of [l=>delete l.source.cells.speed,l=>l.source.cells.speed.text='-4',l=>l.source.cells.speed.status='UNVERIFIED',l=>l.source.cells.speed.x=null,l=>{l.speed=-3.5;l.source.cells.speed.text='-3.5';}]){const r=fixture();change(neg(r));const result=model(r);assert.equal(result.decision,'PASS');assert.equal(result.rated_count,2);}});
+test('negative pace, missing latest Speed and first time starters retain PASS',()=>{for(const change of [r=>neg(r).e1=-2,r=>r.horses[0].ratings.lines[0].speed=null,r=>r.horses[0].life_starts=0]){const r=fixture();change(r);assert.equal(model(r).decision,'PASS');assert.equal(model(r).rated_count,2);}});
