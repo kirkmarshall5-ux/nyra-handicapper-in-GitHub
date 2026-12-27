@@ -1,5 +1,5 @@
 import {activeRunner} from './active-field.js';
-import {rankCA2} from './ca2-raceday.js';
+import {rankCA2Locked as rankCA2} from './ca2-raceday.js';
 import {attachKey3Evidence} from './ca2-key3-history.js';
 // Retrospective only: never use official finishing order or payouts to rank.
 export function captureHistoricalCA2(snapshotRace,brisRace){
