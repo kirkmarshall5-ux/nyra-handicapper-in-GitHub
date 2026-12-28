@@ -283,6 +283,8 @@ import {readArchive,archivePerformance,distanceBand} from "./historical-archive.
 import {loadSummaryCache,saveSummaryCache} from './historical-summary-cache.js';
 import {migrateLegacyEvidence,readEvidenceRevision,readEvidenceSnapshot,ensureEvidenceRevision} from "./historical-evidence-storage.js";
 import {dashboardModels} from "./historical-results.js?v=20261207-adaptive";
+import {VALIDATION_MODEL_KEY} from "./historical-combined-validation.js";
+import {VALIDATION_ID,VALIDATION_LABEL} from "./combined-validation.mjs";
 import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261227-negative-speed";
 import {rankContenders} from "./contender-rankings.js?v=20261115-beyer";
 import {rankBrisnetModels} from "./brisnet-models.js?v=20261227-negative-speed";
@@ -494,7 +496,10 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
  const host=target.querySelector('.dashboard-readiness');if(!host)return;
  const compact=!qaHistoricalFixture&&target===document.getElementById('raceDayDashboard');
  const retained=new Set(['ca2','brisResearch','brisContender','primePower','drfV44c','morningLine']);
- const models=dashboardModels(d).filter(m=>!compact||retained.has(m.id)),date=d.race.date,track=d.race.track;
+ const models=dashboardModels(d).filter(m=>m.id!==VALIDATION_MODEL_KEY&&(!compact||retained.has(m.id))),date=d.race.date,track=d.race.track;
+ // Combined has a separate live card; only its exact archived validation version supplies history.
+ const combinedBox=host.querySelector('[data-model-id="combinedValidation"]');
+ if(combinedBox)models.push({id:VALIDATION_MODEL_KEY,model_id:VALIDATION_ID,label:VALIDATION_LABEL});
  const cutoff=typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)?new Date(Date.parse(date+'T00:00:00Z')-86400000).toISOString().slice(0,10):null;
  const distance=d.race.distance_furlongs??decodeTodayDistance(d.race.conditions?.primaryDistanceLine||d.race.header||d.race.dist||d.race.distance||'').furlongs;
  const add=(parent,tag,value)=>{const n=document.createElement(tag);n.textContent=value;parent.append(n);return n;};
@@ -516,11 +521,11 @@ function renderHistoricalPerformance(target,d,archiveCards=historicalArchiveCard
  if(from&&to&&from>to)periodError='No prior dates in selected period';
  const note=document.createElement('p');note.className='tiny muted';note.textContent='Historical performance · '+(periodError||((from||'Earliest stored')+' through '+(to||'unavailable')))+' · $2 win / $1 straight exacta · samples under 20 races are small';host.before(note);
  for(const m of models){
-  let box=[...host.children].find(n=>n.querySelector('b')?.textContent===m.label);
+  let box=m.id===VALIDATION_MODEL_KEY?combinedBox:[...host.children].find(n=>n.querySelector('b')?.textContent===m.label);
   if(!box&&['primePower','morningLine'].includes(m.id)){box=add(host,'div','');add(box,'b',m.label);}
   if(!box)continue;
   const displayNames={brisResearch:'Brisnet RR',brisContender:'Brisnet Contender',brisTapeta:'RR-Tapeta'};
-  const angles={ca2:'Stretch Position & Finishing Ability',brisResearch:'Best Recent Speed & Pace',brisAdaptive:'Surface & Distance Adaptation',brisContender:'Comparable Surface & Distance Form',brisTapeta:'Synthetic Pace & Finish',brisTapetaNative:'Synthetic Form & Suitability',drfV44c:'Recent Beyers & Current Form',primePower:'Overall Speed, Class & Form',morningLine:'Expected Public Betting Preference'};
+  const angles={[VALIDATION_MODEL_KEY]:'Surface & Distance Model Selection',ca2:'Stretch Position & Finishing Ability',brisResearch:'Best Recent Speed & Pace',brisAdaptive:'Surface & Distance Adaptation',brisContender:'Comparable Surface & Distance Form',brisTapeta:'Synthetic Pace & Finish',brisTapetaNative:'Synthetic Form & Suitability',drfV44c:'Recent Beyers & Current Form',primePower:'Overall Speed, Class & Form',morningLine:'Expected Public Betting Preference'};
   const heading=box.querySelector('b');
   if(heading&&angles[m.id]){heading.textContent=displayNames[m.id]||m.label;const angle=document.createElement('small');angle.className='model-angle';angle.textContent=angles[m.id];heading.append(angle);}
   const section=add(box,'div','');section.className='historical-performance';
