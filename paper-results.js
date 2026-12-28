@@ -1,4 +1,4 @@
-import {verifyFinishTiePolicy} from './historical-finish-ties.js';
+import {verifyFinishTiePolicy,isSecondPlaceDeadHeat,officialExactaPayout} from './historical-finish-ties.js';
 import {mandatoryPass} from "./race-conditions.js";
 // Paper evaluation only. Model validation labels never determine race eligibility.
 export const PAPER_POLICY=Object.freeze({id:'WIN2-EXACTA1-BOTH-v1',win:2,forward:1,reverse:1,total:4});
@@ -34,10 +34,10 @@ export function settlePaperResult({model,field,official,race}){
  // Official starter identities, finish order and payout units must be supplied together.
  if(!official?.verified||!Array.isArray(official.field)||official.field.length!==field.length||field.some(h=>!official.field.some(x=>program(x)===program(h)&&horse(x)===horse(h))))throw Error('Verified official starter field required');
  if(!Array.isArray(official.finish)||official.finish.length!==field.length||new Set(official.finish.map(String)).size!==field.length||official.finish.some(p=>!field.some(h=>program(h)===String(p))))throw Error('Complete official finish order required');
- for(const value of [official.win2,official.exactaPay,official.exactaBase])if(typeof value!=='number'||!Number.isFinite(value)||value<0)throw Error('Verified payouts and exacta base required');
+ for(const value of [official.win2,...(isSecondPlaceDeadHeat(official)?[]:[official.exactaPay]),official.exactaBase])if(typeof value!=='number'||!Number.isFinite(value)||value<0)throw Error('Verified payouts and exacta base required');
  if(!official.exactaBase)throw Error('Exacta payout base must be positive');
- const [a,b]=model.rankings.map(program),[first,second]=official.finish.map(String);
- const wagers=paperTickets(model.rankings).map((ticket,i)=>({...ticket,returned:i===0?(a===first?official.win2:0):i===1?(a===first&&b===second?official.exactaPay/official.exactaBase:0):(b===first&&a===second?official.exactaPay/official.exactaBase:0)}));
+ const [a,b]=model.rankings.map(program),[first]=official.finish.map(String);
+ const wagers=paperTickets(model.rankings).map((ticket,i)=>({...ticket,returned:i===0?(a===first?official.win2:0):(officialExactaPayout(official,...ticket.combinations[0])??0)/official.exactaBase}));
  const returned=Math.round(wagers.reduce((s,w)=>s+w.returned,0)*100)/100;
  return {model:model.id,included:true,eligibility,stake:4,returned,net:Math.round((returned-4)*100)/100,roi:100*(returned/4-1),wagers};
 }
@@ -45,3 +45,4 @@ export function summarizePaperResults(results){
  const included=results.filter(r=>r.included),stake=included.reduce((s,r)=>s+r.stake,0),returned=Math.round(included.reduce((s,r)=>s+r.returned,0)*100)/100;
  return {races:included.length,excluded:results.length-included.length,stake,returned,net:Math.round((returned-stake)*100)/100,roi:stake?100*(returned/stake-1):null};
 }
+

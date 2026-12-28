@@ -90,7 +90,7 @@ filters.customSettlement=(r,o,m)=>{
  const plan=kind==='locked'?historicalPP60D15(r,m):['hybrid','pp'].includes(kind)&&config.exacta?primePowerHybrid(r,m,config,{includeSecond:kind==='hybrid'}):{available:true,config};
  if(!plan.available)return {included:false,reason:plan.reason,stake:0,returned:0};
  const x=settleCustomWagers(r,o,m,plan.config);
- return {...x,orderedTopTwo:m.rankings.slice(0,2).map(h=>String(h.n)).join(',')===o.finish.slice(0,2).map(String).join(',')};
+ return {...x,orderedTopTwo:String(m.rankings[0]?.n)===String(o.finish[0])&&o.finish.slice(1,o.nonstandardKind==='SECOND_PLACE_DEAD_HEAT_V1'?3:2).map(String).includes(String(m.rankings[1]?.n))};
 };
 // Exact standard wagers use the certified classic settlement path, including its pending-result accounting.
 const fixed=config.win===2&&kind==='box'&&config.exacta===1?(config.place===2?'WIN_PLACE_EXACTA':config.place===0?'WIN_EXACTA':null):kind==='none'&&config.win===2&&config.place===2?'WIN_PLACE':null;
