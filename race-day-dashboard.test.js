@@ -274,10 +274,15 @@ test('compact display orders Combo, then CA-2, then RR; only the active ordering
  assert.doesNotMatch(combo,/Re-upload the original Brisnet PDF/);
  assert.equal((combo.match(/ranking-source(?=")/g)||[]).length,1);
  assert.doesNotMatch(combo,/DRF V4\.4c|data-combined-coverage|<select/);
- assert.equal((combo.match(/<span>Exacta /g)||[]).length,3); // all three Combo tickets; this fixture fails the PP60 exacta gate
- assert.match(combo,/Total if all tickets played<\/b><b>\$8\.00/);
+ assert.equal((combo.match(/<span>Exacta /g)||[]).length,5); // two alternative cards, not five wagers in one plan
+ const card2=combo.match(/aria-label="Combined 2"[\s\S]*?<\/section>/)?.[0];
+ const card3=combo.match(/aria-label="Combined 3"[\s\S]*?<\/section>/)?.[0];
+ assert.equal((card2.match(/<span>Exacta /g)||[]).length,2);
+ assert.equal((card3.match(/<span>Exacta /g)||[]).length,3);
+ assert.doesNotMatch(combo,/PP60-D15 wagering strategy/);
+ assert.equal((combo.match(/Total wager<\/b><b>\$8\.00/g)||[]).length,2);
  assert.ok(combo.indexOf('Combined model support:')>combo.indexOf('</table>'));
- assert.ok(combo.indexOf('Combined model support:')<combo.indexOf('Combined wagers'));
+ assert.ok(combo.indexOf('Combined model support:')<combo.indexOf('Combined Wagering Strategies'));
  const caFallback=dashboardHtml(d,'brisResearch',{...view,validationCA2:{decision:'PASS',reason:'Missing verified calls'}});
  assert.deepEqual(extract(caFallback).map(x=>x[1]),ca.order);
  assert.match(caFallback,/data-model-id="ca2" class="ranking-source"/);
@@ -296,3 +301,4 @@ test('compact display orders Combo, then CA-2, then RR; only the active ordering
  const empty=dashboardHtml({...d,models:d.models.map(m=>({...m,rankings:[],available:false}))},'brisResearch',{...view,ca2:null,validationCA2:null});
  assert.equal((empty.match(/ranking-source(?=")/g)||[]).length,0);assert.ok(extract(empty).every(x=>x[0]==='—'));
 });
+

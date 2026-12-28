@@ -189,10 +189,6 @@ export function pp60D15Plan(d){
  tickets.push({label:'Exacta '+first+' → '+second,amount:2},{label:'Exacta '+first+' → '+extra.n,amount:2});
  return {tickets,total:6,reason:reason+' Exacta qualifies.'};
 }
-function pp60D15Html(d){
- const p=pp60D15Plan(d);
- return '<section class="note" aria-label="PP60-D15 wagering strategy" style="margin-top:12px"><h3 class="sectiontitle">PP60-D15 Wagering Strategy</h3><div class="dashboard-tickets">'+p.tickets.map(t=>'<div><span>'+esc(t.label)+'</span><b>'+String.fromCharCode(36)+t.amount.toFixed(2)+'</b></div>').join('')+'<div><b>Total wager</b><b>'+String.fromCharCode(36)+p.total.toFixed(2)+'</b></div></div><p class="tiny muted">'+esc(p.reason)+'</p><p class="tiny muted">Historical research rule · current active field · no automatic wagering.</p></section>';
-}
 // CA-2 Key 3 v1.0: preview only, no additional model qualification.
 export function key3Plan(result, activePrograms){
  const pass=reason=>({decision:'PASS',reason,tickets:[],total:0});
@@ -236,11 +232,40 @@ export function combinedSupportNote(result,d,ca){
  if(!s)return 'PASS — '+(result?.reason||'Combined unavailable');
  return [result.segment,s.winner+' · winner selection #'+s.first,s.companion+' · runner-up selection #'+s.second,s.confirms.length?'Also ranks #'+s.first+' first: '+s.confirms.join(', '):'No additional complete model ranks the winner selection first.',s.rrWinner?'':'Chronological variant results are tracked under Combined, not standalone CA-2.'].filter(Boolean).join(' | ');
 }
-function combinedWagersHtml(result,d,ca){
- const p=combinedWagerPlan(result,d.field.map(program),3);
+// Dated research checkpoint, not live or forward-verified returns. Currency is never pooled.
+// 333-race separate fallback-enabled common cohort, 2026-12-27; minimum 30 for track-specific display.
+const combinedResearchTracks=Object.freeze({
+ 'Belmont Park':[94,210.6,161.3],'Churchill Downs':[17,-10.1,-34.9],'Del Mar':[15,75.0,63.8],
+ 'Delta Downs':[1,32.5,632.5],'Fair Grounds':[11,-32.8,-33.8],'Finger Lakes':[39,7.6,-11.8],
+ 'Gulfstream Park':[36,124.2,70.7],'Keeneland':[3,-46.5,-59.3],'Oaklawn Park':[10,21.5,-13.0],
+ 'Parx Racing':[8,8.9,-24.1],'Santa Anita Park':[4,125.6,64.4],'Tampa Bay Downs':[15,-72.0,-78.7],
+ 'Turfway Park':[44,138.6,90.9],'Woodbine':[36,-34.7,43.3]
+});
+export function combinedWagerHistory(track){
+ const t=Object.keys(combinedResearchTracks).find(k=>k.toLowerCase()===String(track??'').trim().toLowerCase());
+ const x=t&&combinedResearchTracks[t];
+ if(x&&x[0]>=30)return {scope:t,races:x[0],roi2:x[1],roi3:x[2],smallSample:false};
+ return {scope:'U.S. common cohort benchmark',races:297,roi2:103.9,roi3:68.9,smallSample:true,trackRaces:x?.[0]??0};
+}
+export function combinedWagerOptions(result,activePrograms){
+ // The original three-companion control is exactly unchanged.
+ const three=combinedWagerPlan(result,activePrograms,3);
+ if(three.decision!=='VALIDATION_NEEDED')return {decision:'PASS',reason:three.reason,options:[]};
+ const two=combinedWagerPlan(result,activePrograms,2);
+ if(two.decision!=='VALIDATION_NEEDED')return {decision:'PASS',reason:two.reason,options:[]};
+ const adjusted={...two,tickets:two.tickets.map((t,i)=>({...t,amount:i===0?2:3})),total:8};
+ return {decision:'VALIDATION_NEEDED',options:[{name:'Combined 2',description:'Two exacta companions',...adjusted},{name:'Combined 3',description:'Three exacta companions',...three}]};
+}
+export function combinedWagersHtml(result,d,ca){
+ const p=combinedWagerOptions(result,d.field.map(program));
  const support=combinedSupport(result,d,ca);
- const tickets=p.decision==='VALIDATION_NEEDED'?'<div class="dashboard-tickets">'+p.tickets.map(t=>'<div><span>'+esc(t.label)+'</span><b>$'+t.amount.toFixed(2)+'</b></div>').join('')+'<div><b>Total if all tickets played</b><b>$'+p.total.toFixed(2)+'</b></div></div><p class="tiny muted">Individual tickets · exacta coverage is optional · paper validation only.</p>':'<p>PASS — '+esc(p.reason)+'</p>';
- return '<section class="note combined-model-note" aria-label="Combined model support"><b>Combined model support:</b> '+esc(combinedSupportNote(result,d,ca))+(support?.rrWinner?'<span class="tiny muted" data-combined-rr-history>No verified matching RR history available.</span>':'')+'</section><section class="note" aria-label="Combined wagering strategy" style="margin-top:12px"><h3 class="sectiontitle">Combined wagers · Validation Needed</h3>'+tickets+'</section>';
+ const h=combinedWagerHistory(d.race?.track);
+ const formatROI=n=>(n>=0?'+':'')+n.toFixed(1)+'%';
+ const cards=p.decision==='VALIDATION_NEEDED'?'<div class="combined-wager-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;align-items:stretch">'+p.options.map((option,i)=>{
+  const roi=i===0?h.roi2:h.roi3;
+  return '<section class="combined-wager-card" aria-label="'+esc(option.name)+'" style="border:1px solid #d5ae54;border-radius:10px;padding:14px;min-width:0;display:flex;flex-direction:column"><h4 class="sectiontitle" style="margin:0">'+esc(option.name)+'</h4><p class="tiny muted" style="margin:4px 0 10px">'+esc(option.description)+'</p><div class="dashboard-tickets" style="width:100%;max-width:none;flex:1">'+option.tickets.map(t=>'<div><span>'+esc(t.label)+'</span><b>$'+t.amount.toFixed(2)+'</b></div>').join('')+'<div><b>Total wager</b><b>$'+option.total.toFixed(2)+'</b></div><div><span>Historical ROI</span><b class="'+(roi>=0?'good':'bad')+'">'+formatROI(roi)+'</b></div></div></section>';
+ }).join('')+'</div><p class="tiny muted" style="margin-bottom:0">'+esc(h.scope)+' · '+h.races+' eligible races · research through Dec 26, 2026.'+(h.smallSample?' '+esc(d.race?.track??'Track')+': '+(h.trackRaces?h.trackRaces+' races (small sample).':'no qualifying research sample.'):'')+' Select one structure, not both. Historical returns are not guaranteed. Paper validation only.</p>':'<p>PASS — '+esc(p.reason)+'</p>';
+ return '<section class="note combined-model-note" aria-label="Combined model support"><b>Combined model support:</b> '+esc(combinedSupportNote(result,d,ca))+(support?.rrWinner?'<span class="tiny muted" data-combined-rr-history>No verified matching RR history available.</span>':'')+'</section><section class="note" aria-label="Combined wagering strategy" style="margin-top:12px"><h3 class="sectiontitle">Combined Wagering Strategies</h3>'+cards+'</section>';
 }
 
 // Display only: a partial RR ranking may order rows, but never grants wagering eligibility.
@@ -322,6 +347,6 @@ export function dashboardHtml(d,selected='brisResearch',preview=null){
  ${[...d.shortlist,...(d.remaining||[]),...(d.unranked||[])].length?table(order.rows):'<p class="small muted">Load verified PPs to compare selections.</p>'}
  ${compact&&d.has_fts?`<section class="fts-horizontal" aria-label="First-time starter research"><b>First-time starters</b>${order.rows.filter(h=>d.fts_research?.[key(h)]).map(h=>`<p><b>#${esc(h.n)} ${esc(h.name)}</b> · ${esc(ftsResearchLine(d.fts_research[key(h)]))}</p>`).join('')}</section>`:''}
  ${preview!==null&&showBris?combinedWagersHtml(combined,d,ca):''}
- ${pp60D15Html(d)}
  <p class="tiny muted dashboard-footer">Morning line: ${esc(d.morning_line.provider)} · ${d.morning_line.ranked}/${d.morning_line.eligible} priced.</p><div class="dashboard-plan-controls"><button type="button" class="secondary" id="dashboardFreeze">Freeze full card</button><span id="dashboardSnapshotStatus" class="tiny muted" role="status"></span></div>`;
 }
+
