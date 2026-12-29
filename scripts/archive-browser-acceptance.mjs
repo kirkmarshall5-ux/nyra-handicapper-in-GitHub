@@ -141,6 +141,13 @@ try{
  await research.locator('#reload').click();
  await research.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('1 archive'));
  console.log('PASS: independent wager totals, unequal rank eligibility and equal-budget net');
+ // Quick amounts must never turn on an inactive wager.
+ await research.locator('#preset').selectOption('winOnly');
+ await research.locator('#quickAmounts button[data-amount="5"]').click();
+ assert.equal(await research.locator('#win').inputValue(),'5');
+ assert.equal(await research.locator('#place').inputValue(),'0');
+ assert.equal(await research.locator('#exacta').inputValue(),'0');
+ await research.locator('#preset').selectOption('wpbox');
  await research.locator('#quickAmounts button[data-amount="5"]').click();
  assert.equal(await research.locator('#win').inputValue(),'5');
  assert.equal(await research.locator('#place').inputValue(),'5');
