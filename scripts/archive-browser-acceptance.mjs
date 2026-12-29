@@ -638,6 +638,10 @@ try{
  await page.waitForFunction(()=>document.querySelector('#results').rows.length>1);
  const metric=async name=>page.locator('#results tr').filter({has:page.getByRole('rowheader',{name,exact:true})}).locator('td').allTextContents();
  assert.deepEqual(await metric('ROI'),['300.00%','300.00%']);
+ assert.deepEqual(await metric('Stake'),['$2.00','$2.00']);
+ assert.equal(await page.locator('#preset').inputValue(),'winOnly');
+ // Explicitly select the legacy custom box for the separate scaling regression.
+ await page.locator('#strategy').selectOption('box');
  for(const amount of [1,2,5]){
   for(const id of ['win','place','exacta'])await page.locator('#'+id).fill(String(amount));
   await page.locator('#compare').click();
