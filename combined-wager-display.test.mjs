@@ -59,25 +59,40 @@ test('compact dashboard displays current models and hides DRF when not loaded',(
 const result={decision:'VALIDATION_NEEDED',order:['9','2','1','7'],segment:'Dirt route',rule:{winner:'calendar90',companions:'RR within four'}};
 const optionField=result.order.map(n=>({n,name:'Horse '+n}));
 const dashboard={race:{track:'Oaklawn Park'},field:optionField,models:[]};
-test('both choices cost $8; existing control remains unchanged',()=>{
+test('four standalone choices have exact ticket counts and totals; legacy control remains unchanged',()=>{
  const p=combinedWagerOptions(result,result.order);
- assert.equal(p.options.length,2);
- assert.deepEqual(p.options[0].tickets,[{label:'Win #9',amount:2},{label:'Exacta 9 → 2',amount:3},{label:'Exacta 9 → 1',amount:3}]);
- const {name,description,...old}=p.options[1];assert.deepEqual(old,combinedWagerPlan(result,result.order,3));
- assert(p.options.every(x=>x.total===8&&x.tickets.reduce((n,t)=>n+t.amount,0)===8));
+ assert.deepEqual(p.options.map(o=>o.id),['win','exacta12','exacta123','exacta1234']);
+ assert.deepEqual(p.options.map(o=>o.total),[2,2,4,6]);
+ assert.deepEqual(p.options.map(o=>o.tickets.length),[1,1,2,3]);
+ assert.deepEqual(p.options[0].tickets,[{label:'Win #9',amount:2}]);
+ const tickets=['2','1','7'].map(n=>({label:'Exacta #9 → #'+n,amount:2}));
+ for(let i=1;i<=3;i++){
+  assert.deepEqual(p.options[i].tickets,tickets.slice(0,i));
+  assert.equal(p.options[i].tickets.reduce((n,t)=>n+t.amount,0),2*i);
+ }
+ const legacy=combinedWagerPlan(result,result.order,3);
+ assert.equal(legacy.total,8);
+ assert.equal(legacy.tickets[0].label,'Win #9');
 });
 test('fail closed for PASS, incomplete field and coupled programs',()=>{
  for(const [r,a] of [[{decision:'PASS',reason:'Insufficient evidence'},result.order],[result,['9','2','1']],[{...result,order:['9','2','1','7A']},['9','2','1','7A']]])assert.equal(combinedWagerOptions(r,a).decision,'PASS');
  const html=combinedWagersHtml({decision:'PASS',reason:'Insufficient evidence'},dashboard,null);assert.match(html,/PASS — Insufficient evidence/);assert.doesNotMatch(html,/Historical ROI|Total wager/);
 });
 test('dated scope and small-sample benchmark, Woodbine kept separate',()=>{
- assert.deepEqual(combinedWagerHistory('Oaklawn Park'),{scope:'U.S. common cohort benchmark',races:297,roi2:103.9,roi3:68.9,smallSample:true,trackRaces:10});
- assert.equal(combinedWagerHistory('Woodbine').roi2,-34.7);assert.equal(combinedWagerHistory('Woodbine').roi3,43.3);
+ const us=combinedWagerHistory('Oaklawn Park');
+ assert.deepEqual({...us,roi:undefined},{scope:'USD common cohort benchmark',races:323,currency:'USD',asOf:'2026-12-28',smallSample:true,trackRaces:9,roi:undefined});
+ assert.deepEqual(Object.values(us.roi).map(x=>x.toFixed(1)),['25.4','123.9','111.8','71.2']);
+ const ca=combinedWagerHistory('Woodbine');
+ assert.equal(ca.currency,'CAD');assert.equal(ca.races,36);
+ assert.deepEqual(Object.values(ca.roi).map(x=>x.toFixed(1)),['28.1','-55.7','-55.6','48.4']);
  assert.equal(combinedWagerHistory('Belmont Park').scope,'Belmont Park');
 });
-test('render both cards and clearly labeled research benchmark',()=>{
+test('render all four separate cards and clearly labeled research benchmark',()=>{
  const html=combinedWagersHtml(result,dashboard,null);
- for(const s of ['Combined 2','Combined 3','Exacta 9 → 2','Exacta 9 → 7','$3.00','$8.00','+103.9%','+68.9%','297 eligible races','10 races (small sample)','Select one structure, not both'])assert(html.includes(s),s);
+ for(const s of ['Win · rank 1','Exacta 1 → 2','Exacta 1 → 2,3','Exacta 1 → 2,3,4','Exacta #9 → #2','Exacta #9 → #7','$2.00','$4.00','$6.00','+25.4%','+123.9%','+111.8%','+71.2%','323 eligible races','9 races (small sample)','Each wager is evaluated separately'])assert(html.includes(s),s);
+ assert.equal((html.match(/class="combined-wager-card"/g)||[]).length,4);
+ assert.doesNotMatch(html,/PP60|\$8\.00|Combined 2|Combined 3/);
  assert.equal(typeof pp60D15Plan,'function');
 });
+
 
