@@ -177,6 +177,39 @@ try{
  assert.deepEqual(researchErrors,[]);
  await researchContext.close();
  console.log('PASS: consolidated presets, retired model selection, saved custom strategy and database preservation');
+ // Isolated second-place chart fixture, retaining both independently paid exactas.
+ const tieBackup=structuredClone(researchBackup),tieOfficial=tieBackup.records[0].officials[1];
+ Object.assign(tieOfficial,{nonstandard:true,nonstandardKind:'SECOND_PLACE_DEAD_HEAT_V1',finishTies:[{place:2,programs:['2','3']}],officialPositions:{1:1,2:2,3:2,4:4},verification:'AUTOMATIC_EQUIBASE_CHART',win2:3.6,place2:{1:2.2,2:2.4,3:2.4},exactaPayouts:{'1-2':2.9,'1-3':3.9}});
+ delete tieOfficial.exactaPay;
+ const tieContext=await browser.newContext({viewport:{width:768,height:1024},hasTouch:true});
+ const tiePage=await tieContext.newPage(),tieErrors=[];
+ tiePage.on('pageerror',e=>tieErrors.push(e.message));
+ await tiePage.goto(base+'historical-roi-simulator.html');
+ await tiePage.evaluate(async b=>{await (await import('/historical-evidence-storage.js')).importEvidenceData(b);},tieBackup);
+ await tiePage.locator('#reload').click();
+ await tiePage.waitForFunction(()=>document.querySelector('#results').rows.length>1);
+ await tiePage.locator('#compareStrategies').click();
+ const tieRows=await tiePage.locator('#strategyResults tr').allTextContents();
+ assert.equal(tieRows.length,5);
+ assert.match(tieRows[1],/Win only1\$2\.00\$3\.60\$1\.60/);
+ assert.match(tieRows[2],/Exacta 1 with 21\$2\.00\$5\.80\$3\.80/);
+ assert.match(tieRows[3],/Exacta 1 with 2,31\$4\.00\$13\.60\$9\.60/);
+ assert.match(tieRows[4],/Exacta 1 with 2,3,41\$6\.00\$13\.60\$7\.60/);
+ for(const [preset,stake,returned] of [['winOnly','$2.00','$3.60'],['exacta12','$2.00','$5.80'],['exacta123','$4.00','$13.60'],['exacta1234','$6.00','$13.60']]){
+  await tiePage.locator('#preset').selectOption(preset);
+  await tiePage.locator('#compare').click();
+  const cells=async name=>tiePage.locator('#results tr').filter({has:tiePage.getByText(name,{exact:true})}).locator('td').allTextContents();
+  assert.deepEqual(await cells('Stake'),[stake,stake]);
+  assert.deepEqual(await cells('Return'),[returned,returned]);
+ }
+ await tiePage.evaluate(async b=>{await (await import('/historical-evidence-storage.js')).importEvidenceData(b);},tieBackup);
+ await tiePage.locator('#reload').click();
+ await tiePage.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('1 archive'));
+ await tiePage.locator('#compareStrategies').click();
+ assert.deepEqual(await tiePage.locator('#strategyResults tr').allTextContents(),tieRows);
+ assert.deepEqual(tieErrors,[]);
+ await tieContext.close();
+ console.log('PASS: second-place dead heat independent win and exacta stakes, both payouts and duplicate import');
 
  }
  const dashboardContext=await browser.newContext({viewport:{width:768,height:1024},hasTouch:true});
