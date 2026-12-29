@@ -65,3 +65,31 @@ test('verified unused pace-shape blanks do not produce a misleading PASS message
  assert.deepEqual(details.map(h=>h.n),['2']);
  assert.doesNotMatch(details[0].reasons.join(' '),/race shape/);
 });
+
+
+test('fallback diagnostics distinguish printed E1 blanks from unverified values and ignore future lines',()=>{
+ const r=fixture();r.horses=[
+  horse(1,[line('2026-11-28',{e1:null,source:{cells:{e1:{status:'SOURCE_BLANK'}}}}),line('2026-10-28',{e1:null,source:{cells:{e1:{status:'UNVERIFIED'}}}}),line('2026-09-28',{e1:null,source:{cells:{e1:{status:'SOURCE_BLANK'}}}}),line(date),line('2026-12-19')]),
+  horse(2),horse(3,[],{odds:'SCR'})
+ ];
+ const candidate={...pass,model_id:'CA2-v1.0',fallback_input:{input_revision:'VERIFIED_CALL_FALLBACK_V1',unresolved:['1'],restored:[],status:'STILL_PASS'}};
+ const before=structuredClone(r);
+ const d=ca2PassDiagnostics(r,candidate);
+ assert.deepEqual(d.map(h=>h.n),['1']);
+ assert.ok(d[0].reasons.includes('E1: 0/2 usable values (2 documented source blanks; 1 unavailable/unverified value)'));
+ assert.ok(!d[0].reasons.some(x=>x.startsWith('E2:')));
+ assert.deepEqual(r,before);
+});
+test('locked diagnostic gives field-specific blank evidence without changing PASS or archived model decisions',()=>{
+ const r=fixture();r.horses[0]=horse(1,[line('2026-11-28',{late:null,source:{cells:{late:{status:'SOURCE_BLANK'}}}}),line('2026-10-28',{late:null})]);
+ const locked={...pass,model_id:'CA2-v1.0'};
+ const d=ca2PassDiagnostics(r,locked);
+ assert.ok(d[0].reasons.includes('Late: 0/2 usable values (1 documented source blank; 1 unavailable/unverified value)'));
+ assert.equal(key3Plan(locked,['1','2','3','4']).total,0);
+});
+test('independently populated but nonoverlapping fields do not falsely blame a single missing pace field',()=>{
+ const r=fixture();r.horses=[horse(1,[line('2026-11-28',{e1:null}),line('2026-10-28',{e2:null}),line('2026-09-28',{late:null})]),horse(2)];
+ const d=ca2PassDiagnostics(r,{...pass,model_id:'CA2-v1.0'});
+ assert.ok(d[0].reasons.includes('0/2 complete pace/speed lines (E1, E2, Late, Speed required)'));
+ assert.ok(!d[0].reasons.some(x=>/^(E1|E2|Late|Speed):/.test(x)));
+});
