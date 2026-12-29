@@ -87,6 +87,13 @@ try{
  // Consolidated research uses the same browser database and preserves it.
  const researchBackup=structuredClone(comparisonBackup);
  const rr=researchBackup.records[0].snapshot.races[0];
+ // Four ranked starters permit every independent exacta structure; keep the original
+ // two-horse comparison fixture unchanged for the archive verification above.
+ const companions=[{n:'3',name:'Fixture Three'},{n:'4',name:'Fixture Four'}];
+ rr.field.push(...companions);
+ for(const model of rr.models)model.rankings.push(...companions.map(h=>({...h})));
+ researchBackup.records[0].officials[1].field=structuredClone(rr.field);
+ researchBackup.records[0].officials[1].finish=['1','2','3','4'];
  rr.models.push({...structuredClone(rr.models[0]),id:'drfBlend',label:'Retired test model'});
  const researchContext=await browser.newContext({viewport:{width:768,height:1024},hasTouch:true});
  const research=await researchContext.newPage(),researchErrors=[];
@@ -107,16 +114,17 @@ try{
  await research.locator('#compareStrategies').click();
  assert.equal(await research.locator('#strategyResults tr').count(),5);
  const strategyRows=await research.locator('#strategyResults tr').allTextContents();
- assert.match(strategyRows[1],/\$4\.00\$12\.00\$8\.00/);
- assert.match(strategyRows[2],/\$4\.00\$20\.00\$16\.00/);
- assert.match(strategyRows[3],/\$6\.00\$24\.00\$18\.00/);
+ assert.match(strategyRows[1],/Win only1\$2\.00\$8\.00\$6\.00/);
+ assert.match(strategyRows[2],/Exacta 1 with 21\$2\.00\$24\.00\$22\.00/);
+ assert.match(strategyRows[3],/Exacta 1 with 2,31\$4\.00\$24\.00\$20\.00/);
+ assert.match(strategyRows[4],/Exacta 1 with 2,3,41\$6\.00\$24\.00\$18\.00/);
  await research.locator('#strategyWin').fill('5');
  await research.locator('#strategyWin').press('Tab');
  assert.equal(await research.locator('#strategyResults tr').count(),0);
  await research.locator('#compareStrategies').click();
  assert.equal(await research.locator('#strategyResults tr').count(),5);
- // Unequal eligibility: add a second race without Prime Power evidence.
- const extra=structuredClone(researchBackup),extraCard=extra.records[0],extraDate='2025-02-01';
+ // Unequal eligibility: add a two-starter race, which cannot settle the wider exactas.
+ const extra=structuredClone(comparisonBackup),extraCard=extra.records[0],extraDate='2025-02-01';
  extraCard.snapshot.date=extraDate;
  for(const race of extraCard.snapshot.races){race.race.date=extraDate;race.models=race.models.filter(m=>m.id!=='primePower');}
  for(const official of Object.values(extraCard.officials))official.date=extraDate;
@@ -127,17 +135,17 @@ try{
  await research.locator('#compareStrategies').click();
  assert.match(await research.locator('#strategyStatus').innerText(),/1 common eligible races/);
  const strategyCells=await research.locator('#strategyResults tr').nth(1).locator('td').allTextContents();
- assert.deepEqual(strategyCells.slice(1),['1','$4.00','$12.00','$8.00','200.00%','$200.00']);
+ assert.deepEqual(strategyCells.slice(1),['1','$2.00','$8.00','$6.00','300.00%','$300.00']);
  await assertDestructiveRestoreRejected(research,researchBackup);
  await resetFixture(research,researchBackup);
  await research.locator('#reload').click();
  await research.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('1 archive'));
- console.log('PASS: unequal strategy eligibility and equal-budget net');
+ console.log('PASS: independent wager totals, unequal rank eligibility and equal-budget net');
  await research.locator('#quickAmounts button[data-amount="5"]').click();
  assert.equal(await research.locator('#win').inputValue(),'5');
  assert.equal(await research.locator('#place').inputValue(),'5');
  assert.equal(await research.locator('#exacta').inputValue(),'5');
- for(const [preset,stake,returned] of [['wbox','$4.00','$20.00'],['wp','$4.00','$12.00'],['wpbox','$6.00','$24.00']]){
+ for(const [preset,stake,returned] of [['winOnly','$2.00','$8.00'],['exacta12','$2.00','$24.00'],['exacta123','$4.00','$24.00'],['exacta1234','$6.00','$24.00'],['wbox','$4.00','$20.00'],['wp','$4.00','$12.00'],['wpbox','$6.00','$24.00']]){
   await research.locator('#preset').selectOption(preset);
   await research.locator('#compare').click();
   assert.deepEqual(await metric('Stake'),[stake,stake]);
