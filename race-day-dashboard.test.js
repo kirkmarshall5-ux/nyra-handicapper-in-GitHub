@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildRaceDashboard,dashboardHtml,paperPlan,morningLineNumber,selectMorningLineProvider,morningLineForRunner} from './race-day-dashboard.js';
+import {buildRaceDashboard,dashboardHtml,paperPlan,morningLineNumber,selectMorningLineProvider,morningLineForRunner,combinedWagerOptions,combinedWagerHistory} from './race-day-dashboard.js';
 
 const horse=(n,extra={})=>({n:String(n),name:'Horse '+n,ml:n+'/1',odds:'—',...extra});
 const race=(horses=Array.from({length:6},(_,i)=>horse(i+1)),extra={})=>({track:'Belmont Park',date:'2026-10-23',race:1,surface:'Dirt',distance_furlongs:6,dist:'6F',horses,...extra});
@@ -274,13 +274,14 @@ test('compact display orders Combo, then CA-2, then RR; only the active ordering
  assert.doesNotMatch(combo,/Re-upload the original Brisnet PDF/);
  assert.equal((combo.match(/ranking-source(?=")/g)||[]).length,1);
  assert.doesNotMatch(combo,/DRF V4\.4c|data-combined-coverage|<select/);
- assert.equal((combo.match(/<span>Exacta /g)||[]).length,5); // two alternative cards, not five wagers in one plan
- const card2=combo.match(/aria-label="Combined 2"[\s\S]*?<\/section>/)?.[0];
- const card3=combo.match(/aria-label="Combined 3"[\s\S]*?<\/section>/)?.[0];
- assert.equal((card2.match(/<span>Exacta /g)||[]).length,2);
- assert.equal((card3.match(/<span>Exacta /g)||[]).length,3);
- assert.doesNotMatch(combo,/PP60-D15 wagering strategy/);
- assert.equal((combo.match(/Total wager<\/b><b>\$8\.00/g)||[]).length,2);
+ assert.equal((combo.match(/<span>Exacta /g)||[]).length,6);
+ const cards=[...combo.matchAll(/class="combined-wager-card" aria-label="([^"]+)"[\s\S]*?<\/section>/g)];
+ assert.deepEqual(cards.map(x=>x[1]),['Win · rank 1','Exacta 1 → 2','Exacta 1 → 2,3','Exacta 1 → 2,3,4']);
+ assert.deepEqual(cards.map(x=>(x[0].match(/<span>Exacta /g)||[]).length),[0,1,2,3]);
+ assert.deepEqual(cards.map(x=>(x[0].match(/<span>Win /g)||[]).length),[1,0,0,0]);
+ assert.deepEqual(cards.map(x=>x[0].match(/Total wager<\/b><b>\$(\d+\.\d+)/)?.[1]),['2.00','2.00','4.00','6.00']);
+ assert.equal((combo.match(/<span>Historical ROI<\/span>/g)||[]).length,4);
+ assert.doesNotMatch(combo,/PP60-D15 wagering strategy|aria-label="Combined [23]"/);
  assert.ok(combo.indexOf('Combined model support:')>combo.indexOf('</table>'));
  assert.ok(combo.indexOf('Combined model support:')<combo.indexOf('Combined Wagering Strategies'));
  const caFallback=dashboardHtml(d,'brisResearch',{...view,validationCA2:{decision:'PASS',reason:'Missing verified calls'}});
@@ -302,3 +303,19 @@ test('compact display orders Combo, then CA-2, then RR; only the active ordering
  assert.equal((empty.match(/ranking-source(?=")/g)||[]).length,0);assert.ok(extract(empty).every(x=>x[0]==='—'));
 });
 
+
+test('independent Combo wagers use model rank order, no automatic win, and exact flat $2 spend',()=>{
+ const p=combinedWagerOptions({decision:'VALIDATION_NEEDED',order:['7','2','9','5']},['2','5','7','9']);
+ assert.deepEqual(p.options.map(o=>[o.id,o.total,o.tickets.map(t=>t.label)]),[
+  ['win',2,['Win #7']],['exacta12',2,['Exacta #7 → #2']],['exacta123',4,['Exacta #7 → #2','Exacta #7 → #9']],['exacta1234',6,['Exacta #7 → #2','Exacta #7 → #9','Exacta #7 → #5']]
+ ]);
+ assert.ok(p.options.every(o=>o.tickets.every(t=>t.amount===2)));
+ assert.equal(combinedWagerOptions({decision:'PASS',reason:'missing'},['7','2','9','5']).options.length,0);
+ assert.equal(combinedWagerOptions({decision:'VALIDATION_NEEDED',order:['7','2','9','5']},['7','2','9','8']).options.length,0);
+ assert.equal(combinedWagerOptions({decision:'VALIDATION_NEEDED',order:['7','2','9','9']},['7','2','9','5']).options.length,0);
+ const usd=combinedWagerHistory('Unrepresented US track');
+ assert.equal(usd.races,323);assert.equal(usd.currency,'USD');
+ assert.deepEqual(Object.values(usd.roi).map(x=>+x.toFixed(2)),[25.36,123.86,111.85,71.25]);
+ const cad=combinedWagerHistory('Woodbine');assert.equal(cad.currency,'CAD');assert.equal(cad.races,36);
+ assert.deepEqual(Object.values(cad.roi).map(x=>+x.toFixed(2)),[28.06,-55.69,-55.56,48.43]);
+});

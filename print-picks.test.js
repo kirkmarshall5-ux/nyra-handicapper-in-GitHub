@@ -60,7 +60,7 @@ test('print uses priced matching Brisnet when newest DRF has no morning lines',(
  assert.equal(s.races[0].columns.find(c=>c.id==='morningLine').provider,'BRISNET');assert.deepEqual(s.races[0].columns.find(c=>c.id==='morningLine').picks,['1','2','3','4']);assert.deepEqual(drf,before);
 });
 
-test('print grid includes all ranks, Prime Power, horizontal FTS evidence, support and both wager plans',()=>{
+test('print grid includes all ranks, Prime Power, horizontal FTS evidence, support and separate wager PASS',()=>{
  const c=card();c.races[1].horses.push(horse(5));c.races[1].horses[4].life_starts=0;c.races[1].horses[4].source_context={workouts:[]};
  c.races[1].horses.forEach((h,i)=>h.ratings={provider:'BRISNET',prime_power:100+i,prime_power_display:(100+i).toFixed(1)+' ('+(5-i)+'th)'});
  const s=buildPicksSheet({cards:{BRISNET:c},card:c},ranked),r=s.races[0];
@@ -68,7 +68,7 @@ test('print grid includes all ranks, Prime Power, horizontal FTS evidence, suppo
  assert.equal(r.rows.length,5);assert.equal(r.columns.find(c=>c.id==='brisResearch').rankings.length,5);assert.ok(r.rows.some(h=>h.ranks.brisResearch===5));
  s.races=Array.from({length:12},(_,i)=>({...r,race:i+1}));const pdf=new TextDecoder().decode(picksPdf(s));
  assert.match(pdf,/\/Count [1-9]\d*/);assert.match(pdf,/RACE 12/);assert.match(pdf,/FTS #5 Horse 5:/);assert.match(pdf,/Horse 5/);assert.match(pdf,/WORK -/);assert.match(pdf,/Notes:/);
- assert.match(pdf,/Combined model support:/);assert.match(pdf,/Combo .*validation/);assert.match(pdf,/PP60-D15:/);assert.doesNotMatch(pdf,/Finish Order|Tri box/);
+ assert.match(pdf,/Combined model support:/);assert.match(pdf,/Combined wagers: PASS/);assert.doesNotMatch(pdf,/PP60-D15:/);assert.doesNotMatch(pdf,/Finish Order|Tri box/);
 });
 
 test('notes retain their label and open space without a ruled line',()=>{const c=card(),sheet=buildPicksSheet({cards:{BRISNET:c},card:c},ranked);const pdf=new TextDecoder().decode(picksPdf(sheet));assert.match(pdf,/Notes:/);assert.doesNotMatch(pdf,/32 -?\d+(?:\.\d+)? m 552 -?\d+(?:\.\d+)? l S/);});
@@ -78,12 +78,12 @@ test('print matches Combo and fallback row order, keeps every rank and renders i
  const d=buildRaceDashboard({anchor:a,sources:{BRISNET:{race:a}},morningLineProvider:'BRISNET'},(id,r)=>({...ranked(id,r),decision:'RATEABLE'}));
  const ca2={decision:'RATEABLE',order:['6','5','4','3','2','1']},combo={decision:'VALIDATION_NEEDED',segment:'Dirt sprint',rule:{winner:'RR',companions:'PP'},order:['1','4','3','2','6','5']};
  const before=structuredClone(d),r=printableRace(d,a,'',{ca2,combined:combo,drfLoaded:false});
- assert.deepEqual(r.rows.map(h=>h.n),combo.order);assert.equal(r.orderFallbackReason,'');assert.equal(r.rows[5].displayRank,6);assert.equal(r.rows[5].ranks.combinedValidation,6);assert.equal(r.comboPlan.total,8);assert.equal(r.pp60Plan.total,6);
+ assert.deepEqual(r.rows.map(h=>h.n),combo.order);assert.equal(r.orderFallbackReason,'');assert.equal(r.rows[5].displayRank,6);assert.equal(r.rows[5].ranks.combinedValidation,6);assert.deepEqual(r.comboWagers.options.map(o=>o.total),[2,2,4,6]);assert.equal(r.pp60Plan,undefined);
  const pdf=new TextDecoder().decode(picksPdf({track:a.track,date:a.date,generatedAt:'2026-12-23T14:00:00Z',races:[r]}));assert.ok(pdf.includes('Exacta #1 ) Tj /F3 8 Tf (\\256) Tj /F1 8 Tf ( #4'));assert.ok(pdf.includes('Exacta #1 ) Tj /F3 8 Tf (\\256) Tj /F1 8 Tf ( #2'));assert.match(pdf,/\/BaseFont \/Symbol/);assert.doesNotMatch(pdf,/Exacta 1 > 4/);
- assert.ok(pdf.includes('Combined model support: Dirt sprint'));assert.ok(pdf.includes('PP60-D15: Win #1'));assert.ok(!pdf.includes('DRF V4.4c'));assert.deepEqual(d,before);
+ assert.ok(pdf.includes('Combined model support: Dirt sprint'));assert.ok(pdf.includes('Win | rank 1: Win #1'));assert.doesNotMatch(pdf,/PP60-D15/);assert.ok(!pdf.includes('DRF V4.4c'));assert.deepEqual(d,before);
  const pass={decision:'PASS',order:[],reason:'Unverified calls'};
  assert.deepEqual(printableRace(d,a,'',{ca2,combined:pass}).rows.map(h=>h.n),ca2.order);
- assert.equal(printableRace(d,a,'',{ca2,combined:pass}).comboPlan.total,0);
+ assert.equal(printableRace(d,a,'',{ca2,combined:pass}).comboWagers.options.length,0);
  const fallback=printableRace(d,a,'',{ca2:pass,combined:pass});
  assert.deepEqual(fallback.rows.map(h=>h.n),['1','2','3','4','5','6']);
  assert.equal(fallback.orderFallbackReason,'Combined: PASS — Unverified calls · CA-2: PASS — Unverified calls');

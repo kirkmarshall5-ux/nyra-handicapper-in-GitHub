@@ -707,7 +707,7 @@ for(const profile of profiles){
    await popup.waitForURL(/^blob:/,{timeout:20000,waitUntil:'commit'});
    const firstUrl=popup.url();
    const pdf=await page.evaluate(async url=>new TextDecoder().decode(await (await fetch(url)).arrayBuffer()),firstUrl);
-   assert.ok(pdf.startsWith('%PDF-1.4'));assert.match(pdf,/Race Day Handicapper/);assert.match(pdf,/Notes:/);assert.doesNotMatch(pdf,/Finish Order|\$4 Win|\$2 Exacta box/);assert.match(pdf,/\/Count [1-9]\d*/);assert.match(pdf,/Combined model support:/);assert.match(pdf,/PP60-D15:/);
+   assert.ok(pdf.startsWith('%PDF-1.4'));assert.match(pdf,/Race Day Handicapper/);assert.match(pdf,/Notes:/);assert.doesNotMatch(pdf,/Finish Order|\$4 Win|\$2 Exacta box/);assert.match(pdf,/\/Count [1-9]\d*/);assert.match(pdf,/Combined model support:/);assert.doesNotMatch(pdf,/PP60-D15:/);assert.match(pdf,/Combined wagers:/);
    // Use the application's normal field action, then observe the already-open PDF refresh.
    await page.locator('[data-tab="raceday"]').click();
    const action=page.locator('#horseTable button[data-field-action="scratch"]').first();

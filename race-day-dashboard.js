@@ -1,4 +1,5 @@
 import {raceValidation,VALIDATION_LABEL} from './combined-validation.mjs';
+import {combinedIndependentResearch} from './combined-independent-research.js';
 import {rankCA2Locked as rankCA2,ca2InputVersion,CA2_CALLS_ID} from './ca2-raceday.js';
 import {ca2PassDiagnostics} from './ca2-pass-diagnostics.js';
 import {rankRRAdaptive,adaptiveNotice} from './rr-adaptive.js';
@@ -167,7 +168,7 @@ export function buildRaceDashboard({anchor,sources,morningLineProvider='DRF',off
  const unranked=field(anchor).filter(h=>!visible.has(key(h))).map(h=>({n:program(h),name:h.name,ranks:Object.fromEntries(Object.entries(maps).map(([id,map])=>[id,map.get(key(h))??null])),top_four_models:0})).sort(compare);
  return {drf_blend:blend,fts_research:fts,has_fts:Object.keys(fts).length>0,prime_power:primePower,prime_power_numeric:checks.BRISNET?{}:Object.fromEntries(field(sources.BRISNET.race).map(h=>[key(h),h.ratings?.prime_power??null])),schema:'nyra-race-dashboard-v1',race:{track:anchor.track,date:anchor.date,number:anchor.race,surface:anchor.surface,distance:anchor.dist},field:field(anchor).map(h=>({n:program(h),name:h.name})),models,morning_line:ml,shortlist,remaining,unranked,starter_audit:starterAudit,issues:[...new Set(Object.values(checks).filter(Boolean))],display_issues:[...new Set(Object.entries(checks).filter(([p,issue])=>issue&&!(!sources[p]?.race&&!checks[p==='DRF'?'BRISNET':'DRF']&&/^Saved .+ does not match the selected .+\. Select its source or upload a matching card\.$/.test(issue))).map(([,issue])=>issue))],paper_plans:Object.fromEntries([...models,ml].map(m=>[m.id,{decision:m.decision||'REFERENCE',...paperPlan(m.rankings,field(anchor),['MISMATCH','UNVERIFIED_ROSTER'].includes(starterAudit.status)?{...m,available:false,reason:'Official starter roster mismatch or unverified roster; review the named starter audit.'}:m)}])),betting_enabled:false};
 }
-// Paper wagering display only; never changes model rankings or submits wagers.
+// Retired PP60 research helper, preserved only for reproducibility; never rendered.
 export function pp60D15Plan(d){
  const stop=reason=>({tickets:[],total:0,reason});
  const rr=d.models?.find(m=>m.id==='brisResearch');
@@ -232,39 +233,41 @@ export function combinedSupportNote(result,d,ca){
  if(!s)return 'PASS — '+(result?.reason||'Combined unavailable');
  return [result.segment,s.winner+' · winner selection #'+s.first,s.companion+' · runner-up selection #'+s.second,s.confirms.length?'Also ranks #'+s.first+' first: '+s.confirms.join(', '):'No additional complete model ranks the winner selection first.',s.rrWinner?'':'Chronological variant results are tracked under Combined, not standalone CA-2.'].filter(Boolean).join(' | ');
 }
-// Dated research checkpoint, not live or forward-verified returns. Currency is never pooled.
-// 333-race separate fallback-enabled common cohort, 2026-12-27; minimum 30 for track-specific display.
-const combinedResearchTracks=Object.freeze({
- 'Belmont Park':[94,210.6,161.3],'Churchill Downs':[17,-10.1,-34.9],'Del Mar':[15,75.0,63.8],
- 'Delta Downs':[1,32.5,632.5],'Fair Grounds':[11,-32.8,-33.8],'Finger Lakes':[39,7.6,-11.8],
- 'Gulfstream Park':[36,124.2,70.7],'Keeneland':[3,-46.5,-59.3],'Oaklawn Park':[10,21.5,-13.0],
- 'Parx Racing':[8,8.9,-24.1],'Santa Anita Park':[4,125.6,64.4],'Tampa Bay Downs':[15,-72.0,-78.7],
- 'Turfway Park':[44,138.6,90.9],'Woodbine':[36,-34.7,43.3]
-});
+// Dated strictly common retrospective reference. Never pool USD and CAD or imply track-specific performance for a small sample.
 export function combinedWagerHistory(track){
- const t=Object.keys(combinedResearchTracks).find(k=>k.toLowerCase()===String(track??'').trim().toLowerCase());
- const x=t&&combinedResearchTracks[t];
- if(x&&x[0]>=30)return {scope:t,races:x[0],roi2:x[1],roi3:x[2],smallSample:false};
- return {scope:'U.S. common cohort benchmark',races:297,roi2:103.9,roi3:68.9,smallSample:true,trackRaces:x?.[0]??0};
+ const {groups,minimumTrackRaces,asOf}=combinedIndependentResearch;
+ const t=Object.keys(groups.track).find(k=>k.toLowerCase()===String(track??'').trim().toLowerCase());
+ const own=t?groups.track[t]:null;
+ const currency=own?.currency??'USD';
+ const enough=own&&own.races>=minimumTrackRaces;
+ const stats=enough?own:groups.currency[currency];
+ return {scope:enough?t:currency+' common cohort benchmark',races:stats.races,currency,asOf,smallSample:!enough,trackRaces:own?.races??0,
+  roi:Object.fromEntries(Object.entries(stats.wagers).map(([id,w])=>[id,100*(w.returnCents-w.stakeCents)/w.stakeCents]))};
 }
 export function combinedWagerOptions(result,activePrograms){
- // The original three-companion control is exactly unchanged.
- const three=combinedWagerPlan(result,activePrograms,3);
- if(three.decision!=='VALIDATION_NEEDED')return {decision:'PASS',reason:three.reason,options:[]};
- const two=combinedWagerPlan(result,activePrograms,2);
- if(two.decision!=='VALIDATION_NEEDED')return {decision:'PASS',reason:two.reason,options:[]};
- const adjusted={...two,tickets:two.tickets.map((t,i)=>({...t,amount:i===0?2:3})),total:8};
- return {decision:'VALIDATION_NEEDED',options:[{name:'Combined 2',description:'Two exacta companions',...adjusted},{name:'Combined 3',description:'Three exacta companions',...three}]};
+ const pass=reason=>({decision:'PASS',reason,options:[]});
+ // Preserve the current Combined eligibility gate, including complete four-rank coverage.
+ const check=combinedWagerPlan(result,activePrograms,3);
+ if(check.decision!=='VALIDATION_NEEDED')return pass(check.reason);
+ const [winner,...others]=result.order;
+ const make=(id,name,tickets)=>({id,name,decision:'VALIDATION_NEEDED',tickets,total:tickets.reduce((sum,t)=>sum+t.amount,0)});
+ const ticket=second=>({label:'Exacta #'+winner+' → #'+second,amount:2});
+ return {decision:'VALIDATION_NEEDED',options:[
+  make('win','Win · rank 1',[{label:'Win #'+winner,amount:2}]),
+  make('exacta12','Exacta 1 → 2',others.slice(0,1).map(ticket)),
+  make('exacta123','Exacta 1 → 2,3',others.slice(0,2).map(ticket)),
+  make('exacta1234','Exacta 1 → 2,3,4',others.slice(0,3).map(ticket))
+ ]};
 }
 export function combinedWagersHtml(result,d,ca){
  const p=combinedWagerOptions(result,d.field.map(program));
  const support=combinedSupport(result,d,ca);
  const h=combinedWagerHistory(d.race?.track);
  const formatROI=n=>(n>=0?'+':'')+n.toFixed(1)+'%';
- const cards=p.decision==='VALIDATION_NEEDED'?'<div class="combined-wager-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;align-items:stretch">'+p.options.map((option,i)=>{
-  const roi=i===0?h.roi2:h.roi3;
-  return '<section class="combined-wager-card" aria-label="'+esc(option.name)+'" style="border:1px solid #d5ae54;border-radius:10px;padding:14px;min-width:0;display:flex;flex-direction:column"><h4 class="sectiontitle" style="margin:0">'+esc(option.name)+'</h4><p class="tiny muted" style="margin:4px 0 10px">'+esc(option.description)+'</p><div class="dashboard-tickets" style="width:100%;max-width:none;flex:1">'+option.tickets.map(t=>'<div><span>'+esc(t.label)+'</span><b>$'+t.amount.toFixed(2)+'</b></div>').join('')+'<div><b>Total wager</b><b>$'+option.total.toFixed(2)+'</b></div><div><span>Historical ROI</span><b class="'+(roi>=0?'good':'bad')+'">'+formatROI(roi)+'</b></div></div></section>';
- }).join('')+'</div><p class="tiny muted" style="margin-bottom:0">'+esc(h.scope)+' · '+h.races+' eligible races · research through Dec 26, 2026.'+(h.smallSample?' '+esc(d.race?.track??'Track')+': '+(h.trackRaces?h.trackRaces+' races (small sample).':'no qualifying research sample.'):'')+' Select one structure, not both. Historical returns are not guaranteed. Paper validation only.</p>':'<p>PASS — '+esc(p.reason)+'</p>';
+ const cards=p.decision==='VALIDATION_NEEDED'?'<div class="combined-wager-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;align-items:stretch">'+p.options.map(option=>{
+  const roi=h.roi[option.id];
+  return '<section class="combined-wager-card" aria-label="'+esc(option.name)+'" style="border:1px solid #d5ae54;border-radius:10px;padding:12px;min-width:0;display:flex;flex-direction:column"><h4 class="sectiontitle" style="margin:0 0 10px">'+esc(option.name)+'</h4><div class="dashboard-tickets" style="width:100%;max-width:none;flex:1">'+option.tickets.map(t=>'<div><span>'+esc(t.label)+'</span><b>$'+t.amount.toFixed(2)+'</b></div>').join('')+'<div><b>Total wager</b><b>$'+option.total.toFixed(2)+'</b></div><div><span>Historical ROI</span><b class="'+(roi>=0?'good':'bad')+'">'+formatROI(roi)+'</b></div></div></section>';
+ }).join('')+'</div><p class="tiny muted" style="margin:8px 0 0">'+esc(h.scope)+' · '+h.races+' eligible races · '+h.currency+' · research through Dec 27, 2026 (audited Dec 28).'+(h.smallSample?' '+esc(d.race?.track??'Track')+': '+(h.trackRaces?h.trackRaces+' races (small sample).':'no qualifying research sample.'):'')+' Headings use model ranks; tickets show program numbers. Each wager is evaluated separately; exacta alternatives overlap. Historical returns are not guaranteed.</p>':'<p>PASS — '+esc(p.reason)+'</p>';
  return '<section class="note combined-model-note" aria-label="Combined model support"><b>Combined model support:</b> '+esc(combinedSupportNote(result,d,ca))+(support?.rrWinner?'<span class="tiny muted" data-combined-rr-history>No verified matching RR history available.</span>':'')+'</section><section class="note" aria-label="Combined wagering strategy" style="margin-top:12px"><h3 class="sectiontitle">Combined Wagering Strategies</h3>'+cards+'</section>';
 }
 
