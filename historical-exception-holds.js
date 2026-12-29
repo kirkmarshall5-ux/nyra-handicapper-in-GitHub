@@ -9,6 +9,7 @@ export function reviewedExceptionHold(snapshot,n,o){
  !categories.has(h.category)||!nonempty(h.reason)||!nonempty(h.checkpoint)||h.sourceRef!==o.sourceRef||
  !['LOCAL_CHART','PRIOR_RESEARCH_REFERENCE'].includes(h.sourceKind)||
  (h.sourceKind==='LOCAL_CHART'&&!/^[a-f0-9]{64}$/.test(h.sourceSha256??''))||
- ['finish','win2','place2','exactaPay','exactaBase','officialPositions','finishTies'].some(k=>Object.hasOwn(o,k)))return null;
+ ['finish','win2','place2','exactaPay','exactaPayouts','exactaBase','officialPositions','finishTies'].some(k=>Object.hasOwn(o,k)))return null;
  return {category:h.category,reason:h.reason,sourceRef:h.sourceRef,sourceKind:h.sourceKind,sourceSha256:h.sourceSha256??null,checkpoint:h.checkpoint};
 }
+
