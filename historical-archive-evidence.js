@@ -1,4 +1,5 @@
 // Research-only archive evidence layer; not wired into live storage.
+import {canonicalTieResult} from './historical-finish-ties.js';
 import {cardProvider} from './dual-pp-cards.js';
 import {reconcileChartStarters} from './historical-chart-reconcile.js';
 import {importHistoricalSnapshot,evaluateHistoricalRace,verifyOfficial} from './historical-results.js?v=20261207-adaptive';
@@ -119,7 +120,7 @@ export function mergeEvidence(existing,incoming,{reuseOwnedRecords=false}={}){
      else times.set(k,utc);
     }
     if(o.verified!==true)continue;
-    const v=canonical({finish:o.finish,field:o.field,surface:o.surface,distance:distanceIdentity(o.distance),win2:o.win2,place2:o.place2,exactaPay:o.exactaPay,exactaBase:o.exactaBase,nonstandard:o.nonstandard,nonstandardKind:o.nonstandardKind,finishTies:o.finishTies,officialPositions:o.officialPositions});
+    const tieResult=canonicalTieResult(o);const v=canonical({finish:tieResult.finish,field:tieResult.field,surface:tieResult.surface,distance:distanceIdentity(tieResult.distance),win2:tieResult.win2,place2:tieResult.place2,exactaPay:tieResult.exactaPay,exactaPayouts:tieResult.exactaPayouts,exactaBase:tieResult.exactaBase,nonstandard:tieResult.nonstandard,nonstandardKind:tieResult.nonstandardKind,finishTies:tieResult.finishTies,officialPositions:tieResult.officialPositions});
     if(officials.has(k)&&officials.get(k)!==v)conflicts.push({race:k,type:'OFFICIAL_RESULT'});
     else officials.set(k,v);
    }
@@ -170,4 +171,5 @@ export function restoreEvidence(existing,backup){
  if(backup?.schema!=='nyra-historical-archive-evidence-v1'||!Array.isArray(backup.records))throw Error('Invalid historical archive backup');
  return mergeEvidence(existing,backup.records);
 }
+
 

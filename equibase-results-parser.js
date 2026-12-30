@@ -1,4 +1,4 @@
-import {LOWER_DEAD_HEAT,verifyFinishTiePolicy} from './historical-finish-ties.js';
+import {LOWER_DEAD_HEAT,SECOND_DEAD_HEAT,verifyFinishTiePolicy} from './historical-finish-ties.js';
 import {trackKey} from './historical-track-identity.js';
 import {resolveChartMeridiem} from './historical-post-time-resolution.js';
 import {extractChartOffTime} from './historical-chart-off-time.js';
@@ -106,9 +106,9 @@ function parseRace(rows,id,sourceRef){
   const lines=rows.map(text),notices=lines.map((s,i)=>/Dead\s*Heats?/i.test(s)?i:-1).filter(i=>i>=0);
   if(notices.length!==1)fail('Multiple or ambiguous dead heat notices');
   const i=notices[0],a=lines[i].match(/^Dead Heats:\s*(\d+)(?:st|nd|rd|th) place - #\s*(\d+)\s+(.+)$/i),b=lines[i+1]?.match(/^(\d+)(?:st|nd|rd|th) place - #\s*(\d+)\s+(.+)$/i);
-  if(!a||!b||a[1]!==b[1]||+a[1]<5||lines.slice(i+2).some(s=>/^\d+(?:st|nd|rd|th) place - #/i.test(s)))fail('Dead heat, refund or cancelled/nonstandard race requires review');
+  if(!a||!b||a[1]!==b[1]||+a[1]!==2&&+a[1]<5||lines.slice(i+2).some(s=>/^\d+(?:st|nd|rd|th) place - #/i.test(s)))fail('Dead heat, refund or cancelled/nonstandard race requires review');
   for(const m of [a,b]){const horse=field.find(h=>h.n===m[2]);if(!horse||horseKey(horse.name)!==horseKey(m[3]))fail('Dead heat program or horse name mismatch');}
-  tieEvidence={nonstandard:true,nonstandardKind:LOWER_DEAD_HEAT,finishTies:[{place:+a[1],programs:[a[2],b[2]]}],officialPositions,finishOrderSemantics:'Chart listing; programs within a tie have equal placing'};
+  tieEvidence={nonstandard:true,nonstandardKind:+a[1]===2?SECOND_DEAD_HEAT:LOWER_DEAD_HEAT,finishTies:[{place:+a[1],programs:[a[2],b[2]]}],officialPositions,finishOrderSemantics:'Chart listing; programs within a tie have equal placing'};
  }
  const payHead=rows.findIndex((r,i)=>i>end&&/Pgm Horse/.test(text(r))&&/\bWin\b/.test(text(r))&&/Wager Type/.test(text(r)));
  if(payHead<0)fail('Official payout table not found');
@@ -116,7 +116,7 @@ function parseRace(rows,id,sourceRef){
  // Use right edges: monetary values are right-aligned to their column headers.
  const edge=re=>{const i=ph.items.find(i=>re.test(i.str.trim()));return i.x+i.width;};
  const winEnd=edge(/^Win$/)+1,placeEnd=edge(/^Place$/)+1;
- const payRows=[];let exacta=null;
+ const payRows=[],exactas=[],secondTie=tieEvidence.nonstandardKind===SECOND_DEAD_HEAT;
  for(const r of rows.slice(payHead+1)){
   if(/Past Performance Running Line Preview|Trainers:|Footnotes/.test(text(r)))break;
   const n=(slice(r,0,winX-12).match(/^(\d+)\s+/)||[])[1];
@@ -126,14 +126,22 @@ function parseRace(rows,id,sourceRef){
   }
   const wager=slice(r,wagerX-1,numbersX-1);
   if(/Exacta/i.test(wager)){
-   if(exacta)fail('Multiple exacta payouts require review');
+   if(exactas.length>=(secondTie?2:1))fail('Multiple exacta payouts require review');
    const base=wager.match(/^\$(\d+(?:\.\d{2})?)\s+Exacta$/i),pair=slice(r,numbersX-1,payoffX-1).match(/^(\d+)-(\d+)$/);
    if(!base||!pair)fail('Exacta denomination or winning pair unreadable');
-   exacta={base:Number(base[1]),pair:pair.slice(1),pay:amount(r.items.filter(i=>i.x>=payoffX-30&&i.x+i.width<=edge(/^Payoff$/)+1).map(i=>i.str).join(' ').trim())};
+   exactas.push({base:Number(base[1]),pair:pair.slice(1),pay:amount(r.items.filter(i=>i.x>=payoffX-30&&i.x+i.width<=edge(/^Payoff$/)+1).map(i=>i.str).join(' ').trim())});
   }
  }
- if(exacta&&(exacta.base<=0||exacta.pair.join('-')!==field.slice(0,2).map(h=>h.n).join('-')))fail('Exacta winning pair conflicts with official finishing order');
- if(payRows.length<2||payRows[0].n!==field[0].n||payRows[1].n!==field[1].n||horseKey(payRows[0].name)!==horseKey(field[0].name)||horseKey(payRows[1].name)!==horseKey(field[1].name)||!payRows[0].win||payRows.slice(1).some(r=>r.win))fail('Win/place table conflicts with official order or is incomplete');
+ const exacta=exactas[0];
+ if(secondTie){
+  const required=field.slice(1,3).map(h=>field[0].n+'-'+h.n);
+  if(exactas.length!==2||new Set(exactas.map(x=>x.pair.join('-'))).size!==2||exactas.some(x=>x.base!==exacta.base||x.base<=0||!required.includes(x.pair.join('-'))))fail('Both separate dead-heat exacta payouts and matching denominations required');
+  const requiredPlace=field.slice(0,3);
+  if(payRows.length!==3||payRows[0].n!==field[0].n||new Set(payRows.map(r=>r.n)).size!==3||requiredPlace.some(h=>!payRows.some(r=>r.n===h.n&&horseKey(r.name)===horseKey(h.name)&&r.place>0))||!payRows[0].win||payRows.slice(1).some(r=>r.win))fail('Dead-heat win/place table conflicts with official order or is incomplete');
+ }else{
+  if(exacta&&(exacta.base<=0||exacta.pair.join('-')!==field.slice(0,2).map(h=>h.n).join('-')))fail('Exacta winning pair conflicts with official finishing order');
+  if(payRows.length<2||payRows[0].n!==field[0].n||payRows[1].n!==field[1].n||horseKey(payRows[0].name)!==horseKey(field[0].name)||horseKey(payRows[1].name)!==horseKey(field[1].name)||!payRows[0].win||payRows.slice(1).some(r=>r.win))fail('Win/place table conflicts with official order or is incomplete');
+ }
  const oddsValue=Number(oddsByProgram[field[0].n]);
  if(!/^\d+(?:\.\d+)?$/.test(oddsByProgram[field[0].n]||'')||Math.abs(payRows[0].win-2*(1+oddsValue))>0.031)fail('Standard $2 WPS denomination could not be verified against winner odds');
  const distanceLine=rows.find(r=>/^Distance:/.test(text(r)));
@@ -143,7 +151,7 @@ function parseRace(rows,id,sourceRef){
  if(distanceFurlongs===null||!surface||/\bAbout\b/i.test(conditions))fail('Actual distance/surface could not be read exactly');
  const zones={'belmont':'America/New_York','belmontpark':'America/New_York','belmontatthebiga':'America/New_York','aqueduct':'America/New_York','gulfstreampark':'America/New_York','turfwaypark':'America/New_York','woodbine':'America/Toronto'};
  const actualPostTime=extractChartOffTime(all,id.date,zones[norm(id.track).replace(/[^a-z0-9]/g,'')],sourceRef);
- const result={...id,...tieEvidence,actualPostTime,field,finish:field.map(h=>h.n),surface,distanceFurlongs,conditions,win2:payRows[0].win,place2:Object.fromEntries(payRows.slice(0,2).map(h=>[h.n,h.place])),exactaPay:exacta?.pay??null,exactaBase:exacta?.base??null,verified:true,verification:'AUTOMATIC_EQUIBASE_CHART',parserVersion:CHART_PARSER_VERSION,sourceRef,sourcePages:[...new Set(rows.map(r=>r.page))],scratches:(all.match(/Scratched Horse\(s\):\s*([^\n]+)/)||[])[1]||'',recordedAt:new Date().toISOString()};
+ const result={...id,...tieEvidence,actualPostTime,field,finish:field.map(h=>h.n),surface,distanceFurlongs,conditions,win2:payRows[0].win,place2:Object.fromEntries(payRows.slice(0,secondTie?3:2).map(h=>[h.n,h.place])),...(secondTie?{exactaPayouts:Object.fromEntries(exactas.map(x=>[x.pair.join('-'),x.pay]))}:{exactaPay:exacta?.pay??null}),exactaBase:exacta?.base??null,verified:true,verification:'AUTOMATIC_EQUIBASE_CHART',parserVersion:CHART_PARSER_VERSION,sourceRef,sourcePages:[...new Set(rows.map(r=>r.page))],scratches:(all.match(/Scratched Horse\(s\):\s*([^\n]+)/)||[])[1]||'',recordedAt:new Date().toISOString()};
  verifyFinishTiePolicy(result);
  return result;
 }
@@ -172,4 +180,5 @@ export function matchEquibaseResults(snapshot,parsed,strategyId,schedules={}){
  }
  return {officials,pending};
 }
+
 

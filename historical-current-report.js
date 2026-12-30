@@ -1,3 +1,4 @@
+import {officialSecondPrograms} from './historical-finish-ties.js';
 import {bankrollMetrics} from './historical-batch.js?v=20261220-current-report';
 import {settleCustomWagers} from './historical-wager-simulator.js';
 import {historicalCombinedModel,historicalSurfaceDistance,COMBINED_MODEL_ID,COMBINED_MODEL_LABEL,COMBINED_MODEL_VERSION} from './historical-combined-model.js?v=20261222-compact-distance';
@@ -58,8 +59,8 @@ export function evaluateCurrentReport(cards){
     if(id===COMBINED_MODEL_ID&&evidence){evidence.settlementIncluded=wagers.win.included;evidence.settlementReason=wagers.win.reason??null;}
     if(id===VALIDATION_MODEL_KEY&&ve){ve.settlementIncluded=wagers.win.included;ve.settlementReason=wagers.win.reason??null;}
     const top=model.rankings.slice(0,4).map(program),finish=official?.finish?.map(String)??[];
-    rows.push({winnerTopFour:top.includes(finish[0]),bothTopFour:top.includes(finish[0])&&top.includes(finish[1]),model:id,track:snapshot.track,date:snapshot.date,race:r.race.number,surface:r.race.surface,distance:r.race.distance,surfaceDistance:historicalSurfaceDistance(r.race),
-     exactSecond:program(model.rankings[1])===String(official?.finish?.[1]),wagers});
+    rows.push({winnerTopFour:top.includes(finish[0]),bothTopFour:top.includes(finish[0])&&officialSecondPrograms(official).some(n=>top.includes(n)),model:id,track:snapshot.track,date:snapshot.date,race:r.race.number,surface:r.race.surface,distance:r.race.distance,surfaceDistance:historicalSurfaceDistance(r.race),
+     exactSecond:officialSecondPrograms(official).includes(program(model.rankings[1])),wagers});
    }
   }
  }
@@ -83,9 +84,10 @@ export function evaluateSavedValidation(records){
   const model=historicalValidationModel({...r,models:[m]});
   const wagers=Object.fromEntries(CURRENT_REPORT_WAGERS.map(([k,,config])=>[k,settleCustomWagers(r,official,model,config)]));
   const top=model.rankings.slice(0,4).map(program),finish=official?.finish?.map(String)??[];
-  return {validationRow:{model:VALIDATION_MODEL_KEY,track:r.race.track,date:r.race.date,race:r.race.number,surfaceDistance:historicalSurfaceDistance(r.race),wagers,exactSecond:program(model.rankings[1])===finish[1],winnerTopFour:top.includes(finish[0]),bothTopFour:top.includes(finish[0])&&top.includes(finish[1])}};
+  return {validationRow:{model:VALIDATION_MODEL_KEY,track:r.race.track,date:r.race.date,race:r.race.number,surfaceDistance:historicalSurfaceDistance(r.race),wagers,exactSecond:officialSecondPrograms(official).includes(program(model.rankings[1])),winnerTopFour:top.includes(finish[0]),bothTopFour:top.includes(finish[0])&&officialSecondPrograms(official).some(n=>top.includes(n))}};
  });
  const rows=out.rows.map(r=>r.validationRow).filter(Boolean).sort((a,b)=>a.date.localeCompare(b.date)||a.track.localeCompare(b.track)||Number(a.race)-Number(b.race));
  const models=[[VALIDATION_MODEL_KEY,VALIDATION_LABEL]];
  return {summary:summarize(rows,models)[0],breakdowns:[...new Set(rows.map(r=>r.surfaceDistance))].sort().map(value=>({value,summary:summarize(rows.filter(r=>r.surfaceDistance===value),models)[0]})),quarantinedRaces:out.quarantinedRaces};
 }
+

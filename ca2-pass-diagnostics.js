@@ -6,6 +6,20 @@ const paceFields=[['e1','E1'],['e2','E2'],['late','Late'],['speed','Speed']];
 const positionFields=[...paceFields];
 const count=(ls,p)=>ls.filter(p).length;
 const starts=h=>h.life_starts??h.lifeStarts;
+// Identify which required pace fields really lack two usable values. A
+// documented source blank is different from an unverified or absent cell.
+// This is diagnostic only; the model still requires two complete lines.
+function missingPaceFields(lines){
+ return paceFields.flatMap(([k,label])=>{
+  const usable=count(lines,l=>Number.isFinite(l[k]));
+  if(usable>=2)return [];
+  const blanks=count(lines,l=>!Number.isFinite(l[k])&&l.source?.cells?.[k]?.status==='SOURCE_BLANK');
+  const unavailable=lines.length-usable-blanks;
+  const evidence=[blanks?blanks+' documented source blank'+(blanks===1?'':'s'):null,
+   unavailable?unavailable+' unavailable/unverified value'+(unavailable===1?'':'s'):null].filter(Boolean);
+  return [label+': '+usable+'/2 usable values'+(evidence.length?' ('+evidence.join('; ')+')':'')];
+ });
+}
 export function ca2PassDiagnostics(race,result,rr){
  if(result?.decision!=='PASS'||!Array.isArray(race?.horses))return [];
  const active=race.horses.filter(activeRunner);
@@ -21,7 +35,10 @@ export function ca2PassDiagnostics(race,result,rr){
     const detail=fallbackProfileEvidence(lines,race.date),reasons=[];
     if(Number(starts(h))===1)return [item(h,['Only 1 career start; CA-2 requires at least 2 usable prior starts'])];
     if(detail.verifiedCallLines<2)reasons.push(detail.verifiedCallLines+'/2 verified running-position lines');
-    if(detail.completePaceLines<2)reasons.push(detail.completePaceLines+'/2 complete pace/speed lines (E1, E2, Late, Speed required)');
+    if(detail.completePaceLines<2){
+     reasons.push(detail.completePaceLines+'/2 complete pace/speed lines (E1, E2, Late, Speed required)');
+     reasons.push(...missingPaceFields(lines.filter(l=>typeof l.date==='string'&&l.date<race.date)));
+    }
     else if(!detail.medianPaceVerified)reasons.push('Complete pace figures lack verified source evidence');
     return [item(h,reasons.length?reasons:['Remaining CA-2 profile evidence unverified'])];
    }
@@ -37,7 +54,10 @@ export function ca2PassDiagnostics(race,result,rr){
     if(missing.length)reasons.push('Fewer than 2 lines with '+missing.join(', '));
     else if(ls.length>=2)reasons.push('Other running-position source details could not be verified (including legacy source anchors)');
    }
-   if(pace<2)reasons.push(pace+'/2 complete pace/speed lines (E1, E2, Late, Speed required)');
+   if(pace<2){
+    reasons.push(pace+'/2 complete pace/speed lines (E1, E2, Late, Speed required)');
+    reasons.push(...missingPaceFields(ls));
+   }
    return reasons.length?[item(h,reasons)]:[];
   });
  }
@@ -53,3 +73,4 @@ export function ca2PassDiagnostics(race,result,rr){
  if(result.reason==='First-time starter or unknown experience')return active.filter(h=>!(Number(starts(h))>0)).map(h=>item(h,[starts(h)===0?'First-time starter: no prior racing history':'Career experience unverified']));
  return [];
 }
+

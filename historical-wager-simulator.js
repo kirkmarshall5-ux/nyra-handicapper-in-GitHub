@@ -1,3 +1,4 @@
+import {officialPlacePrograms,officialExactaPayout} from './historical-finish-ties.js';
 import {verifyOfficial} from './historical-results.js';
 import {paperEligibility} from './paper-results.js';
 const cents=x=>Math.round(x*100)/100;
@@ -19,11 +20,11 @@ export function settleCustomWagers(r,official,model,config){
  pairs.set(JSON.stringify([a,b]),[a,b]);
  }
  try{verifyOfficial(r,official,{win,place,exacta:pairs.size?exacta:0});}catch(e){return excluded(e.message);}
- const [winner,second]=official.finish.map(String),wagers=[];
+ const [winner]=official.finish.map(String),placed=officialPlacePrograms(official),wagers=[];
  const add=(type,cost,hit,payout,selection)=>wagers.push({type,cost,hit,returned:hit?cents(payout):0,selection});
  if(win)add('win',win,first===winner,official.win2*win/2,[first]);
- if(place)add('place',place,[winner,second].includes(first),official.place2?.[first]*place/2,[first]);
- for(const [a,b] of pairs.values())add('exacta',exacta,a===winner&&b===second,official.exactaPay*exacta/official.exactaBase,[a,b]);
+ if(place)add('place',place,placed.includes(first),official.place2?.[first]*place/2,[first]);
+ for(const [a,b] of pairs.values()){const payout=officialExactaPayout(official,a,b);add('exacta',exacta,payout!==null,payout*exacta/official.exactaBase,[a,b]);}
  const stake=cents(wagers.reduce((s,w)=>s+w.cost,0)),returned=cents(wagers.reduce((s,w)=>s+w.returned,0));
  return {included:true,stake,returned,net:cents(returned-stake),roi:100*(returned/stake-1),firstChoiceWinner:first===winner,exactaHit:wagers.some(w=>w.type==='exacta'&&w.hit),wagers,theoreticalScaling:true};
 }
@@ -55,3 +56,4 @@ export function historicalPP60D15(r,model){
  if(r.pp60OriginalAnchorVerified!==true)return {available:false,reason:'Original RR anchor scratch evidence unavailable'};
  return {available:true,config:{...base,exacta:2,tickets:[[1,2],[1,ranks.indexOf(program(extra))+1]]},reason:'PP60-D15 qualifies'};
 }
+

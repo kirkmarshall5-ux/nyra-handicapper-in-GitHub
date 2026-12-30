@@ -1,4 +1,5 @@
 import {distanceIdentity} from './historical-archive-evidence.js';
+import {officialExactaPayout} from './historical-finish-ties.js';
 import {verifyOfficial} from './historical-results.js';
 import {key3Plan} from './race-day-dashboard.js';
 // Accept only a frozen CA-2 result for the reconciled snapshot field.
@@ -11,8 +12,8 @@ export function settleKey3(r,official,ca2){
  const plan=key3Plan(ca2,r.field.map(h=>String(h.n)));
  if(plan.decision!=='RATEABLE')return pass(plan.reason);
  const normalized=distanceIdentity(official.distance)===distanceIdentity(r.race.distance)?{...official,distance:r.race.distance}:official;
- const [winner,second]=verifyOfficial(r,normalized,{exacta:2});
- const wagers=plan.tickets.map(t=>{const hit=t.first===winner&&t.second===second;return {...t,hit,cost:t.amount,returned:hit?official.exactaPay*t.amount/official.exactaBase:0};});
+ verifyOfficial(r,normalized,{exacta:2});
+ const wagers=plan.tickets.map(t=>{const payout=officialExactaPayout(official,t.first,t.second),hit=payout!==null;return {...t,hit,cost:t.amount,returned:hit?payout*t.amount/official.exactaBase:0};});
  return {...base,included:true,stake:plan.total,returned:wagers.reduce((s,w)=>s+w.returned,0),wagers,exactaHit:wagers.some(w=>w.hit),sourceRef:official.sourceRef,actualPostTime:official.actualPostTime??null};
 }
 export function summarizeKey3(rows){
@@ -57,3 +58,4 @@ export function attachKey3Evidence(r,brisRace,ca2){
 }
 
 function key3Identity(h){return JSON.stringify([String(h.n??h.program??'').trim(),String(h.name??h.horse??'').replace(/\s*\([A-Za-z]{2,3}\)\s*$/,'').toLowerCase().replace(/[^a-z0-9]/g,'')]);}
+

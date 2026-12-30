@@ -1,3 +1,4 @@
+import {canonicalTieResult} from './historical-finish-ties.js';
 // Retain parsed chart evidence independently of PP availability.
 export function chartIdentity(chart){
  const ids=chart?.parsed?.identities||[],norm=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -26,7 +27,7 @@ function preferVerifiedReparse(prior,incoming){
  if(JSON.stringify(ids(prior))!==JSON.stringify(ids(incoming)))throw Error('Same chart fingerprint has different race headings; original retained');
  const verified=c=>new Map((c.parsed.races||[]).filter(r=>r.verified===true).map(r=>[Number(r.race),r]));
  const a=verified(prior),b=verified(incoming);
- const material=r=>JSON.stringify(stable({field:r.field,finish:r.finish,surface:r.surface,distanceFurlongs:r.distanceFurlongs,win2:r.win2,place2:r.place2,exactaPay:r.exactaPay,exactaBase:r.exactaBase,nonstandard:r.nonstandard,nonstandardKind:r.nonstandardKind,finishTies:r.finishTies,officialPositions:r.officialPositions}));
+ const material=raw=>{const r=canonicalTieResult(raw);return JSON.stringify(stable({field:r.field,finish:r.finish,surface:r.surface,distanceFurlongs:r.distanceFurlongs,win2:r.win2,place2:r.place2,exactaPay:r.exactaPay,exactaPayouts:r.exactaPayouts,exactaBase:r.exactaBase,nonstandard:r.nonstandard,nonstandardKind:r.nonstandardKind,finishTies:r.finishTies,officialPositions:r.officialPositions}));};
  for(const [n,r] of a)if(b.has(n)){
   const other=b.get(n);
   if(material(r)!==material(other)||(r.actualPostTime?.verified&&other.actualPostTime?.verified&&r.actualPostTime.utc!==other.actualPostTime.utc))throw Error('Same chart fingerprint has conflicting verified result; original retained');
@@ -51,7 +52,7 @@ function preferVerifiedReparse(prior,incoming){
 // Accept overlapping verified races only when all substantive evidence agrees.
 const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
 function evidence(r){
- const {track,sourceRef,sourcePages,recordedAt,sourceSha256,parserVersion,...rest}=r;
+ const {track,sourceRef,sourcePages,recordedAt,sourceSha256,parserVersion,...rest}=canonicalTieResult(r);
  // Deliberately retain all other fields, including post-time metadata.
  if(rest.actualPostTime && typeof rest.actualPostTime==='object'){
   const {sourceRef:timeSource,...time}=rest.actualPostTime;
@@ -78,3 +79,4 @@ export function combineComplementaryCharts(charts){
  }
  return {identity:chartIdentity(unique[0]),charts:selected,raceNumbers:[...seen.keys()].sort((a,b)=>a-b)};
 }
+

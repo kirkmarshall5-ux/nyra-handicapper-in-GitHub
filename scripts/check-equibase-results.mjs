@@ -9,6 +9,7 @@ for(const path of process.argv.slice(2)){
  try{
   for(let n=1;n<=pdf.numPages;n++)pages.push({pageNumber:n,items:(await(await pdf.getPage(n)).getTextContent()).items});
   const parsed=parseEquibaseResults(pages,{sourceRef:path});
-  console.log(JSON.stringify({source:path,parserVersion:parsed.parserVersion,races:parsed.races.map(r=>({race:r.race,finish:r.finish,field:r.field,surface:r.surface,distance:r.distanceFurlongs,win2:r.win2,place2:r.place2,exactaBase:r.exactaBase,exactaPay:r.exactaPay})),pending:parsed.pending},null,2));
+  console.log(JSON.stringify({source:path,parserVersion:parsed.parserVersion,races:parsed.races.map(r=>({race:r.race,finish:r.finish,field:r.field,surface:r.surface,distance:r.distanceFurlongs,win2:r.win2,place2:r.place2,exactaBase:r.exactaBase,exactaPay:r.exactaPay,exactaPayouts:r.exactaPayouts,finishTies:r.finishTies,officialPositions:r.officialPositions})),pending:parsed.pending},null,2));
  }finally{await pdf.destroy();}
 }
+
