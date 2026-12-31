@@ -80,7 +80,8 @@ function parseRace(rows,id,sourceRef){
   const entry=cell.match(/^(\d+[A-Z]?)\s+(.+)$/);
   if(!entry||!/^\d+$/.test(entry[1]))fail('Ambiguous or coupled starter program: '+cell);
   const n=entry[1],raw=entry[2];
-  const match=raw.match(/^(?:DQ-)?(.+?)\s*\([^()]*,[^()]*\)\s*$/);
+  const match=raw.match(/^(?:DQ-)?(.+?)\s*\([^()]*,[^()]*\)\s*$/)
+    ||raw.match(/^(?:DQ-)?(.+?)\s*\(([^(),]+),\s*([^(),]+)\s+\(([^(),]+)\)\)\s*$/);
   if(!match)fail('Unreadable horse/jockey identity for #'+n);
   field.push({n,name:match[1].trim()});
   if(lowerTieNotice){
@@ -147,7 +148,8 @@ function parseRace(rows,id,sourceRef){
  const distanceLine=rows.find(r=>/^Distance:/.test(text(r)));
  if(!distanceLine)fail('Actual race distance and surface missing');
  const conditions=text(distanceLine).split(/ - Originally| Current Track Record:/i)[0].replace(/^Distance:\s*/,'');
- const distanceFurlongs=chartDistance(conditions),surface=/All Weather|Synthetic|Tapeta/i.test(conditions)?'Synth':/On The (?:Inner |Outer )?Turf/i.test(conditions)?'Turf':/On The Dirt/i.test(conditions)?'Dirt':null;
+ const exactDownhill=trackKey(id.track)==='santaanitapark'&&/\sOn The Downhill Turf$/i.test(conditions)&&!/\bAbout\b/i.test(conditions);
+ const distanceFurlongs=chartDistance(conditions),surface=exactDownhill?'Turf':/All Weather|Synthetic|Tapeta/i.test(conditions)?'Synth':/On The (?:Inner |Outer )?Turf/i.test(conditions)?'Turf':/On The Dirt/i.test(conditions)?'Dirt':null;
  if(distanceFurlongs===null||!surface||/\bAbout\b/i.test(conditions))fail('Actual distance/surface could not be read exactly');
  const zones={'belmont':'America/New_York','belmontpark':'America/New_York','belmontatthebiga':'America/New_York','aqueduct':'America/New_York','gulfstreampark':'America/New_York','turfwaypark':'America/New_York','woodbine':'America/Toronto'};
  const actualPostTime=extractChartOffTime(all,id.date,zones[norm(id.track).replace(/[^a-z0-9]/g,'')],sourceRef);

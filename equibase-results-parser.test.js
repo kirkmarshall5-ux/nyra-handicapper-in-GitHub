@@ -129,3 +129,27 @@ test('positioned chart intake distinguishes exact mile-yard distance from an old
  pages[0].items.find(i=>i.str.startsWith('Distance:')).str='Distance: One Mile And Unknown Yards On The Dirt';
  const invalid=parseEquibaseResults(pages);assert.equal(invalid.races.length,0);assert.match(invalid.pending[0].reason,/could not be read exactly/);
 });
+
+test('nested jockey nickname is accepted while canonical horse identity and payouts remain unchanged',()=>{
+ const pages=chart();
+ pages[0].items.find(i=>i.str==='Demo Alpha (Smith, John)').str='Demo Alpha (Smith, John (Jack))';
+ const parsed=parseEquibaseResults(pages);
+ assert.deepEqual(parsed.pending,[]);
+ assert.deepEqual(parsed.races[0].field.map(x=>x.name),['Demo Alpha','Demo Beta','Demo Gamma']);
+ assert.equal(parsed.races[0].win2,8);assert.equal(parsed.races[0].exactaPay,30);
+ assert.deepEqual(matchEquibaseResults(snapshot,parsed,'WIN_EXACTA').pending,[]);
+ for(const malformed of ['Demo Alpha (Smith, John (Jack)','Demo Alpha (Smith, John ((Jack)))','Demo Alpha (Smith, John (Jack, Jim))','Demo Alpha (Smith, John (Jack)) trailing','Demo Alpha (Smith, John ())']){
+  pages[0].items.find(i=>i.str.startsWith('Demo Alpha (')).str=malformed;
+  const rejected=parseEquibaseResults(pages);assert.equal(rejected.races.length,0);assert.match(rejected.pending[0].reason,/horse\/jockey/);
+ }
+});
+test('exact downhill turf at Santa Anita is accepted, approximate and unknown layouts remain held',()=>{
+ const p=chart({track:'Santa Anita Park'});const d=p[0].items.find(i=>i.str.startsWith('Distance:'));
+ d.str='Distance: One And One Fourth Miles On The Downhill turf';
+ const accepted=parseEquibaseResults(p);assert.deepEqual(accepted.pending,[]);assert.equal(accepted.races[0].surface,'Turf');assert.equal(accepted.races[0].distanceFurlongs,10);
+ for(const desc of ['About Six And One Half Furlongs On The Downhill turf','One And One Fourth Miles On The Mystery turf','One And One Fourth Miles On The Downhill turf unknown']){
+  d.str='Distance: '+desc; const rejected=parseEquibaseResults(p);assert.equal(rejected.races.length,0);assert.match(rejected.pending[0].reason,/distance\/surface/);
+ }
+ const other=chart();other[0].items.find(i=>i.str.startsWith('Distance:')).str='Distance: One And One Fourth Miles On The Downhill turf';
+ assert.equal(parseEquibaseResults(other).races.length,0);
+});
