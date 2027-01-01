@@ -41,3 +41,16 @@ test('frozen candidate retains exact score-gap rule and withholds mismatched evi
  assert.equal(predict({...i,verifiedField:false}).status,'WITHHELD');
  assert.equal(predict({...i,ppScores:{...i.ppScores,'4':117.2}}).trigger,null);
 });
+test('approved Gap and M/L delta use the four model ranks, not a signed Combo difference',()=>{
+ const r=race();r.horses.forEach((h,i)=>h.ml=(8-i)+'/1');const review=build(r).review;
+ for(const h of review.rows){
+  const ranked=['rr','bc','ca','combo'].map(k=>h.ranks[k]).filter(Number.isFinite);
+  assert.equal(h.span,ranked.length>=2?Math.max(...ranked)-Math.min(...ranked):null);
+  assert.equal(h.mlDelta,h.ranks.ml!=null&&ranked.length?Math.max(...ranked.map(v=>Math.abs(v-h.ranks.ml))):null);
+ }
+ assert.ok(review.rows.some(h=>h.mlDelta>0));
+ r.horses[0].odds='SCR';r.horses[1].entry_status='AE';
+ const after=build(r).review;
+ assert.deepEqual(after.scratched.map(h=>h.n),['1']);
+ assert.deepEqual(after.pending.map(h=>h.n),['2']);
+});
