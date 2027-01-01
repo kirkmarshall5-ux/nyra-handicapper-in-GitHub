@@ -70,7 +70,7 @@ const rank=(o,p)=>o.includes(p)?o.indexOf(p)+1:'—';
 function traceHtml(t,p){
  if(!t)return '<div class="tiny muted">No complete decision trace available.</div>';
  const sum=t.fp1.indexOf(p)+t.rs3.indexOf(p)+2;
- return '<div class="small"><b>'+esc(t.method)+'</b> · FP1 #'+rank(t.fp1,p)+' · RS3 #'+rank(t.rs3,p)+' · rank sum '+sum+' · gate '+(t.gate.includes(p)?'Yes':'No')+' ('+fmt(t.gateScores[p],3)+') · winner #'+esc(t.baselineOrder[0])+'</div>';
+ return '<div class="small"><b>'+esc(({calendar90:'Combined · 90-day recency',calendar45:'Combined · 45-day recency',weighted5:'Combined · weighted five starts'})[t.method]??t.method)+'</b> · FP1 #'+rank(t.fp1,p)+' · RS3 #'+rank(t.rs3,p)+' · rank sum '+sum+' · gate '+(t.gate.includes(p)?'Yes':'No')+' ('+fmt(t.gateScores[p],3)+') · winner #'+esc(t.baselineOrder[0])+'</div>';
 }
 export function mountPaceDecisionReview(host,data){
  // Preserve a horse/mode only within the same race identity. Never keep stale rows.
@@ -93,14 +93,14 @@ export function mountPaceDecisionReview(host,data){
   const key=sorter.value,m=display.value,ordered=[...rows].sort((a,b)=>(key==='span'?(b.span??-1)-(a.span??-1):key==='program'?0:(a.ranks[key]??Infinity)-(b.ranks[key]??Infinity))||a.n.localeCompare(b.n,undefined,{numeric:true}));
   const best=Object.fromEntries(['pp','rr','bc'].map(k=>[k,Math.max(...rows.map(h=>h.scores[k]??-Infinity))]));
   const cell=(h,k)=>{if(m==='rank'||!['pp','rr','bc'].includes(k))return esc(h.ranks[k]);const v=h.scores[k];return fmt(Number.isFinite(v)?m==='gap'?best[k]-v:v:null,k==='pp'?1:3);};
-  q('grid').innerHTML='<table class="candidate-table"><thead><tr><th>Horse</th>'+models.map(z=>'<th>'+esc(z.label)+(m!=='rank'&&['pp','rr','bc'].includes(z.id)?(m==='gap'?' gap':' score'):' rank')+'</th>').join('')+'<th>Spread</th><th>M/L − Combo</th></tr></thead><tbody>'+ordered.map(h=>'<tr><td><button class="secondary small" type="button" data-review-horse="'+esc(h.n)+'">#'+esc(h.n)+' '+esc(h.name)+'</button></td>'+models.map(z=>'<td>'+cell(h,z.id)+'</td>').join('')+'<td>'+esc(h.span)+'</td><td>'+esc(h.mlDelta)+'</td></tr>').join('')+'</tbody></table>';
+  q('grid').innerHTML='<table class="pace-comparison-table"><thead><tr><th>Horse</th>'+models.map(z=>'<th>'+esc(z.label)+(m!=='rank'&&['pp','rr','bc'].includes(z.id)?(m==='gap'?' gap':' score'):' rank')+'</th>').join('')+'<th>Spread</th><th>M/L − Combo</th></tr></thead><tbody>'+ordered.map(h=>'<tr><td><button class="secondary small" type="button" data-review-horse="'+esc(h.n)+'">#'+esc(h.n)+' '+esc(h.name)+'</button></td>'+models.map(z=>'<td>'+cell(h,z.id)+'</td>').join('')+'<td>'+esc(h.span)+'</td><td>'+esc(h.mlDelta)+'</td></tr>').join('')+'</tbody></table>';
   q('grid').querySelectorAll('[data-review-horse]').forEach(b=>b.onclick=()=>{horse.value=b.dataset.reviewHorse;updateDetail();});
  };
  q('status').innerHTML=models.map(z=>esc(z.label)+': '+esc(z.decision==='VALIDATION_NEEDED'?'Validation needed':z.decision)+(z.reason?' — '+esc(z.reason):'')).join(' · ')+'<div class="tiny">Spread = highest minus lowest model rank (RR/Contender/CA-2/Combined). Positive M/L − Combo = ranked higher by Combined. Scores have different scales; compare only within a model. PASS rankings are provisional.</div>';
  q('correction').innerHTML=prediction.status==='EVALUATED'?'<div>Current Combined: '+picks(prediction.baseline)+'</div><div>Conditional candidate: '+picks(prediction.candidate)+'</div><div>'+esc(prediction.trigger==='CA2_EXACT_SUM_TIE_RS3'?'Change: exact FP1 + RS3 rank-sum tie; RS3 favors the other eligible winner.':prediction.trigger==='PP_CLOSE_RR_CONTENDER'?'Change: Prime Power third/fourth gap ≤ 0.7; RR and Contender favor fourth.':'No qualifying change.')+'</div><div class="tiny muted">Research only; not a recorded or settled forward prediction.</div>':'<div>Withheld: '+esc(prediction.reason)+'</div>';
  function updateDetail(){
   const h=rows.find(x=>x.n===horse.value)??rows[0];
-  const table=(head,body)=>'<div style="overflow-x:auto"><table class="candidate-table"><thead><tr>'+head.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+body.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+  const table=(head,body)=>'<div style="overflow-x:auto"><table class="pace-comparison-table"><thead><tr>'+head.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+body.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
   q('detail').innerHTML='<h4>#'+esc(h.n)+' '+esc(h.name)+'</h4><div class="small">M/L '+esc(h.ml)+' · Run style '+esc(h.style)+' · Quirin '+esc(h.quirin)+'</div>'+
   traceHtml(data.standalone,h.n)+(data.context?traceHtml(data.context,h.n):'')+
   (data.diagnostics.find(x=>x.n===h.n)?'<div class="note small">CA-2 PASS: '+esc(data.diagnostics.find(x=>x.n===h.n).reasons.join('; '))+'</div>':'')+
