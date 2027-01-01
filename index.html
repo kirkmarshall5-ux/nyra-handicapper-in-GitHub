@@ -166,6 +166,7 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 <details class="card span12"><summary>Notes and technical information</summary><div id="raceDayExplanations" aria-label="Race Day explanatory notes"></div></details></div></section>
 
 <section id="pace" class="hidden"><div class="grid">
+<div class="card span12"><h3 class="sectiontitle">Pace &amp; Ratings · Model comparison</h3><div id="paceDecisionReview" aria-live="polite"></div></div>
 <div class="card span12" id="hiddenWinnerComparison">
  <div class="kicker">Horse-by-horse research · original RR selections remain authoritative</div>
  <h3 class="sectiontitle">Horse Pace &amp; Form Comparison</h3>
@@ -257,6 +258,7 @@ button.primary{border:0;background:var(--gold);color:#111;font-weight:850;paddin
 </main>
 
 <script type="module">
+import {buildPaceDecisionReview,mountPaceDecisionReview} from "./pace-decision-review.mjs";
 import {rankCA2,rankCA2Validated} from "./ca2-raceday.js";
 import {initHistoricalResults} from "./historical-results-ui.js?v=20261222-validation-v2";
 import {buildPicksSheet,createPicksPreview} from "./print-picks.js?v=20261229-independent-wagers";
@@ -285,7 +287,7 @@ import {migrateLegacyEvidence,readEvidenceRevision,readEvidenceSnapshot,ensureEv
 import {dashboardModels} from "./historical-results.js?v=20261207-adaptive";
 import {VALIDATION_MODEL_KEY} from "./historical-combined-validation.js";
 import {VALIDATION_ID,VALIDATION_LABEL} from "./combined-validation.mjs";
-import {buildRaceDashboard,dashboardHtml,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261229-independent-wagers";
+import {buildRaceDashboard,dashboardHtml,combinedValidationForDashboard,selectMorningLineProvider,morningLineForRunner,morningLineNumber} from "./race-day-dashboard.js?v=20261229-independent-wagers";
 import {rankContenders} from "./contender-rankings.js?v=20261115-beyer";
 import {rankBrisnetModels} from "./brisnet-models.js?v=20261227-negative-speed";
 import {decodeTodayDistance} from "./finisher-drf-distance.js?v=20261018-5316";
@@ -578,12 +580,17 @@ if(new URLSearchParams(location.search).get('qa')==='1'){
  window.qaRenderHistoricalPerformance=renderHistoricalPerformance;
  window.qaSetHistoricalFixture=async d=>{qaHistoricalFixture=d;await refreshRaceArchive();renderDashboard();};
 }
+function raceDayPreview(dashboard){const compact=true;let preview=null;{const bris=providerRace('BRISNET'),drf=providerRace('DRF');const brisnet=!!bris.race;let ca2=null;if(brisnet&&!dashboard.models.find(m=>m.id==='brisResearch')?.available){ca2={decision:'PASS',reason:dashboard.models.find(m=>m.id==='brisResearch')?.reason||'Matching field unavailable'};}else if(brisnet){try{ca2=rankCA2(bris.race,bris.race.date||providerCards.BRISNET?.date||activeCard.date);}catch(e){ca2={decision:'PASS',reason:'CA-2 input unavailable'};}}let validationCA2=null;if(brisnet&&dashboard.models.find(m=>m.id==="brisResearch")?.available){try{validationCA2=rankCA2Validated(bris.race,bris.race.date||providerCards.BRISNET?.date||activeCard.date);}catch(e){validationCA2={decision:"PASS",reason:"Verified CA-2 input unavailable"};}}preview={compact,brisnet,drf:!!drf.race,drfLoaded:hasMatchingDrfRace(providerCards,race),ca2,validationCA2,brisRace:bris.race};}return preview;}
+function renderLivePaceReview(dashboard=null,preview=null){
+ const host=document.getElementById("paceDecisionReview");if(!host||document.getElementById("pace").classList.contains("hidden"))return;
+ try{const d=dashboard||currentDashboard(),p=preview||raceDayPreview(d);const combined=combinedValidationForDashboard(d,p.brisRace,p.validationCA2??p.ca2);mountPaceDecisionReview(host,buildPaceDecisionReview(d,p.brisRace,p,combined));}catch(error){host.textContent="Comparison unavailable — "+error.message;}
+}
 function renderDashboard(dashboardOverride=null){
  const target=document.getElementById('raceDayDashboard'),openDetails=[...target.querySelectorAll('details[open]')].map(el=>el.className);
  if(qaHistoricalFixture){target.replaceChildren();const host=document.createElement('div');host.className='dashboard-readiness';target.append(host);for(const m of qaHistoricalFixture.models){const box=document.createElement('div'),heading=document.createElement('b');heading.textContent=m.label;box.append(heading);host.append(box);}renderHistoricalPerformance(target,qaHistoricalFixture);return;}
  const dashboard=dashboardOverride||currentDashboard();const compact=true;let preview=null;
- {const bris=providerRace('BRISNET'),drf=providerRace('DRF');const brisnet=!!bris.race;let ca2=null;if(brisnet&&!dashboard.models.find(m=>m.id==='brisResearch')?.available){ca2={decision:'PASS',reason:dashboard.models.find(m=>m.id==='brisResearch')?.reason||'Matching field unavailable'};}else if(brisnet){try{ca2=rankCA2(bris.race,bris.race.date||providerCards.BRISNET?.date||activeCard.date);}catch(e){ca2={decision:'PASS',reason:'CA-2 input unavailable'};}}let validationCA2=null;if(brisnet&&dashboard.models.find(m=>m.id==="brisResearch")?.available){try{validationCA2=rankCA2Validated(bris.race,bris.race.date||providerCards.BRISNET?.date||activeCard.date);}catch(e){validationCA2={decision:"PASS",reason:"Verified CA-2 input unavailable"};}}preview={compact,brisnet,drf:!!drf.race,drfLoaded:hasMatchingDrfRace(providerCards,race),ca2,validationCA2,brisRace:bris.race};}
- target.innerHTML=dashboardHtml(dashboard,dashboardPaperSource,preview);
+ preview=raceDayPreview(dashboard);
+ target.innerHTML=dashboardHtml(dashboard,dashboardPaperSource,preview);renderLivePaceReview(dashboard,preview);
  renderHistoricalPerformance(target,dashboard);const explanations=document.getElementById('raceDayExplanations');explanations.replaceChildren(...target.querySelectorAll('.race-day-explanation'));
  try{picksPreview.refresh();}catch(e){document.getElementById('printPicksStatus').textContent='PDF refresh failed: '+e.message+'. Print Picks again after checking the loaded card.';}
  for(const el of target.querySelectorAll('details'))el.open=openDetails.includes(el.className);
@@ -1155,7 +1162,7 @@ function renderEdit(){editTable.querySelector("tbody").innerHTML=race.horses.map
 <td>${confidenceBadge(h)}</td>
 <td><input data-n="${escapeText(h.n||h.name)}" data-k="note" value="${(h.note||"").replace(/"/g,"&quot;")}" style="min-width:180px"></td></tr>`).join("");
  editTable.querySelectorAll("input").forEach(el=>{if(["last","best","form","cls","trip"].includes(el.dataset.k))el.readOnly=true});
- editTable.querySelectorAll("input,select").forEach(el=>el.onchange=()=>{let h=race.horses.find(x=>(x.n||x.name)==el.dataset.n);h[el.dataset.k]=el.value;save();renderHorses();renderPace();renderProjectedRaceSetup();renderEvidence()});
+ editTable.querySelectorAll("input,select").forEach(el=>el.onchange=()=>{let h=race.horses.find(x=>(x.n||x.name)==el.dataset.n);h[el.dataset.k]=el.value;save();renderHorses();renderPace();renderLivePaceReview();renderProjectedRaceSetup();renderEvidence()});
 }
 function renderLeaderboards(){
  const table=kind=>{const rows=fieldConnections(race.horses,kind);return rows.length?rows.map((x,i)=>`<tr><td>${i+1}</td><td><b>${escapeText(x.name)}</b></td><td>${x.starts}</td><td>${x.wins}</td><td>${x.win==null?'—':x.win.toFixed(1)+'%'}</td></tr>`).join(""):'<tr><td colspan="5">Source records unavailable. Upload the PP again. Conflicting records are excluded.</td></tr>'};
@@ -1167,7 +1174,7 @@ function renderConnections(){
 function renderWeights(){weightsDiv()}
 function weightsDiv(){if(brisnetPaceDisplay(race).available){document.getElementById("weights").textContent=BRISNET_METHODS.v44c+" Pace has no weight in this native base version. No calibrated winning probabilities.";resetWeights.disabled=true;resetWeights.textContent="Brisnet research weights locked";return;}document.getElementById("weights").innerHTML='<div class="small">Last verified Beyer: 40 · best of latest 3: 22 · PP jockey: 7 · PP trainer: 8 · trainer context for ≤2 starts: 12. Verified zero figures remain included; only missing components are omitted. Figure values require source verification. V4.4c adjustments are capped at ±6. Rank unrounded totals, then horse name.</div>';resetWeights.disabled=true;resetWeights.textContent="V4.4c weights locked"}
 
-document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));b.classList.add("active");document.getElementById("raceContext").classList.toggle("hidden",b.dataset.tab==="knowledge");if(b.dataset.tab==="pace"){const previousCard=activeCard,previousRace=race;preferBrisnetPaceCard();if(activeCard!==previousCard||race!==previousRace)renderAll();}["raceday","activecard","pace","connections","public","historical","knowledge"].forEach(id=>document.getElementById(id).classList.toggle("hidden",id!==b.dataset.tab));if(b.dataset.tab==="activecard")showActivePdf();});
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));b.classList.add("active");document.getElementById("raceContext").classList.toggle("hidden",b.dataset.tab==="knowledge");if(b.dataset.tab==="pace"){const previousCard=activeCard,previousRace=race;preferBrisnetPaceCard();if(activeCard!==previousCard||race!==previousRace)renderAll();}["raceday","activecard","pace","connections","public","historical","knowledge"].forEach(id=>document.getElementById(id).classList.toggle("hidden",id!==b.dataset.tab));if(b.dataset.tab==="activecard")showActivePdf();if(b.dataset.tab==="pace")renderLivePaceReview();});
 raceNotes.oninput=e=>{const cs=state.cards[activeCard.id]||(state.cards[activeCard.id]={runners:{},notes:{}});cs.notes=cs.notes||{};cs.notes[race.race]=e.target.value;save()};
 
 let nyraUpdatePending=false,equibaseUpdatePending=false;
