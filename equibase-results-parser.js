@@ -78,7 +78,7 @@ function parseRace(rows,id,sourceRef){
   const cell=slice(r,pgm-1,wgt-1);
   if(!cell.includes('('))continue;
   const entry=cell.match(/^(\d+[A-Z]?)\s+(.+)$/);
-  if(!entry||!/^\d+$/.test(entry[1]))fail('Ambiguous or coupled starter program: '+cell);
+  if(!entry)fail('Ambiguous or coupled starter program: '+cell);
   const n=entry[1],raw=entry[2];
   const match=raw.match(/^(?:DQ-)?(.+?)\s*\([^()]*,[^()]*\)\s*$/)
     ||raw.match(/^(?:DQ-)?(.+?)\s*\(([^(),]+),\s*([^(),]+)\s+\(([^(),]+)\)\)\s*$/);
@@ -92,6 +92,14 @@ function parseRace(rows,id,sourceRef){
   oddsByProgram[n]=slice(r,odds-1,comments-1).replace('*','');
  }
  if(field.length<2||new Set(field.map(h=>h.n)).size!==field.length)fail('Incomplete or duplicated starter table');
+ // A complete suffixed field is useful reconciliation evidence, but it is
+ // never an official result. Do not infer the betting interest, payouts or
+ // paid finishing order from a suffix (including in ties or DQ cases).
+ if(field.some(h=>/[A-Z]$/.test(h.n))){
+  const error=Error('Coupled starter field extracted; official wagering-interest and payout verification required');
+  error.coupledStarterEvidence={schema:'nyra-coupled-starter-hold-v1',status:'REVIEW_ONLY',starterField:field.map(h=>({...h})),sourcePages:[...new Set(rows.map(r=>r.page))]};
+  throw error;
+ }
  const dqNotices=rows.map(text).filter(s=>/^Disqualification\(s\):/i.test(s));
  for(const notice of dqNotices){
   const dq=notice.match(/^Disqualification\(s\):\s*#\s*(\d+)\s+(.+?)\s+from\s+(\d+)\s+to\s+(\d+)$/i);
@@ -162,7 +170,7 @@ export function parseEquibaseResults(pages,{sourceRef='Equibase results PDF'}={}
  for(const r of rows){const id=identity(r);if(id){if(current&&id.race===current.id.race&&id.date===current.id.date&&norm(id.track)===norm(current.id.track)){current.rows.push(r);continue;}current={id,rows:[r]};groups.push(current);}else if(current)current.rows.push(r);}
  if(!groups.length)fail('No readable Equibase race headings found. Upload the original text-based full chart PDF.');
  const races=[],pending=[],seen=new Set();
- for(const g of groups){const key=norm(g.id.track)+'|'+g.id.date+'|'+g.id.race;if(seen.has(key))fail('Duplicate race charts found; use one official chart per race');seen.add(key);try{races.push(parseRace(g.rows,g.id,sourceRef));}catch(e){pending.push({...g.id,reason:e.message});}}
+ for(const g of groups){const key=norm(g.id.track)+'|'+g.id.date+'|'+g.id.race;if(seen.has(key))fail('Duplicate race charts found; use one official chart per race');seen.add(key);try{races.push(parseRace(g.rows,g.id,sourceRef));}catch(e){pending.push({...g.id,reason:e.message,...(e.coupledStarterEvidence?{coupledStarterEvidence:e.coupledStarterEvidence}:{})});}}
  return {races,pending,identities:groups.map(g=>g.id),parserVersion:CHART_PARSER_VERSION,sourceRef};
 }
 
@@ -171,7 +179,7 @@ export function matchEquibaseResults(snapshot,parsed,strategyId,schedules={}){
  const officials={},pending=[];
  for(const r of snapshot.races){
   const number=String(r.race.number),o=parsed.races.find(o=>o.race===Number(number)),issue=parsed.pending.find(o=>o.race===Number(number));
-  if(!o){if(issue)pending.push({race:Number(number),reason:issue.reason});continue;}
+  if(!o){if(issue)pending.push({race:Number(number),reason:issue.reason,...(issue.coupledStarterEvidence?{coupledStarterEvidence:structuredClone(issue.coupledStarterEvidence)}:{})});continue;}
   const expectedDistance=chartDistance(r.race.distance);
   if(expectedDistance===null||Math.abs(expectedDistance-o.distanceFurlongs)>0.001){pending.push({race:+number,reason:'Chart distance differs from saved rankings. Reconcile conditions in a new historical snapshot.'});continue;}
   const timing=o.actualPostTime;
@@ -182,5 +190,6 @@ export function matchEquibaseResults(snapshot,parsed,strategyId,schedules={}){
  }
  return {officials,pending};
 }
+
 
 
