@@ -45,5 +45,5 @@ export async function checkEvidenceStorage(){
  assert(failed,'Overlapping verified chart must reject');
  assert(same(await downloadEvidenceData(),reviewed),'Failed overlapping chart altered archive');
  assert(same(await readArchive(),legacy),'Legacy archive changed during coupled checks');
- return {passed:true,records:legacy.length,backup,coupledReviewChecks:8};
+ return {passed:true,records:legacy.length,backup,coupledReviews:reviewed.coupledReviews,coupledReviewChecks:8};
 }
