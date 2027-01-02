@@ -1,6 +1,7 @@
 import {validateCertifiedRecoveryPlan,mergeCertifiedRecoveryPlan,projectCertifiedRecovery,confirmedNonRunKeys} from './historical-certified-recovery.js';
 import {summarizeHistoricalConflicts} from './historical-conflict-summary.js';
 import {mergePendingCharts} from './historical-pending-charts.js';
+import {mergeCoupledReviews} from './historical-coupled-review.js';
 import {readArchive} from './historical-archive.js';
 import {mergeEvidence,exportEvidence,restoreEvidence} from './historical-archive-evidence.js';
 const DB='nyra-historical-evidence-v1';
@@ -106,9 +107,9 @@ export async function readRawEvidence(){
 export async function appendEvidence(incoming,{rejectNewConflicts=false}={}){
  const d=await open();
  try{return await new Promise((resolve,reject)=>{
-  const t=d.transaction('evidence','readwrite'),s=t.objectStore('evidence'),q=s.get('records'),plan=s.get('recoveryPlan');
+  const t=d.transaction('evidence','readwrite'),s=t.objectStore('evidence'),q=s.get('records'),plan=s.get('recoveryPlan'),pending=s.get('pendingCharts'),coupled=s.get('coupledReviews');
   let result,error,changed=false;
-  plan.onsuccess=()=>{try{const existing=q.result||[];result=projectedResult(mergeEvidence(existing,incoming),plan.result);if(rejectNewConflicts){const prior=new Set(analyzed(existing,plan.result).conflicts.map(x=>JSON.stringify(x)));if(result.conflicts.some(x=>!prior.has(JSON.stringify(x))))throw Error('Recovery would introduce a new conflict; no records saved');}result.previousRecordCount=existing.length;changed=!recordsEqual(existing,result.records);if(changed){s.put(internPendingInputs(result.records),'records');s.put(crypto.randomUUID(),'recordsRevision');}s.put(summarizeHistoricalConflicts(result.conflicts),'conflictSummary');}catch(e){error=e;t.abort();}};
+  coupled.onsuccess=()=>{try{const existing=q.result||[];result=projectedResult(mergeEvidence(existing,incoming),plan.result);if(rejectNewConflicts){const prior=new Set(analyzed(existing,plan.result).conflicts.map(x=>JSON.stringify(x)));if(result.conflicts.some(x=>!prior.has(JSON.stringify(x))))throw Error('Recovery would introduce a new conflict; no records saved');}mergeCoupledReviews(coupled.result||[],[],{records:result.records,pendingCharts:pending.result||[]});result.previousRecordCount=existing.length;changed=!recordsEqual(existing,result.records);if(changed){s.put(internPendingInputs(result.records),'records');s.put(crypto.randomUUID(),'recordsRevision');}s.put(summarizeHistoricalConflicts(result.conflicts),'conflictSummary');}catch(e){error=e;t.abort();}};
   t.oncomplete=()=>{resolve(result);if(changed&&typeof window!=='undefined')window.dispatchEvent(new Event('historical-evidence-changed'));};
   t.onabort=()=>reject(error||t.error||Error('Evidence transaction aborted'));
   t.onerror=()=>reject(t.error||Error('Evidence transaction failed'));
@@ -120,11 +121,12 @@ export async function migrateLegacyEvidence({explicit=false}={}){
  const d=await open();
  try{return await new Promise((resolve,reject)=>{
   const t=d.transaction('evidence','readwrite'),s=t.objectStore('evidence');
-  const records=s.get('records'),restored=s.get('completeRestoreApplied'),plan=s.get('recoveryPlan');
+  const records=s.get('records'),restored=s.get('completeRestoreApplied'),plan=s.get('recoveryPlan'),pending=s.get('pendingCharts'),coupled=s.get('coupledReviews');
   let result,error,changed=false;
-  plan.onsuccess=()=>{try{
+  coupled.onsuccess=()=>{try{
    const existing=records.result||[];
    result=projectedResult(mergeEvidence(existing,restored.result&&!explicit?[]:legacy),plan.result);
+   mergeCoupledReviews(coupled.result||[],[],{records:result.records,pendingCharts:pending.result||[]});
    changed=!recordsEqual(existing,result.records);
    if(changed){s.put(internPendingInputs(result.records),'records');s.put(crypto.randomUUID(),'recordsRevision');}s.put(summarizeHistoricalConflicts(result.conflicts),'conflictSummary');
   }catch(e){error=e;t.abort();}};
@@ -136,9 +138,9 @@ export async function migrateLegacyEvidence({explicit=false}={}){
 export async function downloadEvidenceData(){
  const d=await open();
  try{return await new Promise((resolve,reject)=>{
- const t=d.transaction('evidence'),s=t.objectStore('evidence'),r=s.get('records'),p=s.get('pendingCharts'),plan=s.get('recoveryPlan');
+ const t=d.transaction('evidence'),s=t.objectStore('evidence'),r=s.get('records'),p=s.get('pendingCharts'),plan=s.get('recoveryPlan'),coupled=s.get('coupledReviews');
  // Export the immutable records and the same certified projection metadata in one transaction.
- t.oncomplete=()=>{try{resolve({...exportEvidence(r.result||[]),pendingCharts:p.result||[],...(plan.result?{recoveryPlan:plan.result}:{})});}catch(e){reject(e);}};
+ t.oncomplete=()=>{try{resolve({...exportEvidence(r.result||[]),pendingCharts:p.result||[],...(coupled.result?.length?{coupledReviews:coupled.result}:{}),...(plan.result?{recoveryPlan:plan.result}:{})});}catch(e){reject(e);}};
  t.onabort=()=>reject(t.error||Error('Backup read aborted'));t.onerror=()=>reject(t.error||Error('Backup read failed'));
  });}finally{d.close();}
 }
@@ -178,9 +180,9 @@ export async function importEvidenceData(backup,{replace=false}={}){
  const d=await open();
  try{return await new Promise((resolve,reject)=>{
   const t=d.transaction('evidence','readwrite'),s=t.objectStore('evidence');
-  const evidence=s.get('records'),pending=s.get('pendingCharts'),storedPlan=s.get('recoveryPlan');
+  const evidence=s.get('records'),pending=s.get('pendingCharts'),storedPlan=s.get('recoveryPlan'),coupled=s.get('coupledReviews');
   let result,error,changed=false;
-  storedPlan.onsuccess=()=>{try{
+  coupled.onsuccess=()=>{try{
    const existing=evidence.result||[],plan=mergeCertifiedRecoveryPlan(storedPlan.result,incomingPlan);
    if(replace&&storedPlan.result&&!incomingPlan)throw Error('Replacement backup lacks certified recovery plan; use merge instead');
    result=projectedResult(replace?validated:mergeEvidence(existing,validated.records,{reuseOwnedRecords:true}),plan);
@@ -189,7 +191,10 @@ export async function importEvidenceData(backup,{replace=false}={}){
    assertVerifiedPreserved(existing,result.records);
    if(replace)assertAllSourceEvidencePreserved(existing,result.records);
    const mergedCharts=mergePendingCharts(pending.result||[],charts);
-   if(replace){s.put({...exportEvidence(existing),pendingCharts:pending.result||[],...(storedPlan.result?{recoveryPlan:storedPlan.result}:{})},'preReplacementBackup');s.put(true,'completeRestoreApplied');}
+   const mergedCoupled=mergeCoupledReviews(coupled.result||[],Object.hasOwn(backup,'coupledReviews')?backup.coupledReviews:[],{records:result.records,pendingCharts:mergedCharts});
+   if(mergedCoupled.length)s.put(mergedCoupled,'coupledReviews');
+   result.coupledReviewCount=mergedCoupled.length;
+   if(replace){s.put({...exportEvidence(existing),pendingCharts:pending.result||[],...(coupled.result?.length?{coupledReviews:coupled.result}:{}),...(storedPlan.result?{recoveryPlan:storedPlan.result}:{})},'preReplacementBackup');s.put(true,'completeRestoreApplied');}
    if(plan){for(const d of plan.nonRun)if(!mergedCharts.some(c=>c.sha256===d.sourceSha256))throw Error('Certified non-run chart evidence missing');s.put(plan,'recoveryPlan');}
    changed=!recordsEqual(existing,result.records)||!!incomingPlan&&!storedPlan.result;
    if(changed){s.put(result.records,'records');s.put(crypto.randomUUID(),'recordsRevision');}s.put(summarizeHistoricalConflicts(result.conflicts),'conflictSummary');
@@ -211,9 +216,12 @@ export async function readPendingCharts(){
 export async function appendPendingCharts(incoming){
  const d=await open();
  try{return await new Promise((resolve,reject)=>{
-  const t=d.transaction('evidence','readwrite'),s=t.objectStore('evidence'),q=s.get('pendingCharts');
+  const t=d.transaction('evidence','readwrite'),s=t.objectStore('evidence'),q=s.get('pendingCharts'),coupled=s.get('coupledReviews');
   let records,error;
-  q.onsuccess=()=>{try{records=mergePendingCharts(q.result||[],incoming);s.put(records,'pendingCharts');}catch(e){error=e;t.abort();}};
+  const store=raw=>{try{records=mergePendingCharts(q.result||[],incoming);mergeCoupledReviews(coupled.result||[],[],{records:raw,pendingCharts:records});s.put(records,'pendingCharts');}catch(e){error=e;t.abort();}};
+  // Existing reviews were already checked against immutable raw records at
+  // admission. This path only changes charts; never load the full PP archive.
+  coupled.onsuccess=()=>store([]);
   t.oncomplete=()=>resolve(records);
   t.onabort=()=>reject(error||t.error||Error('Chart evidence transaction aborted'));
   t.onerror=()=>reject(t.error||Error('Chart evidence transaction failed'));

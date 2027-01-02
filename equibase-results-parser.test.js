@@ -153,3 +153,17 @@ test('exact downhill turf at Santa Anita is accepted, approximate and unknown la
  const other=chart();other[0].items.find(i=>i.str.startsWith('Distance:')).str='Distance: One And One Fourth Miles On The Downhill turf';
  assert.equal(parseEquibaseResults(other).races.length,0);
 });
+
+
+test('coupled chart retains complete individual starter list as review-only evidence, never as a verified result',()=>{
+ const parsed=parseEquibaseResults(chart({coupled:true}),{sourceRef:'held.pdf'});
+ assert.equal(parsed.races.length,0);
+ const held=parsed.pending[0];
+ assert.match(held.reason,/official wagering-interest/);
+ assert.deepEqual(held.coupledStarterEvidence,{schema:'nyra-coupled-starter-hold-v1',status:'REVIEW_ONLY',starterField:[{n:'1A',name:'Demo Alpha'},{n:'2',name:'Demo Beta'},{n:'3',name:'Demo Gamma'}],sourcePages:[1]});
+ assert.equal(Object.hasOwn(held,'verified'),false);assert.equal(Object.hasOwn(held,'finish'),false);
+ const matched=matchEquibaseResults(snapshot,parsed,'WIN_EXACTA');
+ assert.deepEqual(matched.officials,{});
+ assert.deepEqual(matched.pending[0].coupledStarterEvidence,held.coupledStarterEvidence);
+ assert.notEqual(matched.pending[0].coupledStarterEvidence,held.coupledStarterEvidence);
+});
