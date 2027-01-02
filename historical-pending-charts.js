@@ -10,6 +10,7 @@ export function mergePendingCharts(existing,incoming){
  const records=new Map();
  for(const chart of [...existing,...incoming]){
   const identity=chartIdentity(chart);
+  validatedCoupledPending(chart);
   if(!/^[a-f0-9]{64}$/i.test(chart.sha256||''))throw Error('Missing chart fingerprint');
   const key=identity+'|'+chart.sha256.toLowerCase();
   const prior=records.get(key);
@@ -34,7 +35,27 @@ function preferVerifiedReparse(prior,incoming){
  }
  const aSubset=[...a.keys()].every(n=>b.has(n)),bSubset=[...b.keys()].every(n=>a.has(n));
  if(!aSubset&&!bSubset)throw Error('Same chart fingerprint has non-comparable verified coverage; original retained');
- if(a.size===b.size)return prior;
+ // Preserve newly extracted review-only starter evidence even when the
+ // count of verified results does not change. The pending race stays pending.
+ const aHeld=validatedCoupledPending(prior),bHeld=validatedCoupledPending(incoming);
+ for(const [n,h] of aHeld)if(bHeld.has(n)&&!sameCoupledEvidence(h,bHeld.get(n)))throw Error('Same chart fingerprint has conflicting coupled starter evidence; original retained');
+ if([...aHeld.keys()].some(n=>b.has(n))||[...bHeld.keys()].some(n=>a.has(n)))throw Error('Coupled starter hold cannot be promoted automatically; review wagering-interest evidence');
+ if(a.size===b.size){
+  const aContained=[...aHeld.keys()].every(n=>bHeld.has(n)),bContained=[...bHeld.keys()].every(n=>aHeld.has(n));
+  if(aContained&&bContained)return prior;
+  // Use the existing verified results verbatim, enriching only pending
+  // rows. Preserve the earlier diagnosis in previousParses.
+  const candidate=structuredClone(prior);
+  const pending=candidate.parsed.pending??[];
+  for(const [n,h] of bHeld)if(!aHeld.has(n)){
+   const old=pending.findIndex(r=>Number(r.race)===n);
+   if(old>=0)pending[old]=structuredClone(h);else pending.push(structuredClone(h));
+  }
+  candidate.parsed.pending=pending.sort((x,y)=>Number(x.race)-Number(y.race));
+  preserveParseHistory(candidate,prior,incoming,aContained?prior:incoming);
+  if(!aContained&&!bContained)preserveParseHistory(candidate,candidate,prior,prior);
+  return candidate;
+ }
  // Preserve the strictly richer parse regardless of import order and retain
  // the earlier pending diagnoses. Stronger verified timing is not discarded.
  const [rich,poor,poorRaces]=aSubset?[incoming,prior,a]:[prior,incoming,b];
@@ -43,12 +64,40 @@ function preferVerifiedReparse(prior,incoming){
   const previous=poorRaces.get(Number(r.race));
   return previous?.actualPostTime?.verified&&!r.actualPostTime?.verified?{...r,actualPostTime:previous.actualPostTime}:r;
  });
- const previous={parserVersion:poor.parsed.parserVersion??null,pending:poor.parsed.pending??[],sourceRef:poor.parsed.sourceRef??poor.file};
- const history=[...(prior.previousParses||[]),previous,...(incoming.previousParses||[])];
- candidate.previousParses=[...new Map(history.map(x=>[JSON.stringify(stable(x)),x])).entries()].sort(([a],[b])=>a.localeCompare(b)).map(([,x])=>x);
+ const richHeld=validatedCoupledPending(rich),poorHeld=validatedCoupledPending(poor);
+ const pending=candidate.parsed.pending??[];
+ for(const [n,h] of poorHeld)if(!richHeld.has(n)){
+  const old=pending.findIndex(r=>Number(r.race)===n);
+  if(old>=0)pending[old]=structuredClone(h);else pending.push(structuredClone(h));
+ }
+ candidate.parsed.pending=pending.sort((x,y)=>Number(x.race)-Number(y.race));
+ preserveParseHistory(candidate,prior,incoming,poor);
  return candidate;
 }
 
+// Review-only evidence must identify a complete, unique program/name roster
+// in a pending chart race. It is never a verified result or payout object.
+function validatedCoupledPending(chart){
+ const map=new Map(),races=new Set((chart.parsed.races??[]).filter(r=>r.verified===true).map(r=>Number(r.race)));
+ for(const row of chart.parsed.pending??[]){
+  const h=row.coupledStarterEvidence;if(!h)continue;
+  const n=Number(row.race),id=chart.parsed.identities.find(i=>Number(i.race)===n),field=h.starterField;
+  if(map.has(n)||!id||races.has(n)||row.track!==id.track||row.date!==id.date||typeof row.reason!=='string'||!row.reason.trim()||h.schema!=='nyra-coupled-starter-hold-v1'||h.status!=='REVIEW_ONLY'||
+   !Array.isArray(field)||field.length<2||field.some(x=>typeof x.n!=='string'||!/^\d+[A-Z]?$/.test(x.n)||typeof x.name!=='string'||!x.name.trim())||
+   !field.some(x=>/[A-Z]$/.test(x.n))||new Set(field.map(x=>x.n)).size!==field.length||!Array.isArray(h.sourcePages)||!h.sourcePages.length||h.sourcePages.some(x=>!Number.isInteger(x)||x<1)||
+   ['verified','finish','win2','place2','exactaPay','exactaBase','exactaPayouts','officialMap'].some(k=>Object.hasOwn(row,k)||Object.hasOwn(h,k)))throw Error('Invalid coupled starter hold');
+  map.set(n,row);
+ }
+ return map;
+}
+function sameCoupledEvidence(a,b){
+ return JSON.stringify(stable(a.coupledStarterEvidence))===JSON.stringify(stable(b.coupledStarterEvidence));
+}
+function preserveParseHistory(candidate,prior,incoming,poor){
+ const previous={parserVersion:poor.parsed.parserVersion??null,pending:poor.parsed.pending??[],sourceRef:poor.parsed.sourceRef??poor.file};
+ const history=[...(prior.previousParses||[]),previous,...(incoming.previousParses||[])];
+ candidate.previousParses=[...new Map(history.map(x=>[JSON.stringify(stable(x)),x])).entries()].sort(([a],[b])=>a.localeCompare(b)).map(([,x])=>x);
+}
 // Accept overlapping verified races only when all substantive evidence agrees.
 const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
 function evidence(r){
@@ -79,4 +128,5 @@ export function combineComplementaryCharts(charts){
  }
  return {identity:chartIdentity(unique[0]),charts:selected,raceNumbers:[...seen.keys()].sort((a,b)=>a-b)};
 }
+
 
