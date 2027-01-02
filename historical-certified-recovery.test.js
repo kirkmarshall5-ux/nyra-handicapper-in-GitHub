@@ -28,7 +28,7 @@ test('database export and compact round-trip retain the stored recovery plan and
     return q;
    }};
    const backup=await downloadEvidenceData();
-   assert.deepEqual(requested,['records','pendingCharts','recoveryPlan']);
+   assert.deepEqual(requested,['records','pendingCharts','recoveryPlan','coupledReviews']);
    assert.deepEqual(backup.pendingCharts,charts);
    assert.deepEqual(backup.recoveryPlan,plan??undefined);
    assert.deepEqual(expandEvidenceBackup(compactEvidenceBackup(backup)),backup);
@@ -89,3 +89,4 @@ test('Kentucky Downs September 3 shortened card classifies only stored races 8â€
  const chart={parsed:{races:[{track:'KENTUCKY / DOWNS',date,race:9,verified:true},{track:'Kentucky Downs',date,race:10,verified:false}]}};
  assert.deepEqual(confirmedNonRunKeys([...records,official],[chart],null),new Set([10,11].map(key)));
 });
+

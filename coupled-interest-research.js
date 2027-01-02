@@ -68,7 +68,7 @@ function verifyExplicitChartMapping(o){
 }
 // Structural gate only: a locally reviewed map must be supplied by a reviewer
 // reading the cited official source. A digest/flag by itself is not proof.
-function validateCoupledEvidence(r,o,pendingChart){
+export function validateCoupledEvidence(r,o,pendingChart){
  assertResultIdentity(r,o);assertOrdinaryPaidOrder(o);
  if(o.schema!=='nyra-coupled-paid-result-review-v1'||o.reviewState!=='REVIEWED_RESEARCH_ONLY'||o.paidOrderKind!=='STANDARD_DISTINCT_TOP_TWO_INTERESTS'||o.verified!==false)fail('Coupled settlement requires a separate reviewed research record, never a verified archive record');
  assertProof(o.chartProof,['OFFICIAL_RESULT_CHART']);
